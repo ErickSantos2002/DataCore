@@ -39,8 +39,30 @@
     só existe no Tiny desde set/2026; sem parcelas (já conhecidas) e sem importação;
   - o lançado em aberto da mesma chave e semana é DESCONTADO do ritmo — senão contaria
     duas vezes;
-  - conta a pagar vencida e ainda em aberto sai na semana corrente: o erro seguro é o
-    pessimista.
+  - conta a pagar vencida há até 7 dias e ainda em aberto sai na semana corrente: o erro
+    seguro é o pessimista. A vencida há mais de 7 dias fica FORA (abaixo).
+
+  ## Vencido em aberto há mais de 7 dias: fora da projeção, em coluna própria
+
+  Medido em 2026-11-23: do a pagar liquidado entre abr e out/2026 (fora as parcelas), 97%
+  do valor foi pago até o vencimento e só 0,5% mais de 30 dias depois. E as parcelas
+  (débito automático) não recebem baixa nunca: nenhuma das lançadas para 2026 tem
+  liquidação. Conta vencida há semanas e ainda aberta no Tiny é, quase sempre, conta PAGA
+  SEM BAIXA — o dinheiro já saiu. Na semana 0 ela fazia o caixa parecer apertado todo dia
+  (em 23/11, mais de 90% da `saida_conhecida` da semana 0 era vencido entre 2 e 40 dias),
+  e alarme falso diário ensina a ignorar o alerta.
+
+  - até 7 dias de atraso (`saida_vencida_recente`): continua na semana 0, dentro da
+    `saida_conhecida` — pode ser atraso de verdade, ou de baixa;
+  - mais de 7 dias (`saida_vencida_antiga`, `saida_vencida_antiga_parcelas`): fica fora de
+    toda saída e de todo fluxo. É pendência de BAIXA, não de caixa. O
+    `fluxo_acumulado_conservador_com_vencido` mostra o cenário em que nada disso foi pago;
+  - o vencido não desconta mais o ritmo da semana 0 quando sai da projeção (antes,
+    descontava o ritmo da mesma chave como se fosse pagar de novo).
+
+  O corte de 7 dias é o parâmetro `carencia_vencido` do macro. O backtest não vê o problema
+  (lá, a conta paga sem baixa já tem a liquidação na data em que foi paga); a mudança nele
+  é só o pago de verdade com mais de 7 dias de atraso, que é residual.
 
   ## O ritmo é por DIA DO MÊS, não por semana
 
@@ -89,6 +111,10 @@
   ⚠️ É calibrado nas mesmas origens em que é medido: serve de piso para "vamos ter caixa?",
   não de previsão melhor.
 
+  `fluxo_acumulado_conservador_com_vencido` = o conservador menos a `saida_vencida_antiga`
+  (na semana 0, valor de face, sem viés: é título lançado). Os dois juntos separam o aperto
+  real ("negativo no conservador") da pendência de baixa ("negativo só com o vencido").
+
   ⚠️ Depende de hoje (`current_date` do build). Não é fato histórico: o build do dia
   substitui o anterior, e `data_referencia` diz de quando é a projeção.
 #}
@@ -134,6 +160,7 @@ conservador as (
         p.entrada_total / (1 + greatest(coalesce(v.entrada, 0), 0))
           - (p.saida_total - p.saida_importacao) / (1 + least(coalesce(v.saida, 0), 0))
           - p.saida_importacao                                      as fluxo_liquido_conservador,
+        p.saida_vencida_antiga                                      as vencido_fora_da_projecao,
         round(100 * v.entrada, 1)                                   as vies_backtest_entrada_pct,
         round(100 * v.saida, 1)                                     as vies_backtest_saida_pct
     from projecao p cross join vies v
@@ -159,6 +186,8 @@ select
     e.erro_tipico_saida_pct,
     c.fluxo_liquido_conservador,
     sum(c.fluxo_liquido_conservador) over (order by p.semana)      as fluxo_acumulado_conservador,
+    sum(c.fluxo_liquido_conservador - c.vencido_fora_da_projecao) over (order by p.semana)
+                                                                    as fluxo_acumulado_conservador_com_vencido,
     c.vies_backtest_entrada_pct,
     c.vies_backtest_saida_pct
 from projecao p

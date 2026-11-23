@@ -659,7 +659,31 @@ models:
       - name: fluxo_acumulado_conservador
         description: >
           O acumulado com a entrada e a saída corrigidas pelo viés do backtest, só na
-          direção pessimista. Piso para "vamos ter caixa?". Ver o cabeçalho.
+          direção pessimista. Piso para "vamos ter caixa?". Ver o cabeçalho. Sem o
+          vencido em aberto há mais de 7 dias (`saida_vencida_antiga`).
+        data_tests: [not_null]
+      - name: fluxo_acumulado_conservador_com_vencido
+        description: >
+          O conservador menos a `saida_vencida_antiga` na semana 0: o cenário em que o
+          vencido antigo ainda não foi pago. Negativo aqui e não no conservador = pendência
+          de baixa, não aperto de caixa.
+        data_tests: [not_null]
+      - name: saida_vencida_em_aberto
+        description: >
+          Só na semana 0 (zero nas outras): o a pagar em aberto com vencimento antes da data
+          de referência, pelo saldo. = `saida_vencida_recente` + `saida_vencida_antiga`.
+          `titulos_vencidos_em_aberto` é a contagem.
+        data_tests: [not_null]
+      - name: saida_vencida_recente
+        description: >
+          O vencido há até 7 dias (`carencia_vencido`). Está DENTRO da `saida_conhecida` da
+          semana 0. Contagem em `titulos_vencidos_recentes`.
+        data_tests: [not_null]
+      - name: saida_vencida_antiga
+        description: >
+          O vencido há mais de 7 dias. FORA de toda saída e fluxo: quase sempre é conta paga
+          sem baixa no Tiny. Contagem em `titulos_vencidos_antigos`; a parte de parcelas
+          (débito automático, nunca recebem baixa) em `saida_vencida_antiga_parcelas`.
         data_tests: [not_null]
 
   - name: caixa_semanal_backtest

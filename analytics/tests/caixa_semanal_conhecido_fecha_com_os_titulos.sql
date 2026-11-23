@@ -6,7 +6,8 @@
     que vence na semana, com o vencimento movido para o próximo dia útil;
   - `saida_parcelas + saida_a_pagar_em_aberto + saida_importacao` = saldo do a pagar em
     aberto (fora excluídas, canceladas e as desconsideradas pelo seed de exceções) da
-    semana; o vencido em aberto conta na semana corrente.
+    semana; o vencido em aberto conta na semana corrente — o antigo (mais de 7 dias) pela
+    `saida_vencida_antiga`, que fica fora da `saida_conhecida`.
 
   Liquidado hoje conta como em aberto pelo valor, como no macro: a semana corrente começa
   hoje. Título fora do horizonte (além da semana 12) não entra em nenhum dos dois lados.
@@ -58,10 +59,10 @@ pagar as (
 
 select c.semana,
        c.entrada_a_vencer, r.valor as titulos_a_receber,
-       c.saida_parcelas + c.saida_a_pagar_em_aberto + c.saida_importacao as saida_lancada,
+       c.saida_parcelas + c.saida_a_pagar_em_aberto + c.saida_importacao + c.saida_vencida_antiga as saida_lancada,
        p.valor as titulos_a_pagar
 from {{ ref('caixa_semanal') }} c
 left join receber r on r.semana = c.semana
 left join pagar   p on p.semana = c.semana
 where abs(c.entrada_a_vencer - coalesce(r.valor, 0)) > 0.01
-   or abs(c.saida_parcelas + c.saida_a_pagar_em_aberto + c.saida_importacao - coalesce(p.valor, 0)) > 0.01
+   or abs(c.saida_parcelas + c.saida_a_pagar_em_aberto + c.saida_importacao + c.saida_vencida_antiga - coalesce(p.valor, 0)) > 0.01

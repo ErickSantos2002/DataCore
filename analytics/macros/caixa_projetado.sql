@@ -20,7 +20,7 @@
     não está guardado em lugar nenhum).
 #}
 
-{% macro caixa_projetado(data_ref, semanas_entrada=26, semanas_saida=26, atraso_saida=63) %}
+{% macro caixa_projetado(data_ref, semanas_entrada=26, semanas_saida=26, atraso_saida=63, carencia_vencido=7) %}
 
 with parametros as (
 
@@ -263,8 +263,12 @@ pagar_aberto as (
     select
         a.tipo_saida,
         a.chave_ritmo,
-        -- vencida e ainda em aberto: sai na semana corrente (o erro seguro é o pessimista)
+        -- vencida há até `carencia_vencido` dias e ainda em aberto: sai na semana corrente
+        -- (o erro seguro é o pessimista); vencida há mais que isso fica FORA da projeção
+        -- (ver `vencido_antigo` e o cabeçalho do `caixa_semanal`)
         greatest(a.data_vencimento, p.r)                           as data_prevista,
+        case when a.data_vencimento < p.r then p.r - a.data_vencimento end as dias_vencido,
+        a.data_vencimento < p.r - {{ carencia_vencido }}           as vencido_antigo,
         case when a.data_liquidacao is not null then a.valor else a.saldo end as valor_aberto
     from pagar a, parametros p
     where a.visivel_desde <= p.r
@@ -279,7 +283,26 @@ saida_aberta as (
     from pagar_aberto a
     join calendario c on c.data = a.data_prevista
     join semanas s on c.dia_caixa between s.inicio_projecao and s.fim_semana
+    where not a.vencido_antigo
     group by 1, 2, 3
+
+),
+
+-- o estoque de vencido em aberto na data, todo na semana 0: o recente (já dentro da
+-- `saida_conhecida`) e o antigo (fora dela, só informado)
+vencido_aberto as (
+
+    select
+        0                                                          as semana,
+        sum(valor_aberto)                                          as valor,
+        count(*)                                                   as titulos,
+        sum(valor_aberto) filter (where not vencido_antigo)        as valor_recente,
+        count(*)          filter (where not vencido_antigo)        as titulos_recente,
+        sum(valor_aberto) filter (where vencido_antigo)            as valor_antigo,
+        count(*)          filter (where vencido_antigo)            as titulos_antigo,
+        sum(valor_aberto) filter (where vencido_antigo and tipo_saida = 'parcela') as valor_antigo_parcelas
+    from pagar_aberto
+    where dias_vencido > 0
 
 ),
 
@@ -374,7 +397,15 @@ montado as (
         coalesce(sc.a_pagar, 0)                                    as saida_a_pagar_em_aberto,
         coalesce(sc.importacao, 0)                                 as saida_importacao,
         coalesce(se.ritmo, 0)                                      as ritmo_saida,
-        coalesce(se.valor, 0)                                      as saida_estimada
+        coalesce(se.valor, 0)                                      as saida_estimada,
+
+        coalesce(va.valor, 0)                                      as saida_vencida_em_aberto,
+        coalesce(va.titulos, 0)                                    as titulos_vencidos_em_aberto,
+        coalesce(va.valor_recente, 0)                              as saida_vencida_recente,
+        coalesce(va.titulos_recente, 0)                            as titulos_vencidos_recentes,
+        coalesce(va.valor_antigo, 0)                               as saida_vencida_antiga,
+        coalesce(va.titulos_antigo, 0)                             as titulos_vencidos_antigos,
+        coalesce(va.valor_antigo_parcelas, 0)                      as saida_vencida_antiga_parcelas
 
     from semanas s
     cross join parametros p
@@ -384,6 +415,7 @@ montado as (
     left join participacao_novos pn on pn.semana = s.semana
     left join saida_conhecida  sc on sc.semana = s.semana
     left join saida_estimada   se on se.semana = s.semana
+    left join vencido_aberto   va on va.semana = s.semana
 
 ),
 
@@ -426,6 +458,16 @@ select
     saida_importacao,
     saida_conhecida + saida_estimada + saida_importacao                      as saida_total,
     ritmo_saida,
+
+    -- vencido em aberto (só na semana 0). O recente já está na `saida_conhecida`; o antigo
+    -- (mais de `carencia_vencido` dias) NÃO entra em saída nem fluxo nenhum desta tabela
+    saida_vencida_em_aberto,
+    titulos_vencidos_em_aberto,
+    saida_vencida_recente,
+    titulos_vencidos_recentes,
+    saida_vencida_antiga,
+    titulos_vencidos_antigos,
+    saida_vencida_antiga_parcelas,
 
     -- fluxo
     (entrada_conhecida + entrada_estimada)
