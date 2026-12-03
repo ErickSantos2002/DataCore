@@ -32,6 +32,7 @@ const Importacoes = lazy(() => import("./pages/Importacoes"));
 const ContasPagar = lazy(() => import("./pages/ContasPagar"));
 const ContasReceber = lazy(() => import("./pages/ContasReceber"));
 const Inadimplencia = lazy(() => import("./pages/Inadimplencia"));
+const CalculadoraComissao = lazy(() => import("./pages/CalculadoraComissao"));
 
 /**
  * Rotas e, junto delas, os providers de dados de cada ramo.
@@ -233,6 +234,20 @@ const AppRoutes: React.FC = () => (
           <ProtectedRoute>
             <RequirePermissao rota="/inadimplencia">
               <Inadimplencia />
+            </RequirePermissao>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Calculadora de Comissão: saiu do Gerenciamento Financeiro em
+        2026-12-03 para o time Financeiro poder abrir. Tudo é digitado na tela,
+        então não há provider a montar. */}
+      <Route
+        path="/comissao"
+        element={
+          <ProtectedRoute>
+            <RequirePermissao rota="/comissao">
+              <CalculadoraComissao />
             </RequirePermissao>
           </ProtectedRoute>
         }

@@ -39,6 +39,7 @@ const ROTAS = [
   "/contas-pagar",
   "/contas-receber",
   "/inadimplencia",
+  "/comissao",
 ] as const;
 
 type Rota = (typeof ROTAS)[number];
@@ -68,6 +69,7 @@ const PERFIS: ReadonlyArray<{
       "/contas-pagar",
       "/contas-receber",
       "/inadimplencia",
+      "/comissao",
       "/usuarios",
       "/importacoes",
       "/configuracoes",
@@ -107,6 +109,7 @@ const PERFIS: ReadonlyArray<{
       "/contas-pagar",
       "/contas-receber",
       "/inadimplencia",
+      "/comissao",
     ],
   },
   {

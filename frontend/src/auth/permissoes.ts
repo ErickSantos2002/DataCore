@@ -60,6 +60,10 @@ export const PERMISSOES: Record<string, Regra> = {
   // Inadimplência: nome de cliente, valor devido e conversa de cobrança. A API
   // também barra (exigir_papeis) — esta linha só decide o menu e o guarda.
   "/inadimplencia": { tipo: "papeis", papeis: ["admin", "financeiro"] },
+  // Calculadora de Comissão: era aba de `/financeiro` (liberação nominal) e
+  // virou página em 2026-12-03 para o time Financeiro fechar a comissão sem
+  // ganhar o resto do Gerenciamento. Não chama a API: tudo é digitado na tela.
+  "/comissao": { tipo: "papeis", papeis: ["admin", "financeiro"] },
 
   "/usuarios": { tipo: "papeis", papeis: ["admin"] },
   // Tela de operação: horário de timer, duração de carga, erro de API do Tiny.

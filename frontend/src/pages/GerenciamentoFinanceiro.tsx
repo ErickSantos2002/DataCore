@@ -11,7 +11,6 @@ import {
 } from "../design-system/ui";
 import { useContasPagar } from "../context/ContasPagarContext";
 import AbaCentroCusto from "./financeiro/AbaCentroCusto";
-import AbaComissao from "./financeiro/AbaComissao";
 import AbaMeta from "./financeiro/AbaMeta";
 import AbaNotasEntrada from "./financeiro/AbaNotasEntrada";
 import { AbaBalancete } from "./financeiro/AbaBalancete";
@@ -37,7 +36,6 @@ const ABAS = [
   { valor: "balancete", rotulo: "Balancete" },
   { valor: "centroCusto", rotulo: "Centro de Custo" },
   { valor: "meta", rotulo: "Meta" },
-  { valor: "comissao", rotulo: "Calculadora de Comissão" },
   { valor: "notasEntrada", rotulo: "Notas de Entrada" },
 ] as const;
 
@@ -216,10 +214,6 @@ const GerenciamentoFinanceiro: React.FC = () => {
             faturamentoAnoAnterior={faturamentoAnoAnterior}
             anoAnterior={anoAnterior}
           />
-        </TabsContent>
-
-        <TabsContent value="comissao">
-          <AbaComissao />
         </TabsContent>
 
         <TabsContent value="notasEntrada">

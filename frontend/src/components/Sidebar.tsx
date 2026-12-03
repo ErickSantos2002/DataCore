@@ -1,4 +1,4 @@
-import { KeyRound, RefreshCw } from "lucide-react";
+import { Calculator, KeyRound, RefreshCw } from "lucide-react";
 
 import { useAuth } from "../hooks/useAuth";
 import { podeAcessar } from "../auth/permissoes";
@@ -71,6 +71,19 @@ export default function useNavGroups(): NavGroup[] {
         { label: "Contas a pagar", path: "/contas-pagar", icon: "tag" },
         { label: "Contas a receber", path: "/contas-receber", icon: "tag" },
         { label: "Inadimplência", path: "/inadimplencia", icon: "warning" },
+        {
+          label: "Comissão",
+          path: "/comissao",
+          // Como a Locação: não há "calculadora" no ICON_PATHS do `Icon`.
+          icon: (
+            <Calculator
+              size={20}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="shrink-0"
+            />
+          ),
+        },
         {
           label: "Locação",
           path: "/locacao",
