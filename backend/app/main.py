@@ -104,6 +104,8 @@ app.include_router(endpoints.comercial, dependencies=PROTEGIDO)
 app.include_router(endpoints.nota_entrada, dependencies=PROTEGIDO)
 # O que o Guardi alcança com o login da pessoa (tela "Capacidade" do HS.OS).
 app.include_router(endpoints.agente, dependencies=PROTEGIDO)
+# Calculadora de Comissão: as somas do mês que a tela preenche sozinha.
+app.include_router(endpoints.comissao, dependencies=PROTEGIDO)
 
 # Health check
 @app.get("/")

@@ -4,7 +4,8 @@
  * Regra do sistema de comissionamento do 2º quadrimestre: cada canal de venda
  * tem a sua alíquota, a faixa sai do total do vendedor no mês, e sobre isso
  * entram o bônus por desempenho e o rateio de 1% — que é um piso, não um
- * acréscimo.
+ * acréscimo, e só vale para quem faturou ao menos
+ * `FATURAMENTO_MINIMO_DO_VENDEDOR` no mês.
  *
  * Tudo o que decide dinheiro mora aqui, fora do componente, porque é a parte
  * que precisa ser conferida número a número contra o fechamento que o
@@ -33,6 +34,13 @@ export const FRACAO_DO_RATEIO = 0.01;
  * só existe quando o mês foi bom para todos. Exatamente 500 mil já conta.
  */
 export const FATURAMENTO_MINIMO_DO_RATEIO = 500_000;
+
+/**
+ * O vendedor só entra no rateio se o total dele no mês (os três canais) for
+ * ao menos 75 mil; abaixo disso recebe só a própria comissão e o bônus.
+ * Regra de 03/12/2026. Exatamente 75 mil já conta.
+ */
+export const FATURAMENTO_MINIMO_DO_VENDEDOR = 75_000;
 
 /**
  * Os dois incentivos existem na regra publicada mas ainda não foram
@@ -118,19 +126,25 @@ export function bonusPorDesempenho(totalDoVendedor: number): number {
 
 /**
  * O mínimo garantido: 1% do faturamento da empresa dividido igualmente entre
- * todos os vendedores ativos — desde que a empresa tenha faturado ao menos
- * `FATURAMENTO_MINIMO_DO_RATEIO` no mês; abaixo disso, é zero.
+ * os vendedores que entram no rateio — desde que a empresa tenha faturado ao
+ * menos `FATURAMENTO_MINIMO_DO_RATEIO` no mês; abaixo disso, é zero.
  *
- * Divide pela lista inteira, não só por quem vendeu: o rateio existe
- * justamente para proteger quem ainda não formou carteira.
+ * Divide só entre quem alcançou `FATURAMENTO_MINIMO_DO_VENDEDOR` (decisão de
+ * 03/12/2026): quem fica abaixo não recebe o piso e também não dilui o dos
+ * outros. Até então dividia pela lista inteira, inclusive quem não vendeu.
  */
 export function rateioPorVendedor(
   faturamentoTotal: number,
-  quantidadeDeVendedores: number,
+  quantidadeNoRateio: number,
 ): number {
-  if (quantidadeDeVendedores <= 0) return 0;
+  if (quantidadeNoRateio <= 0) return 0;
   if (faturamentoTotal < FATURAMENTO_MINIMO_DO_RATEIO) return 0;
-  return (faturamentoTotal * FRACAO_DO_RATEIO) / quantidadeDeVendedores;
+  return (faturamentoTotal * FRACAO_DO_RATEIO) / quantidadeNoRateio;
+}
+
+/** Se o total do vendedor no mês o coloca no rateio. */
+export function entraNoRateio(totalDoVendedor: number): boolean {
+  return totalDoVendedor >= FATURAMENTO_MINIMO_DO_VENDEDOR;
 }
 
 export interface ComissaoDoVendedor {
@@ -141,7 +155,10 @@ export interface ComissaoDoVendedor {
   aliquotas: Record<CanalDeVenda, number>;
   comissao: number;
   bonus: number;
+  /** O piso desta linha: o rateio do mês, ou zero para quem ficou fora dele. */
   rateio: number;
+  /** Se o total do mês alcançou o mínimo para entrar no rateio. */
+  noRateio: boolean;
   /** O maior entre comissão + bônus e o rateio. */
   recebe: number;
   /** Verdadeiro quando foi o piso que valeu, e não o esforço do mês. */
@@ -150,8 +167,10 @@ export interface ComissaoDoVendedor {
 
 export interface FechamentoDeComissao {
   linhas: ComissaoDoVendedor[];
-  /** O piso, igual para todos. */
+  /** O piso, igual para todos os que entram no rateio. */
   rateio: number;
+  /** Quantos vendedores entram no rateio — o divisor do piso. */
+  quantidadeNoRateio: number;
   totalAPagar: number;
 }
 
@@ -173,10 +192,17 @@ export function calcularComissoes(
   opcoes: OpcoesDoCalculo = {},
 ): FechamentoDeComissao {
   const incentivos = opcoes.incentivosAtivos ?? INCENTIVOS_ATIVOS;
-  const rateio = rateioPorVendedor(faturamentoTotal, vendedores.length);
+  const totalDe = (v: FaturamentoDoVendedor) =>
+    v.inbound + v.recompra + v.outbound;
+  const quantidadeNoRateio = vendedores.filter((v) =>
+    entraNoRateio(totalDe(v)),
+  ).length;
+  const rateio = rateioPorVendedor(faturamentoTotal, quantidadeNoRateio);
 
   const linhas = vendedores.map((vendedor) => {
-    const total = vendedor.inbound + vendedor.recompra + vendedor.outbound;
+    const total = totalDe(vendedor);
+    const noRateio = entraNoRateio(total);
+    const piso = noRateio ? rateio : 0;
     const aliquotas = aliquotasDoVendedor(total);
 
     const comissao =
@@ -200,15 +226,17 @@ export function calcularComissoes(
       aliquotas,
       comissao,
       bonus,
-      rateio,
-      recebe: Math.max(ganho, rateio),
-      peloRateio: rateio > ganho,
+      rateio: piso,
+      noRateio,
+      recebe: Math.max(ganho, piso),
+      peloRateio: piso > ganho,
     };
   });
 
   return {
     linhas,
     rateio,
+    quantidadeNoRateio,
     totalAPagar: linhas.reduce((soma, linha) => soma + linha.recebe, 0),
   };
 }
@@ -229,6 +257,13 @@ export interface VendedorDigitado {
   outbound: string;
   inboundPlus: string;
   recomprasAtivas: string;
+  /**
+   * Valor das notas do vendedor no mês que ainda não têm canal marcado. Só
+   * informa — não entra na conta até alguém distribuir nos três canais (à mão
+   * aqui, ou marcando o tipo da nota na tela de Vendedores e recarregando).
+   */
+  semCanal?: number;
+  notasSemCanal?: number;
 }
 
 export function vendedorDigitadoVazio(id: string): VendedorDigitado {

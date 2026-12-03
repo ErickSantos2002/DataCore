@@ -8,6 +8,7 @@ import {
   aliquotaDeInbound,
   bonusPorDesempenho,
   calcularComissoes,
+  entraNoRateio,
   rateioPorVendedor,
   vendedorVazio,
   type FaturamentoDoVendedor,
@@ -111,7 +112,7 @@ describe("comissão de vendas — a faixa sai do TOTAL do vendedor", () => {
 });
 
 describe("comissão de vendas — rateio de 1%", () => {
-  it("é 1% do faturamento total dividido pelos vendedores", () => {
+  it("é 1% do faturamento total dividido pelos vendedores no rateio", () => {
     expect(rateioPorVendedor(1_000_000, 4)).toBe(2_500);
   });
 
@@ -120,13 +121,14 @@ describe("comissão de vendas — rateio de 1%", () => {
     expect(rateioPorVendedor(500_000, 4)).toBe(1_250);
   });
 
-  it("abaixo do mínimo cada vendedor recebe só comissão e bônus", () => {
+  it("abaixo do mínimo da empresa cada vendedor recebe só comissão e bônus", () => {
     const { linhas, rateio } = calcularComissoes(
       [vendedor({ id: "a", inbound: 100_000 }), vendedor({ id: "b" })],
       400_000,
     );
 
     expect(rateio).toBe(0);
+    expect(linhas[0].noRateio).toBe(true); // bateu os 75 mil, mas não há rateio
     expect(linhas[0].recebe).toBe(750); // 100.000 × 0,75%, sem bônus
     expect(linhas[0].peloRateio).toBe(false);
     expect(linhas[1].recebe).toBe(0);
@@ -137,16 +139,41 @@ describe("comissão de vendas — rateio de 1%", () => {
     expect(rateioPorVendedor(1_000_000, 0)).toBe(0);
   });
 
-  it("divide entre TODOS da lista, inclusive quem não vendeu", () => {
-    // Quem não vendeu no mês aparece no fechamento com zero em tudo. Tirar
-    // essa pessoa da conta daria um rateio maior aos outros e nenhum a ela —
-    // o oposto do que o mínimo garantido existe para fazer.
-    const { rateio } = calcularComissoes(
-      [vendedor({ id: "a", inbound: 100_000 }), vendedor({ id: "b" })],
+  it("só entra no rateio quem faturou ao menos 75 mil no mês", () => {
+    expect(entraNoRateio(74_999.99)).toBe(false);
+    expect(entraNoRateio(75_000)).toBe(true);
+  });
+
+  it("divide só entre quem entra no rateio", () => {
+    // Regra de 03/12/2026: quem fica abaixo de 75 mil não recebe o piso e
+    // também não dilui o dos outros.
+    const { rateio, quantidadeNoRateio, linhas } = calcularComissoes(
+      [
+        vendedor({ id: "a", inbound: 100_000 }),
+        vendedor({ id: "b", inbound: 75_000 }),
+        vendedor({ id: "c", inbound: 74_999 }),
+        vendedor({ id: "d" }),
+      ],
       1_000_000,
     );
 
+    expect(quantidadeNoRateio).toBe(2);
     expect(rateio).toBe(5_000);
+    expect(linhas.map((l) => l.noRateio)).toEqual([true, true, false, false]);
+  });
+
+  it("quem fica abaixo de 75 mil recebe só a comissão, mesmo menor que o piso", () => {
+    const { linhas } = calcularComissoes(
+      [
+        vendedor({ id: "a", inbound: 100_000 }),
+        vendedor({ id: "b", inbound: 50_000 }),
+      ],
+      1_000_000,
+    );
+
+    expect(linhas[1].rateio).toBe(0);
+    expect(linhas[1].recebe).toBe(375); // 50.000 × 0,75%
+    expect(linhas[1].peloRateio).toBe(false);
   });
 });
 
@@ -178,7 +205,7 @@ describe("comissão de vendas — o que o vendedor recebe", () => {
     );
 
     const [ana, bruno, , diego] = linhas;
-    // Rateio 1.000.000 × 1% ÷ 4 = 2.500.
+    // Os quatro passam de 75 mil: rateio 1.000.000 × 1% ÷ 4 = 2.500.
     expect(ana.recebe).toBeCloseTo(7_750, 2); // 7.000 + 750
     expect(ana.peloRateio).toBe(false);
     expect(bruno.recebe).toBe(2_500); // 1.125 + 0 perde para o rateio
@@ -186,15 +213,16 @@ describe("comissão de vendas — o que o vendedor recebe", () => {
     expect(diego.recebe).toBe(2_500); // 600 + 0 perde para o rateio
   });
 
-  it("vendedor sem venda nenhuma recebe o rateio inteiro", () => {
+  it("vendedor sem venda nenhuma não recebe o rateio", () => {
     const { linhas } = calcularComissoes(
       [vendedor({ id: "a", inbound: 500_000 }), vendedor({ id: "b" })],
       800_000,
     );
 
     expect(linhas[1].total).toBe(0);
-    expect(linhas[1].comissao).toBe(0);
-    expect(linhas[1].recebe).toBe(4_000);
+    expect(linhas[1].recebe).toBe(0);
+    // E o piso de A é o rateio inteiro: 8.000 contra 5.000 + 750.
+    expect(linhas[0].recebe).toBe(8_000);
   });
 
   it("o total a pagar é a soma do que cada um recebe", () => {
@@ -261,9 +289,9 @@ describe("comissão de vendas — incentivos ainda inativos", () => {
 
 describe("comissão de vendas — um fechamento de ponta a ponta", () => {
   /**
-   * Cinco vendedores num mês, escolhidos para exercitar as quatro situações
-   * que o fechamento tem: quem vende nos dois canais, quem fica confortável
-   * acima do piso, quem fica abaixo dele e quem não vendeu nada.
+   * Cinco vendedores num mês, escolhidos para exercitar as situações que o
+   * fechamento tem: quem vende nos dois canais, quem fica perto do piso, quem
+   * fica abaixo dele, quem não alcança os 75 mil do rateio e quem não vendeu.
    *
    * Os números são sintéticos e redondos de propósito — dá para conferir de
    * cabeça, e fechamento de verdade tem nome e remuneração de gente, que não
@@ -279,40 +307,46 @@ describe("comissão de vendas — um fechamento de ponta a ponta", () => {
     { ...vendedorVazio("2"), nome: "Vendedor B", inbound: 280_000 },
     { ...vendedorVazio("3"), nome: "Vendedor C", inbound: 250_000 },
     { ...vendedorVazio("4"), nome: "Vendedor D", inbound: 85_000 },
-    { ...vendedorVazio("5"), nome: "Vendedor E" },
+    { ...vendedorVazio("5"), nome: "Vendedor E", inbound: 60_000 },
+    { ...vendedorVazio("6"), nome: "Vendedor F" },
   ];
   const FATURAMENTO_TOTAL = 1_000_000;
 
   it("dá a cada vendedor o que a regra manda", () => {
     const { linhas, rateio } = calcularComissoes(FECHAMENTO, FATURAMENTO_TOTAL);
-    const [a, b, c, d, e] = linhas;
+    const [a, b, c, d, e, f] = linhas;
 
-    // 1.000.000 × 1% ÷ 5 vendedores.
-    expect(rateio).toBe(2_000);
+    // A, B, C e D passam de 75 mil: 1.000.000 × 1% ÷ 4.
+    expect(rateio).toBe(2_500);
 
-    // A vende nos dois canais: 150.000 × 0,75% + 70.000 × 1,5% + bônus 250.
+    // A vende nos dois canais: 150.000 × 0,75% + 70.000 × 1,5% + bônus 250
+    // = 2.425, que perde para o piso.
     expect(a.total).toBe(220_000);
-    expect(a.recebe).toBeCloseTo(2_425, 2);
+    expect(a.comissao + a.bonus).toBeCloseTo(2_425, 2);
+    expect(a.recebe).toBe(2_500);
 
-    // B e C ficam acima do piso pela própria venda.
-    expect(b.recebe).toBeCloseTo(2_350, 2); // 280.000 × 0,75% + 250
-    expect(c.recebe).toBeCloseTo(2_125, 2); // 250.000 × 0,75% + 250
+    // B e C também ficam abaixo do piso.
+    expect(b.recebe).toBe(2_500); // 280.000 × 0,75% + 250 = 2.350
+    expect(c.recebe).toBe(2_500); // 250.000 × 0,75% + 250 = 2.125
 
-    // D vendeu, mas 637,50 de comissão perde para o piso de 2.000.
+    // D vendeu, mas 637,50 de comissão perde para o piso.
     expect(d.comissao).toBeCloseTo(637.5, 2);
-    expect(d.recebe).toBe(2_000);
+    expect(d.recebe).toBe(2_500);
     expect(d.peloRateio).toBe(true);
 
-    // E não vendeu no mês e mesmo assim leva o mínimo garantido.
-    expect(e.total).toBe(0);
-    expect(e.recebe).toBe(2_000);
+    // E não alcançou 75 mil: recebe só a própria comissão.
+    expect(e.noRateio).toBe(false);
+    expect(e.recebe).toBeCloseTo(450, 2); // 60.000 × 0,75%
+
+    // F não vendeu: fora do rateio, não recebe nada.
+    expect(f.recebe).toBe(0);
   });
 
   it("fecha a folha de comissão do mês", () => {
     const { totalAPagar } = calcularComissoes(FECHAMENTO, FATURAMENTO_TOTAL);
 
-    // 2.425 + 2.350 + 2.125 + 2.000 + 2.000.
-    expect(totalAPagar).toBeCloseTo(10_900, 2);
+    // 4 × 2.500 + 450.
+    expect(totalAPagar).toBeCloseTo(10_450, 2);
   });
 
   it("comissão que cai em meio centavo sai inteira, sem arredondar", () => {

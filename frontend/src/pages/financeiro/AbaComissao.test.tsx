@@ -1,6 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { DadosDaComissaoAPI } from "../../services/comissao";
 import AbaComissao from "./AbaComissao";
 
 /**
@@ -17,6 +24,49 @@ import AbaComissao from "./AbaComissao";
  * `comissaoDeServico.test.ts`; aqui o que se afirma é a ligação entre o que
  * se digita e o que se lê.
  */
+
+/**
+ * O mês que a API devolve. Por padrão vem vazio — sem vendas, sem faturamento
+ * —, para os testes da conta continuarem digitando tudo à mão; os testes do
+ * preenchimento trocam por um mês com dados. Nomes fictícios: o repo é público.
+ */
+function mesVazio(): DadosDaComissaoAPI {
+  return {
+    ano: 2026,
+    mes: 11,
+    faturamento_vendas: 0,
+    faturamento_servicos: 0,
+    vendedores: [],
+    vendedores_conhecidos: [
+      "Ana",
+      "Beto",
+      "Bruno",
+      "Vendedor A",
+      "Vendedor B",
+      "Vendedor C",
+      "Vendedor D",
+      "Vendedor E",
+    ],
+    equipe_servicos: [
+      { id: 1, nome: "Bia" },
+      { id: 2, nome: "Zeca" },
+    ],
+  };
+}
+const api = vi.hoisted(() => ({
+  buscar: vi.fn(),
+}));
+vi.mock("../../services/comissao", () => ({
+  fetchDadosDaComissao: api.buscar,
+}));
+
+/** Abre a tela e espera a busca do mês terminar — senão ela apaga o digitado. */
+async function abrir() {
+  render(<AbaComissao />);
+  await waitFor(() =>
+    expect(screen.queryByText(/Buscando o mês/)).not.toBeInTheDocument(),
+  );
+}
 
 /** O que a exportação de fato mandou para o `xlsx`, sem tocar em disco. */
 const planilha = vi.hoisted(() => ({
@@ -105,11 +155,13 @@ function preencherFechamento() {
 beforeEach(() => {
   planilha.abas = [];
   planilha.arquivo = "";
+  api.buscar.mockReset();
+  api.buscar.mockResolvedValue(mesVazio());
 });
 
 describe("Calculadora de Comissão — a tabela de vendedores", () => {
-  it("abre vazia, dizendo o que fazer", () => {
-    render(<AbaComissao />);
+  it("abre vazia, dizendo o que fazer", async () => {
+    await abrir();
 
     expect(
       screen.getByText(/Nenhum vendedor no fechamento/),
@@ -119,8 +171,8 @@ describe("Calculadora de Comissão — a tabela de vendedores", () => {
     ).toBeInTheDocument();
   });
 
-  it("adicionar vendedor abre uma linha em branco", () => {
-    render(<AbaComissao />);
+  it("adicionar vendedor abre uma linha em branco", async () => {
+    await abrir();
 
     fireEvent.click(screen.getByRole("button", { name: /Adicionar vendedor/ }));
 
@@ -130,8 +182,8 @@ describe("Calculadora de Comissão — a tabela de vendedores", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("o que se digita vira comissão na mesma linha", () => {
-    render(<AbaComissao />);
+  it("o que se digita vira comissão na mesma linha", async () => {
+    await abrir();
 
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
 
@@ -143,18 +195,18 @@ describe("Calculadora de Comissão — a tabela de vendedores", () => {
     expect(linha).toContain("R$ 7.750,00");
   });
 
-  it("a alíquota aplicada aparece na linha", () => {
+  it("a alíquota aplicada aparece na linha", async () => {
     // Sem ela, quem confere o fechamento não tem como saber por que dois
     // vendedores com faturamento parecido receberam percentuais diferentes.
-    render(<AbaComissao />);
+    await abrir();
 
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
 
     expect(texto(linhaDoVendedor(1))).toContain("1%");
   });
 
-  it("somar os três canais muda a faixa da linha inteira", () => {
-    render(<AbaComissao />);
+  it("somar os três canais muda a faixa da linha inteira", async () => {
+    await abrir();
 
     adicionarVendedor(1, { nome: "Ana", inbound: "300.000" });
     expect(texto(linhaDoVendedor(1))).toContain("0,75%");
@@ -164,11 +216,11 @@ describe("Calculadora de Comissão — a tabela de vendedores", () => {
     expect(texto(linhaDoVendedor(1))).toContain("1%");
   });
 
-  it("remover um vendedor tira a linha e recalcula o rateio dos outros", () => {
-    render(<AbaComissao />);
+  it("remover um vendedor tira a linha e recalcula o rateio dos outros", async () => {
+    await abrir();
     digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
-    adicionarVendedor(1, { nome: "Ana", inbound: "10.000" });
-    adicionarVendedor(2, { nome: "Bruno", inbound: "10.000" });
+    adicionarVendedor(1, { nome: "Ana", inbound: "100.000" });
+    adicionarVendedor(2, { nome: "Bruno", inbound: "100.000" });
     // 1% de 1.000.000 dividido por dois.
     expect(texto(linhaDoVendedor(1))).toContain("R$ 5.000,00");
 
@@ -185,10 +237,10 @@ describe("Calculadora de Comissão — a tabela de vendedores", () => {
 });
 
 describe("Calculadora de Comissão — o rateio de 1%", () => {
-  it("mostra quanto cabe a cada vendedor", () => {
-    render(<AbaComissao />);
-    adicionarVendedor(1, { nome: "Ana", inbound: "10.000" });
-    adicionarVendedor(2, { nome: "Bruno", inbound: "10.000" });
+  it("mostra quanto cabe a cada vendedor", async () => {
+    await abrir();
+    adicionarVendedor(1, { nome: "Ana", inbound: "100.000" });
+    adicionarVendedor(2, { nome: "Bruno", inbound: "100.000" });
 
     digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
 
@@ -198,8 +250,8 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     ).toContain("R$ 5.000,00");
   });
 
-  it("avisa que não há rateio quando a empresa fatura menos de 500 mil", () => {
-    render(<AbaComissao />);
+  it("avisa que não há rateio quando a empresa fatura menos de 500 mil", async () => {
+    await abrir();
     adicionarVendedor(1, { nome: "Ana", inbound: "10.000" });
 
     digitar("Faturamento total da empresa (base do rateio)", "400.000");
@@ -210,10 +262,10 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     expect(screen.getByText(/abaixo de R\$ 500 mil/)).toBeInTheDocument();
   });
 
-  it("marca quem está recebendo pelo piso, e não pela venda", () => {
+  it("marca quem está recebendo pelo piso, e não pela venda", async () => {
     // O Financeiro precisa enxergar isso de relance: é a diferença entre
     // "vendeu bem" e "não vendeu e o mínimo garantido cobriu".
-    render(<AbaComissao />);
+    await abrir();
     digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
     adicionarVendedor(2, { nome: "Bruno", inbound: "150.000" });
@@ -222,19 +274,26 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     expect(texto(linhaDoVendedor(1))).not.toContain("mínimo garantido");
   });
 
-  it("vendedor sem venda nenhuma continua na conta e recebe o piso", () => {
-    render(<AbaComissao />);
+  it("quem fatura menos de 75 mil fica fora do rateio e não o dilui", async () => {
+    await abrir();
     digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
-    adicionarVendedor(2, { nome: "Beto" });
+    adicionarVendedor(2, { nome: "Beto", inbound: "50.000" });
 
-    expect(texto(linhaDoVendedor(2))).toContain("R$ 5.000,00");
+    // Beto recebe só a comissão: 50.000 × 0,75%.
+    expect(texto(linhaDoVendedor(2))).toContain("R$ 375,00");
+    expect(texto(linhaDoVendedor(2))).toContain("fora do rateio");
+    // O 1% inteiro fica com quem entrou: 10.000 contra 7.750 de comissão.
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 10.000,00");
+    expect(
+      texto(screen.getByText(/Rateio por vendedor/).parentElement),
+    ).toContain("1 vendedor no rateio");
   });
 });
 
 describe("Calculadora de Comissão — incentivos inativos", () => {
-  it("a tela avisa que os dois existem e estão desligados", () => {
-    render(<AbaComissao />);
+  it("a tela avisa que os dois existem e estão desligados", async () => {
+    await abrir();
 
     expect(
       screen.getByText("Dois incentivos ainda inativos"),
@@ -247,8 +306,8 @@ describe("Calculadora de Comissão — incentivos inativos", () => {
     expect(aviso).toContain("inativos");
   });
 
-  it("os campos aparecem, mas não aceitam digitação", () => {
-    render(<AbaComissao />);
+  it("os campos aparecem, mas não aceitam digitação", async () => {
+    await abrir();
     adicionarVendedor(1, { nome: "Ana", inbound: "100.000" });
 
     expect(screen.getByLabelText("Inbound Plus do vendedor 1")).toBeDisabled();
@@ -259,8 +318,8 @@ describe("Calculadora de Comissão — incentivos inativos", () => {
 });
 
 describe("Calculadora de Comissão — comissão de serviço", () => {
-  it("o faturamento de serviços vira a base e o valor de cada pessoa", () => {
-    render(<AbaComissao />);
+  it("o faturamento de serviços vira a base e o valor de cada pessoa", async () => {
+    await abrir();
 
     digitar("Faturamento de serviços", "300.000");
 
@@ -268,22 +327,22 @@ describe("Calculadora de Comissão — comissão de serviço", () => {
     expect(
       texto(screen.getByText(/Valor de referência/).parentElement),
     ).toContain("R$ 4.000,00");
-    // O papel vem sem nome: quem o ocupou no mês se digita aqui.
+    // O papel vem sem nome: quem o ocupou no mês se escolhe aqui.
     expect(screen.getByLabelText("Nome da pessoa 1")).toHaveValue("");
     expect(texto(linhaDaPessoa(1))).toContain("R$ 4.000,00"); // 100%
     expect(texto(linhaDaPessoa(2))).toContain("R$ 3.000,00"); // 75%
   });
 
-  it("diz o degrau em que o faturamento caiu", () => {
-    render(<AbaComissao />);
+  it("diz o degrau em que o faturamento caiu", async () => {
+    await abrir();
 
     digitar("Faturamento de serviços", "300.000");
 
     expect(screen.getByText(/1% \+ R\$ 1\.000,00/)).toBeInTheDocument();
   });
 
-  it("mudar o percentual de uma pessoa muda só o valor dela", () => {
-    render(<AbaComissao />);
+  it("mudar o percentual de uma pessoa muda só o valor dela", async () => {
+    await abrir();
     digitar("Faturamento de serviços", "200.000");
 
     digitar("Percentual da pessoa 2", "60");
@@ -293,8 +352,8 @@ describe("Calculadora de Comissão — comissão de serviço", () => {
     expect(texto(linhaDaPessoa(2))).toContain("R$ 1.800,00");
   });
 
-  it("o total pago não é a base — os percentuais somam mais de 100%", () => {
-    render(<AbaComissao />);
+  it("o total pago não é a base — os percentuais somam mais de 100%", async () => {
+    await abrir();
 
     digitar("Faturamento de serviços", "200.000");
 
@@ -306,26 +365,29 @@ describe("Calculadora de Comissão — comissão de serviço", () => {
 });
 
 describe("Calculadora de Comissão — um fechamento inteiro", () => {
-  it("leva o que se digita até o total a pagar do mês", () => {
-    render(<AbaComissao />);
+  it("leva o que se digita até o total a pagar do mês", async () => {
+    await abrir();
 
     preencherFechamento();
 
-    expect(texto(linhaDoVendedor(1))).toContain("R$ 2.425,00"); // dois canais
-    expect(texto(linhaDoVendedor(2))).toContain("R$ 2.350,00");
-    expect(texto(linhaDoVendedor(3))).toContain("R$ 2.125,00");
-    expect(texto(linhaDoVendedor(4))).toContain("R$ 2.000,00"); // piso
-    expect(texto(linhaDoVendedor(5))).toContain("R$ 2.000,00"); // piso, sem venda
+    // A, B, C e D passam de 75 mil: piso de 1.000.000 × 1% ÷ 4 = 2.500,
+    // maior que a comissão de todos eles.
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 2.500,00");
+    expect(texto(linhaDoVendedor(2))).toContain("R$ 2.500,00");
+    expect(texto(linhaDoVendedor(3))).toContain("R$ 2.500,00");
+    expect(texto(linhaDoVendedor(4))).toContain("R$ 2.500,00");
+    // E não vendeu: fora do rateio.
+    expect(texto(linhaDoVendedor(5))).toContain("fora do rateio");
     expect(texto(screen.getByText(/Total a pagar/).parentElement)).toContain(
-      "R$ 10.900,00",
+      "R$ 10.000,00",
     );
   });
 });
 
 describe("Calculadora de Comissão — exportação", () => {
-  it("sem vendedor fica desabilitado, e habilita com o primeiro", () => {
+  it("sem vendedor fica desabilitado, e habilita com o primeiro", async () => {
     // Sem linha nenhuma sairia planilha só com o cabeçalho — a regra das telas.
-    render(<AbaComissao />);
+    await abrir();
     const exportar = screen.getByRole("button", { name: /Exportar/ });
 
     expect(exportar).toBeDisabled();
@@ -334,8 +396,8 @@ describe("Calculadora de Comissão — exportação", () => {
     expect(exportar).toBeEnabled();
   });
 
-  it("leva as duas tabelas para a planilha", () => {
-    render(<AbaComissao />);
+  it("leva as duas tabelas para a planilha", async () => {
+    await abrir();
     preencherFechamento();
     digitar("Faturamento de serviços", "300.000");
 
@@ -345,20 +407,167 @@ describe("Calculadora de Comissão — exportação", () => {
     expect(planilha.abas[0].linhas).toHaveLength(5);
     expect(planilha.abas[0].linhas[0]).toMatchObject({
       Vendedor: "Vendedor A",
-      Recebe: 2425,
+      Recebe: 2500,
     });
     expect(planilha.abas[1].linhas[0]).toMatchObject({ "% do papel": 1 });
-    expect(planilha.arquivo).toMatch(/^comissao-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    expect(planilha.arquivo).toMatch(
+      /^comissao-\d{4}-\d{2}-\d{4}-\d{2}-\d{2}\.xlsx$/,
+    );
   });
 
-  it("exporta o número, não o texto formatado", () => {
+  it("exporta o número, não o texto formatado", async () => {
     // Planilha com "R$ 7.750,00" em texto não soma no Excel — e a primeira
     // coisa que alguém faz com o arquivo é somar a coluna.
-    render(<AbaComissao />);
+    await abrir();
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
 
     fireEvent.click(screen.getByRole("button", { name: /Exportar/ }));
 
     expect(typeof planilha.abas[0].linhas[0].Comissão).toBe("number");
+  });
+});
+
+describe("Calculadora de Comissão — preenchimento automático do mês", () => {
+  function mesComVendas(): DadosDaComissaoAPI {
+    return {
+      ...mesVazio(),
+      faturamento_vendas: 800_000,
+      faturamento_servicos: 150_000,
+      vendedores: [
+        {
+          nome: "Ana",
+          inbound: 100_000,
+          recompra: 5_000,
+          outbound: 0,
+          sem_canal: 2_500,
+          notas_sem_canal: 1,
+        },
+        {
+          nome: "Bruno",
+          inbound: 0,
+          recompra: 0,
+          outbound: 30_000,
+          sem_canal: 0,
+          notas_sem_canal: 0,
+        },
+      ],
+    };
+  }
+
+  it("abre no mês anterior, já com vendedores, canais e faturamentos", async () => {
+    api.buscar.mockResolvedValue(mesComVendas());
+    await abrir();
+
+    const hoje = new Date();
+    const anterior = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+    expect(api.buscar).toHaveBeenCalledWith(
+      anterior.getFullYear(),
+      anterior.getMonth() + 1,
+    );
+    expect(screen.getByLabelText("Nome do vendedor 1")).toHaveValue("Ana");
+    expect(screen.getByLabelText("Inbound do vendedor 1")).toHaveValue(
+      "100.000,00",
+    );
+    expect(screen.getByLabelText("Recompra do vendedor 1")).toHaveValue(
+      "5.000,00",
+    );
+    expect(screen.getByLabelText("Outbound do vendedor 2")).toHaveValue(
+      "30.000,00",
+    );
+    expect(
+      screen.getByLabelText("Faturamento total da empresa (base do rateio)"),
+    ).toHaveValue("800.000,00");
+    expect(screen.getByLabelText("Faturamento de serviços")).toHaveValue(
+      "150.000,00",
+    );
+  });
+
+  it("mostra à parte o que ainda está sem canal, fora da conta", async () => {
+    api.buscar.mockResolvedValue(mesComVendas());
+    await abrir();
+
+    const aviso = texto(
+      screen.getByText("Notas sem canal marcado").parentElement,
+    );
+    expect(aviso).toContain("R$ 2.500,00");
+    expect(aviso).toContain("1 nota");
+    expect(texto(screen.getByLabelText("Sem canal do vendedor 1"))).toContain(
+      "R$ 2.500,00",
+    );
+    // O total da Ana é só o que tem canal: 100.000 + 5.000.
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 105.000,00");
+  });
+
+  it("sem nota sem canal, não há aviso", async () => {
+    await abrir();
+    expect(
+      screen.queryByText("Notas sem canal marcado"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("o que veio preenchido continua editável", async () => {
+    api.buscar.mockResolvedValue(mesComVendas());
+    await abrir();
+
+    digitar("Inbound do vendedor 1", "102.500");
+
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 107.500,00");
+  });
+
+  it("trocar o mês busca de novo e troca o fechamento de vendas", async () => {
+    api.buscar.mockResolvedValue(mesComVendas());
+    await abrir();
+    api.buscar.mockResolvedValue(mesVazio());
+
+    const seletor = screen.getByLabelText("Mês das vendas");
+    const outro = within(seletor).getAllByRole(
+      "option",
+    )[3] as HTMLOptionElement;
+    fireEvent.change(seletor, { target: { value: outro.value } });
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Nenhum vendedor no fechamento/),
+      ).toBeInTheDocument(),
+    );
+
+    const [ano, mes] = outro.value.split("-").map(Number);
+    expect(api.buscar).toHaveBeenLastCalledWith(ano, mes);
+    // O serviço não mudou de mês: segue com o faturamento que tinha.
+    expect(screen.getByLabelText("Faturamento de serviços")).toHaveValue(
+      "150.000,00",
+    );
+  });
+
+  it("escolher o nome numa linha nova puxa o que ele vendeu no mês", async () => {
+    api.buscar.mockResolvedValue(mesComVendas());
+    await abrir();
+
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar vendedor/ }));
+    digitar("Nome do vendedor 3", "Bruno");
+
+    expect(screen.getByLabelText("Outbound do vendedor 3")).toHaveValue(
+      "30.000,00",
+    );
+  });
+
+  it("o seletor de pessoa do serviço oferece a equipe", async () => {
+    await abrir();
+
+    const opcoes = within(screen.getByLabelText("Nome da pessoa 1"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(opcoes).toEqual(["Escolha a pessoa", "Bia", "Zeca"]);
+  });
+
+  it("se a busca falha, avisa e deixa digitar", async () => {
+    api.buscar.mockRejectedValue(new Error("fora do ar"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await abrir();
+
+    expect(
+      screen.getByText("Valores do mês não carregaram"),
+    ).toBeInTheDocument();
+    adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 7.750,00");
   });
 });

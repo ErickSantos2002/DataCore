@@ -1,10 +1,13 @@
 import { Plus, Trash2 } from "lucide-react";
 
 import {
+  Alert,
   Button,
   Card,
   CardTitle,
   Input,
+  Select,
+  Spinner,
   Table,
   TableBody,
   TableCell,
@@ -30,6 +33,15 @@ export interface PessoaDigitada {
 }
 
 export interface ComissaoDeServicoProps {
+  /** Os meses do seletor e o escolhido ("2026-11"). */
+  meses: { value: string; label: string }[];
+  mes: string;
+  /** Trocar o mês busca o faturamento de serviços dele. */
+  onMes: (mes: string) => void;
+  carregando: boolean;
+  erro: string | null;
+  /** Quem o seletor de pessoa oferece: a equipe de serviços. */
+  opcoesDeNome: string[];
   faturamento: string;
   onFaturamento: (texto: string) => void;
   pessoas: PessoaDigitada[];
@@ -49,6 +61,12 @@ export interface ComissaoDeServicoProps {
  * outro — na planilha, os dois se chamavam "Comissão Total".
  */
 export function ComissaoDeServico({
+  meses,
+  mes,
+  onMes,
+  carregando,
+  erro,
+  opcoesDeNome,
   faturamento,
   onFaturamento,
   pessoas,
@@ -63,8 +81,9 @@ export function ComissaoDeServico({
         <div>
           <CardTitle>Comissão de serviço</CardTitle>
           <p className="mt-1 text-sm text-conteudo-muted">
-            A escada de metas roda sobre o faturamento de serviços do mês e
-            produz um valor de referência; cada pessoa recebe a fração do papel.
+            Escolha o mês e a tela preenche o faturamento de serviços. A escada
+            de metas roda sobre ele e produz um valor de referência; cada pessoa
+            recebe a fração do papel.
           </p>
         </div>
         <Button
@@ -78,6 +97,14 @@ export function ComissaoDeServico({
       </div>
 
       <div className="flex flex-wrap items-end gap-6 px-5 pt-4">
+        <div className="w-52">
+          <Select
+            label="Mês dos serviços"
+            options={meses}
+            value={mes}
+            onChange={(e) => onMes(e.target.value)}
+          />
+        </div>
         <Input
           label="Faturamento de serviços"
           placeholder="0,00"
@@ -96,7 +123,20 @@ export function ComissaoDeServico({
             </strong>
           </p>
         </div>
+        {carregando && (
+          <span className="flex items-center gap-2 pb-2 text-sm text-conteudo-muted">
+            <Spinner size="sm" /> Buscando o mês...
+          </span>
+        )}
       </div>
+
+      {erro && (
+        <div className="px-5 pt-4">
+          <Alert variant="danger" title="Faturamento do mês não carregou">
+            {erro}
+          </Alert>
+        </div>
+      )}
 
       <Table>
         <TableHead>
@@ -123,15 +163,21 @@ export function ComissaoDeServico({
             pessoas.map((pessoa, indice) => (
               <TableRow key={pessoa.id}>
                 <TableCell className="px-3 py-2">
-                  <input
+                  <select
                     className="input-cc"
                     aria-label={`Nome da pessoa ${indice + 1}`}
-                    placeholder="Nome"
                     value={pessoa.nome}
                     onChange={(e) =>
                       onMudarPessoa(pessoa.id, { nome: e.target.value })
                     }
-                  />
+                  >
+                    <option value="">Escolha a pessoa</option>
+                    {opcoesDeNome.map((nome) => (
+                      <option key={nome} value={nome}>
+                        {nome}
+                      </option>
+                    ))}
+                  </select>
                 </TableCell>
                 <TableCell className="px-3 py-2">
                   <input

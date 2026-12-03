@@ -1,6 +1,13 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Alert, Card, CardTitle, Input } from "../../design-system/ui";
+import {
+  Alert,
+  Card,
+  CardTitle,
+  Input,
+  Select,
+  Spinner,
+} from "../../design-system/ui";
 import { diaLocal } from "../../lib/datas";
 import {
   converterParaNumero,
@@ -9,7 +16,12 @@ import {
 } from "../../lib/dinheiro";
 import { baixarPlanilha } from "../../lib/planilha";
 import {
+  fetchDadosDaComissao,
+  type DadosDaComissaoAPI,
+} from "../../services/comissao";
+import {
   FATURAMENTO_MINIMO_DO_RATEIO,
+  FATURAMENTO_MINIMO_DO_VENDEDOR,
   INCENTIVOS_ATIVOS,
   calcularComissoes,
   lerVendedorDigitado,
@@ -18,6 +30,15 @@ import {
 } from "./comissaoDeVendas";
 import { EQUIPE_PADRAO, calcularComissaoDeServico } from "./comissaoDeServico";
 import { ComissaoDeServico, type PessoaDigitada } from "./ComissaoDeServico";
+import {
+  camposDoVendedor,
+  lerChaveDoMes,
+  mesPadrao,
+  mesesDoSeletor,
+  paraTexto,
+  semCanalDoMes,
+  vendedoresDoMes,
+} from "./preenchimentoDaComissao";
 import { TabelaDeVendedores } from "./TabelaDeVendedores";
 
 /** A equipe de serviço da planilha, já em texto para os campos. */
@@ -32,23 +53,115 @@ function novoId(): string {
   return `l${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
 }
 
+/** O estado de uma busca do mês. */
+interface Busca {
+  dados: DadosDaComissaoAPI | null;
+  carregando: boolean;
+  erro: string | null;
+}
+
+const MENSAGEM_DE_ERRO =
+  "Não foi possível buscar os valores do mês. Os campos continuam liberados para digitar.";
+
 /**
- * Calculadora de Comissão — o fechamento do mês, digitado à mão.
+ * Calculadora de Comissão — o fechamento do mês.
  *
- * É a única aba do Financeiro em que o número não vem da API: quem preenche é
- * o Financeiro, a partir da planilha de notas que ele já monta. Duas regras
- * diferentes convivem aqui porque o fechamento é um só — a de vendas, por
- * vendedor e canal, e a de serviço, que é uma escada de metas repartida por
- * papel.
+ * Desde 03/12/2026 ela se preenche sozinha: escolhido o mês, a tela busca as
+ * vendas de cada vendedor por canal, o faturamento da empresa e o de serviços
+ * (`GET /comissao/mes`). Tudo continua editável, porque nota faturada no
+ * nome do vendedor errado acontece e o Financeiro corrige à mão.
  *
- * Nada é gravado: sair da aba perde o que foi digitado, e é por isso que a
+ * Vendas e serviço têm cada um o seu seletor de mês: os dois fechamentos são
+ * independentes, e quem confere um não deveria perder o que ajustou no outro.
+ *
+ * Nada é gravado: sair da tela perde o que foi digitado, e é por isso que a
  * exportação para Excel existe.
  */
 const AbaComissao: React.FC = () => {
+  const meses = useMemo(() => mesesDoSeletor(new Date()), []);
+  const [mesVendas, setMesVendas] = useState(() => mesPadrao(new Date()));
+  const [mesServico, setMesServico] = useState(() => mesPadrao(new Date()));
+
+  const [buscaVendas, setBuscaVendas] = useState<Busca>({
+    dados: null,
+    carregando: true,
+    erro: null,
+  });
+  const [buscaServico, setBuscaServico] = useState<Busca>({
+    dados: null,
+    carregando: true,
+    erro: null,
+  });
+
   const [faturamentoTotal, setFaturamentoTotal] = useState("");
   const [vendedores, setVendedores] = useState<VendedorDigitado[]>([]);
   const [faturamentoServico, setFaturamentoServico] = useState("");
   const [pessoas, setPessoas] = useState<PessoaDigitada[]>(EQUIPE_INICIAL);
+
+  /**
+   * Busca o mês das vendas e SUBSTITUI o fechamento de vendas por ele.
+   *
+   * Trocar o mês é começar outro fechamento: manter as linhas ajustadas do
+   * mês anterior misturaria dois meses na mesma folha.
+   */
+  const carregarVendas = useCallback(
+    (chave: string) =>
+      fetchDadosDaComissao(lerChaveDoMes(chave).ano, lerChaveDoMes(chave).mes)
+        .then((dados) => {
+          setBuscaVendas({ dados, carregando: false, erro: null });
+          setFaturamentoTotal(paraTexto(dados.faturamento_vendas));
+          setVendedores(vendedoresDoMes(dados, novoId));
+        })
+        .catch((falha) => {
+          console.error("Erro ao buscar a comissão do mês:", falha);
+          setBuscaVendas({
+            dados: null,
+            carregando: false,
+            erro: MENSAGEM_DE_ERRO,
+          });
+        }),
+    [],
+  );
+
+  /** Busca o mês de serviço; só o faturamento muda — quem ocupa cada papel fica. */
+  const carregarServico = useCallback(
+    (chave: string) =>
+      fetchDadosDaComissao(lerChaveDoMes(chave).ano, lerChaveDoMes(chave).mes)
+        .then((dados) => {
+          setBuscaServico({ dados, carregando: false, erro: null });
+          setFaturamentoServico(paraTexto(dados.faturamento_servicos));
+        })
+        .catch((falha) => {
+          console.error("Erro ao buscar o faturamento de serviços:", falha);
+          setBuscaServico({
+            dados: null,
+            carregando: false,
+            erro: MENSAGEM_DE_ERRO,
+          });
+        }),
+    [],
+  );
+
+  // A busca da montagem não liga `carregando` (já começa ligado); os setters
+  // moram no `.then`, que é o que a regra `set-state-in-effect` aceita.
+  // Só na montagem, com o mês padrão: a troca de mês busca pelo próprio handler.
+  useEffect(() => {
+    const inicial = mesPadrao(new Date());
+    void carregarVendas(inicial);
+    void carregarServico(inicial);
+  }, [carregarVendas, carregarServico]);
+
+  function trocarMesVendas(chave: string) {
+    setMesVendas(chave);
+    setBuscaVendas((atual) => ({ ...atual, carregando: true, erro: null }));
+    void carregarVendas(chave);
+  }
+
+  function trocarMesServico(chave: string) {
+    setMesServico(chave);
+    setBuscaServico((atual) => ({ ...atual, carregando: true, erro: null }));
+    void carregarServico(chave);
+  }
 
   const fechamentoDeVendas = useMemo(
     () =>
@@ -72,10 +185,49 @@ const AbaComissao: React.FC = () => {
     [faturamentoServico, pessoas],
   );
 
+  /** O que ainda falta classificar no mês — soma do que está nas linhas. */
+  const semCanal = useMemo(
+    () =>
+      vendedores.reduce(
+        (soma, v) => ({
+          valor: soma.valor + (v.semCanal ?? 0),
+          notas: soma.notas + (v.notasSemCanal ?? 0),
+        }),
+        { valor: 0, notas: 0 },
+      ),
+    [vendedores],
+  );
+
+  /** Vendedores do mês que não estão em linha nenhuma (alguém removeu). */
+  const semCanalForaDaTabela = useMemo(() => {
+    if (!buscaVendas.dados) return 0;
+    return semCanalDoMes(buscaVendas.dados).valor - semCanal.valor;
+  }, [buscaVendas.dados, semCanal.valor]);
+
   function mudarVendedor(id: string, mudanca: Partial<VendedorDigitado>) {
     setVendedores((atuais) =>
       atuais.map((v) => (v.id === id ? { ...v, ...mudanca } : v)),
     );
+  }
+
+  /**
+   * Escolher o nome preenche os canais com o que esse vendedor vendeu no mês.
+   * Quem não vendeu no mês fica com os campos zerados, prontos para digitar.
+   */
+  function escolherVendedor(id: string, nome: string) {
+    const doMes = buscaVendas.dados?.vendedores.find((v) => v.nome === nome);
+    mudarVendedor(id, {
+      nome,
+      ...(doMes
+        ? camposDoVendedor(doMes)
+        : {
+            inbound: "",
+            recompra: "",
+            outbound: "",
+            semCanal: 0,
+            notasSemCanal: 0,
+          }),
+    });
   }
 
   function mudarPessoa(id: string, mudanca: Partial<PessoaDigitada>) {
@@ -83,6 +235,22 @@ const AbaComissao: React.FC = () => {
       atuais.map((p) => (p.id === id ? { ...p, ...mudanca } : p)),
     );
   }
+
+  /** A lista do seletor de nome: os conhecidos e quem já está na tabela. */
+  const opcoesDeVendedor = useMemo(() => {
+    const nomes = new Set(buscaVendas.dados?.vendedores_conhecidos ?? []);
+    for (const v of buscaVendas.dados?.vendedores ?? []) nomes.add(v.nome);
+    for (const v of vendedores) if (v.nome) nomes.add(v.nome);
+    return [...nomes].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [buscaVendas.dados, vendedores]);
+
+  const opcoesDeEquipe = useMemo(() => {
+    const nomes = new Set(
+      (buscaServico.dados?.equipe_servicos ?? []).map((p) => p.nome),
+    );
+    for (const p of pessoas) if (p.nome) nomes.add(p.nome);
+    return [...nomes].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [buscaServico.dados, pessoas]);
 
   /**
    * A planilha do fechamento, com número de verdade nas células de valor.
@@ -95,14 +263,17 @@ const AbaComissao: React.FC = () => {
       [
         {
           nome: "Vendas",
-          linhas: fechamentoDeVendas.linhas.map((linha) => ({
+          linhas: fechamentoDeVendas.linhas.map((linha, i) => ({
+            Mês: mesVendas,
             Vendedor: linha.nome,
             "Total faturado": linha.total,
+            "Sem canal (fora da conta)": vendedores[i]?.semCanal ?? 0,
             "Alíquota inbound": linha.aliquotas.inbound,
             "Alíquota recompra": linha.aliquotas.recompra,
             "Alíquota outbound": linha.aliquotas.outbound,
             Comissão: linha.comissao,
             Bônus: linha.bonus,
+            "No rateio": linha.noRateio ? "sim" : "não",
             Rateio: linha.rateio,
             Recebe: linha.recebe,
             "Pelo mínimo garantido": linha.peloRateio ? "sim" : "não",
@@ -111,26 +282,38 @@ const AbaComissao: React.FC = () => {
         {
           nome: "Serviço",
           linhas: fechamentoDeServico.linhas.map((linha) => ({
+            Mês: mesServico,
             Pessoa: linha.nome,
             "% do papel": linha.percentual,
             Valor: linha.valor,
           })),
         },
       ],
-      `comissao-${diaLocal(new Date())}.xlsx`,
+      `comissao-${mesVendas}-${diaLocal(new Date())}.xlsx`,
     );
   }
+
+  const opcoesDeMes = meses.map((m) => ({ value: m.valor, label: m.rotulo }));
 
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardTitle>Comissão de vendas</CardTitle>
         <p className="mb-4 mt-1 text-sm text-conteudo-muted">
-          A faixa de alíquota sai do total do vendedor no mês, somando os três
-          canais. O rateio de 1% é piso, não acréscimo: quem tem comissão maior
-          recebe a comissão, quem tem menor recebe o rateio.
+          Escolha o mês e a tela preenche as vendas de cada vendedor por canal e
+          o faturamento da empresa (NF-e). Tudo pode ser corrigido à mão. O
+          rateio de 1% é piso, não acréscimo, e só vale para quem faturou ao
+          menos {formatarDinheiro(FATURAMENTO_MINIMO_DO_VENDEDOR)} no mês.
         </p>
         <div className="flex flex-wrap items-end gap-6">
+          <div className="w-52">
+            <Select
+              label="Mês das vendas"
+              options={opcoesDeMes}
+              value={mesVendas}
+              onChange={(e) => trocarMesVendas(e.target.value)}
+            />
+          </div>
           <Input
             label="Faturamento total da empresa (base do rateio)"
             placeholder="0,00"
@@ -146,8 +329,11 @@ const AbaComissao: React.FC = () => {
               {formatarDinheiro(fechamentoDeVendas.rateio)}
             </strong>{" "}
             <span className="text-conteudo-faint">
-              (1% ÷ {vendedores.length}{" "}
-              {vendedores.length === 1 ? "vendedor" : "vendedores"})
+              (1% ÷ {fechamentoDeVendas.quantidadeNoRateio}{" "}
+              {fechamentoDeVendas.quantidadeNoRateio === 1
+                ? "vendedor"
+                : "vendedores"}{" "}
+              no rateio)
             </span>
           </p>
           {faturamentoTotal !== "" &&
@@ -157,8 +343,33 @@ const AbaComissao: React.FC = () => {
                 Sem rateio: faturamento abaixo de R$ 500 mil.
               </p>
             )}
+          {buscaVendas.carregando && (
+            <span className="flex items-center gap-2 pb-2 text-sm text-conteudo-muted">
+              <Spinner size="sm" /> Buscando o mês...
+            </span>
+          )}
         </div>
       </Card>
+
+      {buscaVendas.erro && (
+        <Alert variant="danger" title="Valores do mês não carregaram">
+          {buscaVendas.erro}
+        </Alert>
+      )}
+
+      {semCanal.valor + Math.max(semCanalForaDaTabela, 0) > 0 && (
+        <Alert variant="warning" title="Notas sem canal marcado">
+          {formatarDinheiro(semCanal.valor + Math.max(semCanalForaDaTabela, 0))}{" "}
+          em vendas do mês ainda não têm o canal (Inbound, Recompra ou Outbound)
+          marcado
+          {semCanal.notas > 0 &&
+            ` — ${semCanal.notas} ${semCanal.notas === 1 ? "nota" : "notas"}`}
+          . Esse valor <strong>não entra na comissão</strong> até alguém
+          distribuir. Peça aos vendedores para marcar o tipo na tela de
+          Vendedores e escolha o mês de novo, ou distribua à mão nas colunas. A
+          coluna “Sem canal” mostra de quem é cada parte.
+        </Alert>
+      )}
 
       <Alert variant="info" title="Dois incentivos ainda inativos">
         <strong>Inbound Plus</strong> (+0,25% sobre a parcela negociada) e{" "}
@@ -174,6 +385,8 @@ const AbaComissao: React.FC = () => {
         linhas={fechamentoDeVendas.linhas}
         totalAPagar={fechamentoDeVendas.totalAPagar}
         incentivosAtivos={INCENTIVOS_ATIVOS}
+        opcoesDeNome={opcoesDeVendedor}
+        onEscolherNome={escolherVendedor}
         onMudar={mudarVendedor}
         onAdicionar={() =>
           setVendedores((atuais) => [
@@ -188,6 +401,12 @@ const AbaComissao: React.FC = () => {
       />
 
       <ComissaoDeServico
+        meses={opcoesDeMes}
+        mes={mesServico}
+        onMes={trocarMesServico}
+        carregando={buscaServico.carregando}
+        erro={buscaServico.erro}
+        opcoesDeNome={opcoesDeEquipe}
         faturamento={faturamentoServico}
         onFaturamento={setFaturamentoServico}
         pessoas={pessoas}
