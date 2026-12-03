@@ -1,4 +1,4 @@
-# Duas vezes por dia: a reconstrucao da madrugada e a da tarde.
+# Tres vezes por dia: a reconstrucao da madrugada, a das 14:45 e a das 17:15 (Brasilia).
 #
 # Por que 05:00 e nao mais tarde: as cargas do dia sao notas 04:00 e 15:00, contas 10:00 e
 # estoque 16:00. Rodar as 05:00 (02:00 no Brasil) pega as notas do dia — que e o que manda
@@ -12,14 +12,18 @@
 # depois das NFS-e (~20s), com folga de sobra, e termina em ~15s — pronto as 14:46, antes
 # das 15h, que e quando o pessoal olha.
 #
+# A DAS 20:15 UTC (17:15 no Brasil) entrou em 2026-12-03, junto com a carga de notas das
+# 17:00 e as NFS-e das 17:05: e o fechamento do expediente, pronto por volta das 17:16.
+#
 # ⚠️ `dbt build` roda os snapshots junto, entao o historico SCD2 passa a ter duas fotos por
 # dia em vez de uma. Nao e problema — e mais granularidade, nao menos.
 [Unit]
-Description=Reconstrucao da camada analitica do DataCore (madrugada e tarde)
+Description=Reconstrucao da camada analitica do DataCore (madrugada, tarde e fim do dia)
 
 [Timer]
 OnCalendar=*-*-* 05:00:00 UTC
 OnCalendar=*-*-* 17:45:00 UTC
+OnCalendar=*-*-* 20:15:00 UTC
 # Persistent: se a VPS estiver desligada na hora, roda assim que voltar. O historico SCD2
 # so guarda o que rodou — dia perdido nao volta.
 Persistent=true

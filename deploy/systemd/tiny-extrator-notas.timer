@@ -8,14 +8,19 @@
 # Quem olhava as 15h via o numero da madrugada.
 #
 # Medido em 19/09 (90 dias de notas com hora): 49% saem de manha e 51% a tarde. A carga
-# das 14:30 pega o dia inteiro ate ali; o que sair depois entra na madrugada seguinte.
+# das 14:30 pega o dia inteiro ate ali.
+#
+# A DAS 20:00 UTC (17:00 em Brasilia), acrescentada em 2026-12-03, e a ultima do dia: pega
+# quase toda a tarde, e so o que sair depois das 17h fica para a madrugada seguinte.
+# A das 14:30 continua, porque e ela que poe o numero na tela antes das 15h.
 [Unit]
-Description=Carga de notas fiscais do Tiny (3x ao dia)
+Description=Carga de notas fiscais do Tiny (4x ao dia)
 
 [Timer]
 OnCalendar=*-*-* 04:00:00 UTC
 OnCalendar=*-*-* 15:00:00 UTC
 OnCalendar=*-*-* 17:30:00 UTC
+OnCalendar=*-*-* 20:00:00 UTC
 Persistent=true
 Unit=tiny-extrator@extrair_notas.service
 

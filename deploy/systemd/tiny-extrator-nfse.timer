@@ -11,12 +11,16 @@
 # tela mostra é NF-e **mais** NFS-e. Sem esta, a atualização da tarde deixaria o número
 # pela metade. Cinco minutos depois da carga de notas, que leva ~3,5 min — os dois batem
 # em APIs diferentes, mas escalonar evita dois jobs no mesmo container ao mesmo tempo.
+#
+# 20:05 UTC (17:05 no Brasil), acrescentada em 2026-12-03: acompanha a ultima carga de
+# notas do dia, das 17:00, pelo mesmo motivo.
 [Unit]
 Description=Importação das NFS-e emitidas (ADN nacional)
 
 [Timer]
 OnCalendar=*-*-* 04:30:00 UTC
 OnCalendar=*-*-* 17:35:00 UTC
+OnCalendar=*-*-* 20:05:00 UTC
 Persistent=true
 Unit=tiny-extrator@importar_nfse.service
 
