@@ -211,6 +211,13 @@ const AbaComissao: React.FC<AbaComissaoProps> = ({
     [vendedores, faturamentoTotal, regras.vendas],
   );
 
+  // Quem leva o piso de fato. Alcançar o mínimo só dá DIREITO ao piso: quem
+  // já ganha mais de comissão recebe a comissão, e o rateio não sai do caixa.
+  // Antes a tela dizia "pago a 2 de 5" num mês em que ninguém levava o piso.
+  const pagosPeloRateio = fechamentoDeVendas.linhas.filter(
+    (linha) => linha.peloRateio,
+  ).length;
+
   const fechamentoDeServico = useMemo(
     () =>
       calcularComissaoDeServico(
@@ -372,8 +379,16 @@ const AbaComissao: React.FC<AbaComissaoProps> = ({
             </strong>{" "}
             <span className="text-conteudo-faint">
               ({pct(regras.vendas.rateio_percentual)} ÷ {vendedores.length}{" "}
-              {vendedores.length === 1 ? "vendedor" : "vendedores"}; pago a{" "}
-              {fechamentoDeVendas.quantidadeNoRateio} de {vendedores.length})
+              {vendedores.length === 1 ? "vendedor" : "vendedores"};{" "}
+              {fechamentoDeVendas.quantidadeNoRateio} de {vendedores.length}{" "}
+              {fechamentoDeVendas.quantidadeNoRateio === 1
+                ? "alcançou"
+                : "alcançaram"}{" "}
+              {formatarDinheiro(regras.vendas.rateio_minimo_vendedor)};{" "}
+              {pagosPeloRateio === 0
+                ? "ninguém recebe pelo rateio, a comissão já passa do piso"
+                : `${pagosPeloRateio} ${pagosPeloRateio === 1 ? "recebe" : "recebem"} pelo rateio`}
+              )
             </span>
           </p>
           {faturamentoTotal !== "" &&

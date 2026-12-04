@@ -305,7 +305,28 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     expect(texto(linhaDoVendedor(1))).toContain("R$ 7.750,00");
     const rateio = texto(screen.getByText(/Rateio por vendedor/).parentElement);
     expect(rateio).toContain("R$ 5.000,00");
-    expect(rateio).toContain("pago a 1 de 2");
+    // Ana alcançou o mínimo, mas a comissão dela passa do piso: o rateio não
+    // é pago a ninguém, e a tela não pode dizer que é.
+    expect(rateio).toContain("1 de 2 alcançou R$ 75.000,00");
+    expect(rateio).toContain("ninguém recebe pelo rateio");
+  });
+});
+
+describe("Calculadora de Comissão — quem recebe pelo rateio", () => {
+  it("conta quem leva o piso, e não só quem alcançou o mínimo", async () => {
+    await abrir();
+    digitar(
+      "Faturamento total da equipe de vendas (base do rateio)",
+      "1.000.000",
+    );
+    // Piso: 1% ÷ 2 = 5.000. Ana (100 mil) ganharia 750 de comissão e leva o
+    // piso; Beto fica abaixo de 75 mil.
+    adicionarVendedor(1, { nome: "Ana", inbound: "100.000" });
+    adicionarVendedor(2, { nome: "Beto", inbound: "50.000" });
+
+    const rateio = texto(screen.getByText(/Rateio por vendedor/).parentElement);
+    expect(rateio).toContain("1 de 2 alcançou");
+    expect(rateio).toContain("1 recebe pelo rateio");
   });
 });
 
