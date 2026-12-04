@@ -17,11 +17,11 @@ import {
  * esta tela prova o fluxo inteiro contra o banco fictício da Pluggy: pedir o
  * connect token, abrir o widget, consentir e ler contas e saldos.
  *
- * ## O que ela NÃO faz
+ * ## Quem grava
  *
- * Não grava nada. O id do item aparece na tela para dar para consultar de
- * novo, mas guardar o item e atualizar o saldo sozinho é a próxima etapa.
- * Só admin, no menu de Administração.
+ * A tela só lê. Quem grava item, contas e saldo é o webhook da Pluggy
+ * (`POST /pluggy/webhook`), que chega logo depois da conexão e a cada
+ * atualização. Só admin, no menu de Administração.
  */
 const OpenFinance: React.FC = () => {
   const [abrindo, setAbrindo] = useState(false);
@@ -74,8 +74,8 @@ const OpenFinance: React.FC = () => {
         </h1>
         <p className="mt-2 text-sm text-conteudo-muted">
           Conecta um banco pela Pluggy e mostra as contas e os saldos. A conta
-          da Pluggy está em sandbox: escolha um “Pluggy Bank” no widget. Nada é
-          gravado.
+          da Pluggy está em sandbox: escolha um “Pluggy Bank” no widget. Depois
+          da conexão, a Pluggy avisa o DataCore e o saldo fica gravado.
         </p>
         <div className="mt-4">
           <Button onClick={() => void conectar()} loading={abrindo}>
