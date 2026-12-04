@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     # \n literal é aceito. Vazio = token de agente sempre recusado (401).
     HSOS_AGENTE_CHAVE_PUBLICA: str = ""
 
+    # Open Finance pela Pluggy (teste em sandbox desde 04/12/2026). As duas vêm do
+    # painel da Pluggy; qualquer uma vazia = rotas /pluggy respondem 503.
+    PLUGGY_CLIENT_ID: str = ""
+    PLUGGY_CLIENT_SECRET: str = ""
+
     @property
     def sso_ativo(self) -> bool:
         return all((

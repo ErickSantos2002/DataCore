@@ -70,6 +70,9 @@ export const PERMISSOES: Record<string, Regra> = {
   // Só admin, por decisão do Erick — quem lê número não precisa dela, e quem
   // precisa dela mexe na VPS.
   "/importacoes": { tipo: "papeis", papeis: ["admin"] },
+  // Open Finance (Pluggy): teste do fluxo de conexão em sandbox, 04/12/2026.
+  // Saldo de banco é o dado mais sensível do sistema; a API também barra.
+  "/open-finance": { tipo: "papeis", papeis: ["admin"] },
   "/configuracoes": { tipo: "papeis", papeis: ["admin"] },
 
   // NÃO TROQUE POR `{ tipo: "papeis", papeis: ["financeiro"] }`.

@@ -73,6 +73,7 @@ describe("useNavGroups", () => {
     ]);
     expect(result.current[3].items.map((i) => i.label)).toEqual([
       "Importações",
+      "Open Finance",
       "Usuários",
       "Configurações",
     ]);

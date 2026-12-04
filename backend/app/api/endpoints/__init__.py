@@ -18,3 +18,4 @@ from .auth import router as auth
 from .nota_entrada import router as nota_entrada
 from .agente import router as agente
 from .comissao import router as comissao
+from .pluggy import router as pluggy

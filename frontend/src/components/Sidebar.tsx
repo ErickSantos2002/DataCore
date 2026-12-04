@@ -1,4 +1,4 @@
-import { Calculator, KeyRound, RefreshCw } from "lucide-react";
+import { Calculator, KeyRound, Landmark, RefreshCw } from "lucide-react";
 
 import { useAuth } from "../hooks/useAuth";
 import { podeAcessar } from "../auth/permissoes";
@@ -110,6 +110,19 @@ export default function useNavGroups(): NavGroup[] {
           // campo aceita string — o ícone sumiria sem erro nenhum.
           icon: (
             <RefreshCw
+              size={20}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="shrink-0"
+            />
+          ),
+        },
+        {
+          // Teste da Pluggy (sandbox). Só admin, como a rota e a API.
+          label: "Open Finance",
+          path: "/open-finance",
+          icon: (
+            <Landmark
               size={20}
               strokeWidth={1.75}
               aria-hidden="true"

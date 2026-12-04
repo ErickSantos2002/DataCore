@@ -106,6 +106,8 @@ app.include_router(endpoints.nota_entrada, dependencies=PROTEGIDO)
 app.include_router(endpoints.agente, dependencies=PROTEGIDO)
 # Calculadora de Comissão: as somas do mês que a tela preenche sozinha.
 app.include_router(endpoints.comissao, dependencies=PROTEGIDO)
+# Open Finance (Pluggy): teste do fluxo de conexão em sandbox, só admin.
+app.include_router(endpoints.pluggy, dependencies=PROTEGIDO)
 
 # Health check
 @app.get("/")

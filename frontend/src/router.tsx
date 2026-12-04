@@ -33,6 +33,7 @@ const ContasPagar = lazy(() => import("./pages/ContasPagar"));
 const ContasReceber = lazy(() => import("./pages/ContasReceber"));
 const Inadimplencia = lazy(() => import("./pages/Inadimplencia"));
 const CalculadoraComissao = lazy(() => import("./pages/CalculadoraComissao"));
+const OpenFinance = lazy(() => import("./pages/OpenFinance"));
 
 /**
  * Rotas e, junto delas, os providers de dados de cada ramo.
@@ -248,6 +249,18 @@ const AppRoutes: React.FC = () => (
           <ProtectedRoute>
             <RequirePermissao rota="/comissao">
               <CalculadoraComissao />
+            </RequirePermissao>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Open Finance: teste do fluxo da Pluggy em sandbox (2026-12-04). */}
+      <Route
+        path="/open-finance"
+        element={
+          <ProtectedRoute>
+            <RequirePermissao rota="/open-finance">
+              <OpenFinance />
             </RequirePermissao>
           </ProtectedRoute>
         }
