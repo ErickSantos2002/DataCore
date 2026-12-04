@@ -105,6 +105,15 @@ export function AbaBalancete({ ano, onAno, balancete }: AbaBalanceteProps) {
             </p>
           </div>
         </div>
+
+        {/* Sem esta frase, quem viu o −R$ 1,26 mi de out/2026 e volta à tela
+            acharia que a dívida sumiu: as parcelas saíram do mês do
+            lançamento, mas continuam devidas nos anos seguintes. */}
+        <p className="w-full text-xs text-conteudo-muted">
+          Parcelamentos entram no mês de cada vencimento.
+          {balancete.parceladoParaDepois > 0 &&
+            ` Lançado em ${ano} para vencer nos anos seguintes: ${formatarMoeda(balancete.parceladoParaDepois)}.`}
+        </p>
       </Card>
 
       <Card>

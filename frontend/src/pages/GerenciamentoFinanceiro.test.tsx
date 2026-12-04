@@ -867,6 +867,34 @@ describe("Financeiro — balancete", () => {
 
     expect(kpiBalancete("Total Saídas")).toContain("R$ 1.234,56");
   });
+  it("parcelamento entra no mês do vencimento e o que vence depois aparece à parte", () => {
+    // Out/2026: o financeiro lançou de uma vez parcelas do Itaú até 2030. Pela
+    // emissão, o ano fechava com R$ 4 mi a mais de saída em dois meses.
+    estadoPagar.contas = [12, 1, 2].map((mes, i) => ({
+      id: i + 1,
+      data_emissao: "2026-10-14",
+      vencimento: `${mes === 12 ? 2026 : 2027}-${String(mes).padStart(2, "0")}-20`,
+      cliente_nome: "Itaú",
+      categoria: "9.3 - Tarifas Bancárias",
+      valor: "1.000,00",
+    }));
+    render(<GerenciamentoFinanceiro />);
+    abrirAba("Balancete");
+
+    expect(kpiBalancete("Total Saídas")).toContain("R$ 1.000,00");
+    expect(
+      screen.getByText(/Parcelamentos entram no mês de cada vencimento/),
+    ).toHaveTextContent("R$ 2.000,00");
+  });
+
+  it("sem parcela para depois, a frase não cita valor", () => {
+    render(<GerenciamentoFinanceiro />);
+    abrirAba("Balancete");
+
+    expect(
+      screen.getByText(/Parcelamentos entram no mês de cada vencimento/),
+    ).not.toHaveTextContent("R$");
+  });
 });
 
 describe("Financeiro — o que a página entrega para a aba Meta", () => {

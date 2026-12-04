@@ -143,8 +143,60 @@ export interface LinhaDeFaturamento {
 /** Só o que o balancete lê de uma conta a pagar. */
 export interface ContaDoBalancete {
   data_emissao: string;
+  /** Opcional só para não quebrar quem monta conta sem ele; a API sempre manda. */
+  vencimento?: string | null;
+  cliente_nome?: string | null;
   categoria: string | null;
   valor: string | number;
+}
+
+/**
+ * Acima disso, entre emissão e vencimento, um lote é parcelamento. Imposto do
+ * mês é emitido no mês e vence no seguinte (até ~60 dias); é o mesmo corte do
+ * DRE (`analytics/models/gold/fato_contas_pagar.sql`), medido em 19/11/2026.
+ */
+const DIAS_PARA_SER_PARCELAMENTO = 60;
+
+/** Dias entre duas datas `YYYY-MM-DD`, contados em UTC para o fuso não somar um. */
+function diasEntre(de: string, ate: string): number {
+  const utc = (data: string) => {
+    const [a, m, d] = data.split("-").map(Number);
+    return Date.UTC(a, m - 1, d);
+  };
+  return Math.round((utc(ate) - utc(de)) / 86_400_000);
+}
+
+function chaveDoLote(conta: ContaDoBalancete): string {
+  return [
+    conta.cliente_nome ?? "",
+    conta.categoria ?? "",
+    conta.data_emissao,
+  ].join("\u0000");
+}
+
+/**
+ * Os lotes de parcelamento: mesmo fornecedor, categoria e emissão, com 2
+ * contas ou mais e pelo menos uma vencendo depois de 60 dias.
+ *
+ * Por lote, não por conta: a 1ª parcela vence em 30–45 dias e um corte por
+ * conta a deixaria no mês do lançamento. Com 2 ou mais porque conta sozinha
+ * com vencimento distante costuma ser emissão digitada errada.
+ */
+function lotesDeParcelamento(contas: ContaDoBalancete[]): Set<string> {
+  const tamanho = new Map<string, number>();
+  const longe = new Set<string>();
+  for (const conta of contas) {
+    if (!conta.data_emissao) continue;
+    const chave = chaveDoLote(conta);
+    tamanho.set(chave, (tamanho.get(chave) ?? 0) + 1);
+    if (
+      conta.vencimento &&
+      diasEntre(conta.data_emissao, conta.vencimento) >
+        DIAS_PARA_SER_PARCELAMENTO
+    )
+      longe.add(chave);
+  }
+  return new Set([...longe].filter((chave) => (tamanho.get(chave) ?? 0) >= 2));
 }
 
 /** Doze meses por ano da janela. */
@@ -346,6 +398,11 @@ export interface Balancete {
   entradas: Record<string, number[]>;
   /** Doze meses de cada grupo de saída, pelo prefixo da categoria. */
   saidas: Record<string, number[]>;
+  /**
+   * Parcelas lançadas no ano que vencem depois dele. Saem do total do ano
+   * (entram no ano em que vencem), mas a dívida não pode sumir da tela.
+   */
+  parceladoParaDepois: number;
   totalEntradasMes: number[];
   totalSaidasMes: number[];
   saldoMes: number[];
@@ -368,6 +425,12 @@ export interface Balancete {
  * continuava somando no total, e o balancete fechava com um valor que nenhuma
  * linha visível explicava. Escondê-lo do total não era alternativa: são saídas
  * de dinheiro de verdade, e tirá-las tornaria o saldo do período errado.
+ *
+ * Parcela de parcelamento entra no mês do **vencimento**; o resto, no da
+ * emissão. Em out–nov/2026 o financeiro lançou de uma vez 181 parcelas do
+ * Itaú (até 2030) e os impostos renegociados com a SEFAZ (até 2031), com a
+ * emissão do dia do lançamento: somados pela emissão, viravam R$ 4 mi de
+ * saída em dois meses e o ano fechava em −R$ 1,26 mi que não existiam.
  */
 export function montarBalancete(
   vendas: SeriePorAnoMes,
@@ -381,9 +444,20 @@ export function montarBalancete(
   };
 
   const saidas: Record<string, number[]> = {};
+  const parcelados = lotesDeParcelamento(contas);
+  let parceladoParaDepois = 0;
   for (const conta of contas) {
     if (!conta.data_emissao) continue;
-    const partes = conta.data_emissao.split("-");
+    const parcela =
+      Boolean(conta.vencimento) && parcelados.has(chaveDoLote(conta));
+    const data = parcela ? (conta.vencimento as string) : conta.data_emissao;
+    const partes = data.split("-");
+    if (
+      parcela &&
+      Number(partes[0]) > ano &&
+      Number(conta.data_emissao.slice(0, 4)) === ano
+    )
+      parceladoParaDepois += converterParaNumero(conta.valor);
     if (Number(partes[0]) !== ano) continue;
     const mes = Number(partes[1]) - 1;
     const grupo = prefixoDaCategoria(conta.categoria);
@@ -415,6 +489,7 @@ export function montarBalancete(
   return {
     entradas,
     saidas,
+    parceladoParaDepois,
     totalEntradasMes,
     totalSaidasMes,
     saldoMes,
