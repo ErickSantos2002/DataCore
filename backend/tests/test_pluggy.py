@@ -214,3 +214,10 @@ def test_segredo_nao_configurado_recusa_tudo(client, webhook, monkeypatch):
     monkeypatch.setattr(settings, "PLUGGY_WEBHOOK_SECRET", "")
     r = client.post("/pluggy/webhook", json=aviso("item/updated"), headers=SEGREDO)
     assert r.status_code == 503
+
+
+def test_segredo_tambem_vale_na_url(client, webhook, pluggy_falsa):
+    # O painel da Pluggy só aceita a URL: o segredo vai como parâmetro.
+    r = client.post("/pluggy/webhook?segredo=segredo-de-teste", json=aviso("item/updated"))
+    assert r.status_code == 200, r.text
+    assert client.post("/pluggy/webhook?segredo=chute", json=aviso("item/updated", "ev-2")).status_code == 401

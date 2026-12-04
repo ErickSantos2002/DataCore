@@ -20,8 +20,11 @@ Só admin: saldo de banco é o dado mais sensível do sistema.
 
 A Pluggy avisa aqui quando um item é criado, atualizado, dá erro ou é removido. É a
 única rota de dados sem login, porque quem chama é a Pluggy. No lugar do login, ela
-manda o header `X-Webhook-Secret` com o valor de `PLUGGY_WEBHOOK_SECRET`, cadastrado
-junto com o webhook pela API dela. Fica num router próprio, `webhook_router`, que o
+manda o valor de `PLUGGY_WEBHOOK_SECRET` no parâmetro `?segredo=` da URL cadastrada
+no painel dela. O header `X-Webhook-Secret` também vale, mas cadastrar header exige
+a API de webhooks da Pluggy, que nesta conta vem desligada (403
+WEBHOOKS_API_FEATURE_NOT_ENABLED, 04/12/2026) — o painel só aceita a URL. O segredo
+na URL não vaza no nosso log: o middleware registra só o caminho, sem query string. Fica num router próprio, `webhook_router`, que o
 `main.py` registra sem `PROTEGIDO`; `test_protecao.py` aceita esta rota e só ela.
 O que cada aviso faz está em `services/pluggy_webhook.py`.
 """
@@ -30,7 +33,7 @@ import hmac
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -118,7 +121,8 @@ def contas_do_item(item_id: UUID, usuario: Usuario = Depends(acesso.ADMIN)):
 def receber_webhook(
     tarefas: BackgroundTasks,
     aviso: dict = Body(...),
-    segredo: Optional[str] = Header(None, alias="X-Webhook-Secret"),
+    segredo_header: Optional[str] = Header(None, alias="X-Webhook-Secret"),
+    segredo_url: Optional[str] = Query(None, alias="segredo"),
     db: Session = Depends(get_db),
 ):
     esperado = settings.PLUGGY_WEBHOOK_SECRET
@@ -126,6 +130,7 @@ def receber_webhook(
         raise HTTPException(status_code=503, detail="Webhook da Pluggy não configurado.")
     # compare_digest: a comparação comum para no primeiro byte diferente, e o tempo
     # de resposta entregaria o segredo aos poucos.
+    segredo = segredo_header or segredo_url
     if not segredo or not hmac.compare_digest(segredo.encode(), esperado.encode()):
         raise HTTPException(status_code=401, detail="Segredo do webhook inválido.")
     novo = pluggy_webhook.registrar_evento(db, aviso)
