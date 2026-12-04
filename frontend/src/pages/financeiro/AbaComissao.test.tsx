@@ -271,7 +271,7 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     expect(
       texto(screen.getByText(/Rateio por vendedor/).parentElement),
     ).toContain("R$ 0,00");
-    expect(screen.getByText(/abaixo de R\$ 500 mil/)).toBeInTheDocument();
+    expect(screen.getByText(/abaixo de R\$\s500\.000,00/)).toBeInTheDocument();
   });
 
   it("marca quem está recebendo pelo piso, e não pela venda", async () => {

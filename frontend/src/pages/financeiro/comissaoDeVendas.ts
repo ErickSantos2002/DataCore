@@ -13,34 +13,47 @@
  */
 
 import { converterParaNumero } from "../../lib/dinheiro";
+import {
+  REGRAS_PADRAO,
+  valorDaFaixa,
+  type RegrasDeVendas,
+} from "./regrasDeComissao";
+
+/**
+ * As regras vêm do banco desde 04/12/2026 (aba "Regras" da tela). Cada função
+ * abaixo recebe as regras como último parâmetro e, sem ele, usa
+ * `REGRAS_PADRAO.vendas` — as que estavam escritas aqui. As constantes logo
+ * abaixo são esse padrão, mantidas para quem as importava.
+ */
+const PADRAO = REGRAS_PADRAO.vendas;
 
 /** Os três canais de venda, cada um com a sua regra de alíquota. */
 export type CanalDeVenda = "inbound" | "recompra" | "outbound";
 
 /** Prospecção da origem: maior esforço, maior alíquota, e fixa. */
-export const ALIQUOTA_OUTBOUND = 0.015;
+export const ALIQUOTA_OUTBOUND = PADRAO.aliquota_outbound;
 
 /** Adicional do Inbound Plus, sobre a parcela negociada. Ainda inativo. */
-export const ADICIONAL_INBOUND_PLUS = 0.0025;
+export const ADICIONAL_INBOUND_PLUS = PADRAO.adicional_inbound_plus;
 
 /** Prêmio por recompra ativada proativamente. Ainda inativo. */
-export const PREMIO_POR_RECOMPRA_ATIVA = 100;
+export const PREMIO_POR_RECOMPRA_ATIVA = PADRAO.premio_recompra_ativa;
 
 /** A fração do faturamento da equipe de vendas que vira piso de comissão. */
-export const FRACAO_DO_RATEIO = 0.01;
+export const FRACAO_DO_RATEIO = PADRAO.rateio_percentual;
 
 /**
  * Abaixo deste faturamento da equipe de vendas no mês não há rateio: o piso
  * só existe quando o mês foi bom para todos. Exatamente 500 mil já conta.
  */
-export const FATURAMENTO_MINIMO_DO_RATEIO = 500_000;
+export const FATURAMENTO_MINIMO_DO_RATEIO = PADRAO.rateio_minimo_equipe;
 
 /**
  * O vendedor só entra no rateio se o total dele no mês (os três canais) for
  * ao menos 75 mil; abaixo disso recebe só a própria comissão e o bônus.
  * Regra de 03/12/2026. Exatamente 75 mil já conta.
  */
-export const FATURAMENTO_MINIMO_DO_VENDEDOR = 75_000;
+export const FATURAMENTO_MINIMO_DO_VENDEDOR = PADRAO.rateio_minimo_vendedor;
 
 /**
  * Os dois incentivos existem na regra publicada mas ainda não foram
@@ -51,7 +64,7 @@ export const FATURAMENTO_MINIMO_DO_VENDEDOR = 75_000;
  * Ligar é trocar `false` por `true` — e conferir os dois testes que hoje
  * afirmam que os campos não mudam nada.
  */
-export const INCENTIVOS_ATIVOS = false;
+export const INCENTIVOS_ATIVOS = PADRAO.incentivos_ativos;
 
 export interface FaturamentoDoVendedor {
   id: string;
@@ -85,29 +98,33 @@ export function vendedorVazio(id: string): FaturamentoDoVendedor {
  * mais no mês: 0,75% até 500 mil, 1% até 750 mil, 1,25% até 1 milhão, 1,5%
  * daí para cima.
  */
-export function aliquotaDeInbound(totalDoVendedor: number): number {
-  if (totalDoVendedor >= 1_000_000) return 0.015;
-  if (totalDoVendedor >= 750_000) return 0.0125;
-  if (totalDoVendedor >= 500_000) return 0.01;
-  return 0.0075;
+export function aliquotaDeInbound(
+  totalDoVendedor: number,
+  regras: RegrasDeVendas = PADRAO,
+): number {
+  return valorDaFaixa(regras.faixas_inbound, totalDoVendedor);
 }
 
 /**
  * A recompra tem só dois degraus e para em 1% — não acompanha o inbound até
  * 1,5%. Vender para quem já é cliente custa menos esforço.
  */
-export function aliquotaDeRecompra(totalDoVendedor: number): number {
-  return totalDoVendedor >= 500_000 ? 0.01 : 0.005;
+export function aliquotaDeRecompra(
+  totalDoVendedor: number,
+  regras: RegrasDeVendas = PADRAO,
+): number {
+  return valorDaFaixa(regras.faixas_recompra, totalDoVendedor);
 }
 
 /** As alíquotas dos três canais para um dado total do vendedor. */
 export function aliquotasDoVendedor(
   totalDoVendedor: number,
+  regras: RegrasDeVendas = PADRAO,
 ): Record<CanalDeVenda, number> {
   return {
-    inbound: aliquotaDeInbound(totalDoVendedor),
-    recompra: aliquotaDeRecompra(totalDoVendedor),
-    outbound: ALIQUOTA_OUTBOUND,
+    inbound: aliquotaDeInbound(totalDoVendedor, regras),
+    recompra: aliquotaDeRecompra(totalDoVendedor, regras),
+    outbound: regras.aliquota_outbound,
   };
 }
 
@@ -116,12 +133,11 @@ export function aliquotasDoVendedor(
  *
  * Abaixo de 200 mil não há bônus — é o piso de entrada da regra.
  */
-export function bonusPorDesempenho(totalDoVendedor: number): number {
-  if (totalDoVendedor >= 1_000_000) return 1_500;
-  if (totalDoVendedor >= 500_000) return 750;
-  if (totalDoVendedor >= 400_000) return 500;
-  if (totalDoVendedor >= 200_000) return 250;
-  return 0;
+export function bonusPorDesempenho(
+  totalDoVendedor: number,
+  regras: RegrasDeVendas = PADRAO,
+): number {
+  return valorDaFaixa(regras.faixas_bonus, totalDoVendedor);
 }
 
 /**
@@ -138,15 +154,19 @@ export function bonusPorDesempenho(totalDoVendedor: number): number {
 export function rateioPorVendedor(
   faturamentoTotal: number,
   quantidadeDeVendedores: number,
+  regras: RegrasDeVendas = PADRAO,
 ): number {
   if (quantidadeDeVendedores <= 0) return 0;
-  if (faturamentoTotal < FATURAMENTO_MINIMO_DO_RATEIO) return 0;
-  return (faturamentoTotal * FRACAO_DO_RATEIO) / quantidadeDeVendedores;
+  if (faturamentoTotal < regras.rateio_minimo_equipe) return 0;
+  return (faturamentoTotal * regras.rateio_percentual) / quantidadeDeVendedores;
 }
 
 /** Se o total do vendedor no mês o coloca no rateio. */
-export function entraNoRateio(totalDoVendedor: number): boolean {
-  return totalDoVendedor >= FATURAMENTO_MINIMO_DO_VENDEDOR;
+export function entraNoRateio(
+  totalDoVendedor: number,
+  regras: RegrasDeVendas = PADRAO,
+): boolean {
+  return totalDoVendedor >= regras.rateio_minimo_vendedor;
 }
 
 export interface ComissaoDoVendedor {
@@ -177,8 +197,10 @@ export interface FechamentoDeComissao {
 }
 
 export interface OpcoesDoCalculo {
-  /** Sobrescreve `INCENTIVOS_ATIVOS`; existe para o teste dos incentivos. */
+  /** Sobrescreve `regras.incentivos_ativos`; existe para o teste dos incentivos. */
   incentivosAtivos?: boolean;
+  /** As regras vigentes; sem elas, `REGRAS_PADRAO.vendas`. */
+  regras?: RegrasDeVendas;
 }
 
 /**
@@ -193,20 +215,21 @@ export function calcularComissoes(
   faturamentoTotal: number,
   opcoes: OpcoesDoCalculo = {},
 ): FechamentoDeComissao {
-  const incentivos = opcoes.incentivosAtivos ?? INCENTIVOS_ATIVOS;
+  const regras = opcoes.regras ?? PADRAO;
+  const incentivos = opcoes.incentivosAtivos ?? regras.incentivos_ativos;
   const totalDe = (v: FaturamentoDoVendedor) =>
     v.inbound + v.recompra + v.outbound;
   const quantidadeNoRateio = vendedores.filter((v) =>
-    entraNoRateio(totalDe(v)),
+    entraNoRateio(totalDe(v), regras),
   ).length;
   // O divisor é a lista inteira; `quantidadeNoRateio` só diz quem recebe.
-  const rateio = rateioPorVendedor(faturamentoTotal, vendedores.length);
+  const rateio = rateioPorVendedor(faturamentoTotal, vendedores.length, regras);
 
   const linhas = vendedores.map((vendedor) => {
     const total = totalDe(vendedor);
-    const noRateio = entraNoRateio(total);
+    const noRateio = entraNoRateio(total, regras);
     const piso = noRateio ? rateio : 0;
-    const aliquotas = aliquotasDoVendedor(total);
+    const aliquotas = aliquotasDoVendedor(total, regras);
 
     const comissao =
       vendedor.inbound * aliquotas.inbound +
@@ -214,11 +237,13 @@ export function calcularComissoes(
       vendedor.outbound * aliquotas.outbound +
       // O adicional do Plus incide só sobre a parcela negociada, nunca sobre
       // o inbound inteiro.
-      (incentivos ? vendedor.inboundPlus * ADICIONAL_INBOUND_PLUS : 0);
+      (incentivos ? vendedor.inboundPlus * regras.adicional_inbound_plus : 0);
 
     const bonus =
-      bonusPorDesempenho(total) +
-      (incentivos ? vendedor.recomprasAtivas * PREMIO_POR_RECOMPRA_ATIVA : 0);
+      bonusPorDesempenho(total, regras) +
+      (incentivos
+        ? vendedor.recomprasAtivas * regras.premio_recompra_ativa
+        : 0);
 
     const ganho = comissao + bonus;
 

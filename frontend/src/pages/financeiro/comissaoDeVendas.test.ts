@@ -13,6 +13,7 @@ import {
   vendedorVazio,
   type FaturamentoDoVendedor,
 } from "./comissaoDeVendas";
+import { REGRAS_PADRAO } from "./regrasDeComissao";
 
 /**
  * A regra de comissão de vendas, do sistema de comissionamento do 2º
@@ -400,5 +401,43 @@ describe("comissão de vendas — o que a tela digita", () => {
     });
 
     expect(lido.recomprasAtivas).toBe(3);
+  });
+});
+
+describe("comissão de vendas — com regras gravadas", () => {
+  // As regras vêm da aba Regras desde 04/12/2026; aqui, uma variação de cada.
+  const regras = structuredClone(REGRAS_PADRAO.vendas);
+  regras.aliquota_outbound = 0.02;
+  regras.faixas_inbound = [
+    { a_partir_de: 0, valor: 0.01 },
+    { a_partir_de: 300_000, valor: 0.02 },
+  ];
+  regras.faixas_bonus = [{ a_partir_de: 100_000, valor: 400 }];
+  regras.rateio_percentual = 0.02;
+  regras.rateio_minimo_equipe = 100_000;
+  regras.rateio_minimo_vendedor = 50_000;
+
+  it("usa as alíquotas, o bônus e o rateio das regras", () => {
+    const { linhas, rateio } = calcularComissoes(
+      [
+        vendedor({ id: "a", inbound: 300_000, outbound: 10_000 }),
+        vendedor({ id: "b", inbound: 60_000 }),
+      ],
+      200_000,
+      { regras },
+    );
+
+    // 310.000 → inbound 2%: 6.000 + outbound 2% de 10.000 = 200; bônus 400.
+    expect(linhas[0].comissao).toBeCloseTo(6_200, 2);
+    expect(linhas[0].bonus).toBe(400);
+    // Rateio: 200.000 × 2% ÷ 2 = 2.000. B (60 mil) passa do mínimo de 50 mil.
+    expect(rateio).toBe(2_000);
+    expect(linhas[1].noRateio).toBe(true);
+    expect(linhas[1].recebe).toBe(2_000); // 600 de comissão perde para o piso
+  });
+
+  it("sem regras, segue o padrão", () => {
+    expect(aliquotaDeInbound(300_000)).toBe(0.0075);
+    expect(aliquotaDeInbound(300_000, regras)).toBe(0.02);
   });
 });

@@ -26,9 +26,18 @@ do vendedor errado acontece, e corrigir à mão é parte do fechamento.
 - **Equipe de serviço:** os usuários com papel `servicos`. Os nomes vêm do banco, e não
   do código, porque o repo é público e quem ocupa a equipe muda sem ninguém querer mexer
   em código para isso.
+
+## As regras (`/comissao/regras`)
+
+Alíquotas, bônus, rateio e a escada de serviço moram em `operacao.regras_comissao`
+(migration 016), editadas pela aba "Regras" da tela — admin e financeiro, decisão do Erick.
+Uma regra só, a atual: não há vigência por mês. Cada gravação entra também no histórico,
+com quem gravou. Sem linha gravada, vale `REGRAS_PADRAO` (`core/regras_comissao.py`).
 """
 
-from typing import List
+import json
+from datetime import datetime
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -36,7 +45,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import security as acesso  # papéis: espelho de permissoes.ts
+from app.core.regras_comissao import REGRAS_PADRAO, RegrasDeComissao
 from app.models.database import SessionLocal
+from app.models.usuario import Usuario
 
 router = APIRouter(prefix="/comissao", tags=["Comissão"])
 
@@ -156,3 +167,93 @@ def dados_do_mes(
             for l in db.execute(text(SQL_EQUIPE_SERVICOS)).mappings()
         ],
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# As regras
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+class RegrasVigentes(BaseModel):
+    regras: RegrasDeComissao
+    # Nulos enquanto ninguém gravou: aí valem as regras padrão.
+    alterado_em: Optional[datetime] = None
+    alterado_por: Optional[str] = None
+    padrao: bool
+
+
+class GravacaoDeRegras(BaseModel):
+    alterado_em: datetime
+    alterado_por: str
+    regras: RegrasDeComissao
+
+
+@router.get("/regras", dependencies=[Depends(acesso.FINANCEIRO)], response_model=RegrasVigentes)
+def regras_vigentes(db: Session = Depends(get_db)):
+    linha = db.execute(text(
+        "SELECT regras, alterado_em, alterado_por FROM operacao.regras_comissao WHERE id = 1"
+    )).mappings().first()
+    if not linha:
+        return RegrasVigentes(regras=REGRAS_PADRAO, padrao=True)
+    return RegrasVigentes(
+        regras=RegrasDeComissao.model_validate(linha["regras"]),
+        alterado_em=linha["alterado_em"],
+        alterado_por=linha["alterado_por"],
+        padrao=False,
+    )
+
+
+@router.put("/regras", response_model=RegrasVigentes)
+def gravar_regras(
+    regras: RegrasDeComissao,
+    usuario: Usuario = Depends(acesso.FINANCEIRO),
+    db: Session = Depends(get_db),
+):
+    """Troca as regras vigentes pelas enviadas — inteiras — e registra no histórico.
+
+    Inteiras, e não um campo por vez: as faixas só fazem sentido juntas (ordem, a primeira
+    começando em zero), e a validação de `RegrasDeComissao` confere o conjunto.
+    """
+    p = {"regras": json.dumps(regras.model_dump()), "por": usuario.username}
+    linha = db.execute(text("""
+        INSERT INTO operacao.regras_comissao (id, regras, alterado_em, alterado_por)
+        VALUES (1, CAST(:regras AS jsonb), now(), :por)
+        ON CONFLICT (id) DO UPDATE
+           SET regras = EXCLUDED.regras, alterado_em = EXCLUDED.alterado_em,
+               alterado_por = EXCLUDED.alterado_por
+        RETURNING alterado_em
+    """), p).mappings().first()
+    db.execute(text("""
+        INSERT INTO operacao.regras_comissao_historico (regras, alterado_em, alterado_por)
+        VALUES (CAST(:regras AS jsonb), :em, :por)
+    """), {**p, "em": linha["alterado_em"]})
+    db.commit()
+    return RegrasVigentes(
+        regras=regras, alterado_em=linha["alterado_em"], alterado_por=usuario.username,
+        padrao=False,
+    )
+
+
+@router.get(
+    "/regras/historico",
+    dependencies=[Depends(acesso.FINANCEIRO)],
+    response_model=List[GravacaoDeRegras],
+)
+def historico_das_regras(
+    limite: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    linhas = db.execute(text("""
+        SELECT regras, alterado_em, alterado_por
+        FROM operacao.regras_comissao_historico
+        ORDER BY alterado_em DESC, id DESC
+        LIMIT :limite
+    """), {"limite": limite}).mappings().all()
+    return [
+        GravacaoDeRegras(
+            regras=RegrasDeComissao.model_validate(l["regras"]),
+            alterado_em=l["alterado_em"],
+            alterado_por=l["alterado_por"],
+        )
+        for l in linhas
+    ]

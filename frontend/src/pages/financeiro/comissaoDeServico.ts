@@ -1,4 +1,9 @@
 import { formatarDinheiro } from "../../lib/dinheiro";
+import {
+  REGRAS_PADRAO,
+  type Degrau,
+  type RegrasDeServico,
+} from "./regrasDeComissao";
 
 /**
  * A comissão da equipe de serviço, sem React.
@@ -11,17 +16,6 @@ import { formatarDinheiro } from "../../lib/dinheiro";
  * A regra foi lida das fórmulas da planilha de fechamento — não existe em
  * lugar nenhum além dela.
  */
-
-interface Degrau {
-  /** O piso do degrau. */
-  piso: number;
-  /** `true` quando o próprio piso já conta; `false` quando é "acima de". */
-  pisoInclusivo: boolean;
-  /** Prêmio fixo somado. */
-  premio: number;
-  /** Se soma também 1% do faturamento. */
-  comPercentual: boolean;
-}
 
 /**
  * A escada, em ordem decrescente: vale o primeiro degrau que o faturamento
@@ -36,30 +30,39 @@ interface Degrau {
  * o que a planilha faz e não é engano: 100.000 exatos ainda são o prêmio fixo
  * de 250, e 80.000 exatos ainda não pagam nada.
  */
-const DEGRAUS: Degrau[] = [
-  { piso: 200_000, pisoInclusivo: true, premio: 1_000, comPercentual: true },
-  { piso: 175_000, pisoInclusivo: true, premio: 750, comPercentual: true },
-  { piso: 150_000, pisoInclusivo: true, premio: 500, comPercentual: true },
-  { piso: 125_000, pisoInclusivo: true, premio: 250, comPercentual: true },
-  // Entre 100.000 e 125.000 paga só o percentual, sem prêmio.
-  { piso: 100_000, pisoInclusivo: false, premio: 0, comPercentual: true },
-  // O degrau de entrada é o único que NÃO paga percentual: é prêmio fixo. Por
-  // isso 100.000 paga 250 e 100.000,01 dá o salto para 1.000.
-  { piso: 80_000, pisoInclusivo: false, premio: 250, comPercentual: false },
-];
+// Os degraus padrão estão em `REGRAS_PADRAO.servico` (regrasDeComissao.ts).
+// Neles, entre 100.000 e 125.000 paga só o percentual, sem prêmio; e o degrau
+// de entrada é o único que NÃO paga percentual — prêmio fixo. Por isso 100.000
+// paga 250 e 100.000,01 dá o salto para 1.000.
+const PADRAO = REGRAS_PADRAO.servico;
 
 function alcanca(faturamento: number, degrau: Degrau): boolean {
-  return degrau.pisoInclusivo
+  return degrau.piso_inclusivo
     ? faturamento >= degrau.piso
     : faturamento > degrau.piso;
 }
 
 /** A fração do faturamento de serviços que entra nos degraus com percentual. */
-export const PERCENTUAL_DE_SERVICO = 0.01;
+export const PERCENTUAL_DE_SERVICO = PADRAO.percentual;
 
-/** O degrau em que um faturamento cai, ou `undefined` abaixo do primeiro. */
-function degrauDe(faturamentoDeServicos: number): Degrau | undefined {
-  return DEGRAUS.find((candidato) => alcanca(faturamentoDeServicos, candidato));
+/**
+ * O degrau em que um faturamento cai, ou `undefined` abaixo do primeiro.
+ *
+ * Vale o MAIOR degrau alcançado. Ordena aqui, e não confia na ordem gravada:
+ * quem edita a escada na aba Regras pode acrescentar um degrau no fim.
+ */
+function degrauDe(
+  faturamentoDeServicos: number,
+  regras: RegrasDeServico,
+): Degrau | undefined {
+  return [...regras.degraus]
+    .sort((a, b) => b.piso - a.piso)
+    .find((candidato) => alcanca(faturamentoDeServicos, candidato));
+}
+
+/** "1%", "1,5%" — o percentual da escada como a pessoa lê. */
+function percentualEscrito(fracao: number): string {
+  return `${(fracao * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 }
 
 /**
@@ -68,12 +71,16 @@ function degrauDe(faturamentoDeServicos: number): Degrau | undefined {
  * Sem isso, quem confere o fechamento vê um número e não tem como saber se a
  * meta batida foi a de 150 mil ou a de 200 mil — que diferem em R$ 500.
  */
-export function descricaoDoDegrau(faturamentoDeServicos: number): string {
-  const degrau = degrauDe(faturamentoDeServicos);
+export function descricaoDoDegrau(
+  faturamentoDeServicos: number,
+  regras: RegrasDeServico = PADRAO,
+): string {
+  const degrau = degrauDe(faturamentoDeServicos, regras);
   if (!degrau) return "nenhum — abaixo da primeira meta";
-  if (!degrau.comPercentual) return `${formatarDinheiro(degrau.premio)} fixo`;
-  if (degrau.premio === 0) return "1% do faturamento";
-  return `1% + ${formatarDinheiro(degrau.premio)}`;
+  if (!degrau.com_percentual) return `${formatarDinheiro(degrau.premio)} fixo`;
+  const pct = percentualEscrito(regras.percentual);
+  if (degrau.premio === 0) return `${pct} do faturamento`;
+  return `${pct} + ${formatarDinheiro(degrau.premio)}`;
 }
 
 /**
@@ -84,12 +91,15 @@ export function descricaoDoDegrau(faturamentoDeServicos: number): string {
  * porque um degrau abria com `>` e o seguinte fechava com `>=` e o valor
  * exato escapava dos dois. Aqui cada degrau abre no próprio valor.
  */
-export function comissaoBaseDeServico(faturamentoDeServicos: number): number {
-  const degrau = degrauDe(faturamentoDeServicos);
+export function comissaoBaseDeServico(
+  faturamentoDeServicos: number,
+  regras: RegrasDeServico = PADRAO,
+): number {
+  const degrau = degrauDe(faturamentoDeServicos, regras);
   if (!degrau) return 0;
   return (
     degrau.premio +
-    (degrau.comPercentual ? faturamentoDeServicos * PERCENTUAL_DE_SERVICO : 0)
+    (degrau.com_percentual ? faturamentoDeServicos * regras.percentual : 0)
   );
 }
 
@@ -108,11 +118,17 @@ export interface PessoaDeServico {
  * nome de funcionário no código seria dado de remuneração versionado — e
  * quem ocupa o papel muda sem que ninguém queira mexer em código para isso.
  */
-export const EQUIPE_PADRAO: PessoaDeServico[] = [
-  { id: "papel-1", nome: "", percentual: 1 },
-  { id: "papel-2", nome: "", percentual: 0.75 },
-  { id: "papel-3", nome: "", percentual: 0.5 },
-];
+export function equipeDasRegras(
+  regras: RegrasDeServico = PADRAO,
+): PessoaDeServico[] {
+  return regras.percentuais_dos_papeis.map((percentual, i) => ({
+    id: `papel-${i + 1}`,
+    nome: "",
+    percentual,
+  }));
+}
+
+export const EQUIPE_PADRAO: PessoaDeServico[] = equipeDasRegras();
 
 export interface LinhaDeServico extends PessoaDeServico {
   valor: number;
@@ -138,15 +154,16 @@ export interface FechamentoDeServico {
 export function calcularComissaoDeServico(
   faturamentoDeServicos: number,
   equipe: PessoaDeServico[],
+  regras: RegrasDeServico = PADRAO,
 ): FechamentoDeServico {
-  const base = comissaoBaseDeServico(faturamentoDeServicos);
+  const base = comissaoBaseDeServico(faturamentoDeServicos, regras);
   const linhas = equipe.map((pessoa) => ({
     ...pessoa,
     valor: base * pessoa.percentual,
   }));
   return {
     base,
-    descricaoDoDegrau: descricaoDoDegrau(faturamentoDeServicos),
+    descricaoDoDegrau: descricaoDoDegrau(faturamentoDeServicos, regras),
     linhas,
     totalAPagar: linhas.reduce((soma, linha) => soma + linha.valor, 0),
   };

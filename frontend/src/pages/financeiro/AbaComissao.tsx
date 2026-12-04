@@ -20,15 +20,15 @@ import {
   type DadosDaComissaoAPI,
 } from "../../services/comissao";
 import {
-  FATURAMENTO_MINIMO_DO_RATEIO,
-  FATURAMENTO_MINIMO_DO_VENDEDOR,
-  INCENTIVOS_ATIVOS,
   calcularComissoes,
   lerVendedorDigitado,
   vendedorDigitadoVazio,
   type VendedorDigitado,
 } from "./comissaoDeVendas";
-import { EQUIPE_PADRAO, calcularComissaoDeServico } from "./comissaoDeServico";
+import {
+  calcularComissaoDeServico,
+  equipeDasRegras,
+} from "./comissaoDeServico";
 import { ComissaoDeServico, type PessoaDigitada } from "./ComissaoDeServico";
 import {
   camposDoVendedor,
@@ -39,14 +39,28 @@ import {
   semCanalDoMes,
   vendedoresDoMes,
 } from "./preenchimentoDaComissao";
+import { fracaoParaTexto } from "./formularioDeRegras";
+import { REGRAS_PADRAO, type RegrasDeComissao } from "./regrasDeComissao";
 import { TabelaDeVendedores } from "./TabelaDeVendedores";
 
-/** A equipe de serviço da planilha, já em texto para os campos. */
-const EQUIPE_INICIAL: PessoaDigitada[] = EQUIPE_PADRAO.map((pessoa) => ({
-  id: pessoa.id,
-  nome: pessoa.nome,
-  percentual: String(pessoa.percentual * 100),
-}));
+/** Os papéis de serviço das regras, já em texto para os campos. */
+function equipeInicial(regras: RegrasDeComissao): PessoaDigitada[] {
+  return equipeDasRegras(regras.servico).map((pessoa) => ({
+    id: pessoa.id,
+    nome: pessoa.nome,
+    percentual: fracaoParaTexto(pessoa.percentual),
+  }));
+}
+
+/** "1%", "0,75%" — percentual das regras como a pessoa lê. */
+function pct(fracao: number): string {
+  return `${fracaoParaTexto(fracao)}%`;
+}
+
+export interface AbaComissaoProps {
+  /** As regras vigentes (aba "Regras"). Sem elas, as padrão. */
+  regras?: RegrasDeComissao;
+}
 
 /** Identificador de linha — só precisa ser único dentro da sessão. */
 function novoId(): string {
@@ -77,7 +91,9 @@ const MENSAGEM_DE_ERRO =
  * Nada é gravado: sair da tela perde o que foi digitado, e é por isso que a
  * exportação para Excel existe.
  */
-const AbaComissao: React.FC = () => {
+const AbaComissao: React.FC<AbaComissaoProps> = ({
+  regras = REGRAS_PADRAO,
+}) => {
   const meses = useMemo(() => mesesDoSeletor(new Date()), []);
   const [mesVendas, setMesVendas] = useState(() => mesPadrao(new Date()));
   const [mesServico, setMesServico] = useState(() => mesPadrao(new Date()));
@@ -96,7 +112,29 @@ const AbaComissao: React.FC = () => {
   const [faturamentoTotal, setFaturamentoTotal] = useState("");
   const [vendedores, setVendedores] = useState<VendedorDigitado[]>([]);
   const [faturamentoServico, setFaturamentoServico] = useState("");
-  const [pessoas, setPessoas] = useState<PessoaDigitada[]>(EQUIPE_INICIAL);
+  const [pessoas, setPessoas] = useState<PessoaDigitada[]>(() =>
+    equipeInicial(regras),
+  );
+
+  // Gravaram percentuais de papel novos na aba Regras: as linhas dos papéis
+  // acompanham (as acrescentadas à mão ficam como estão). Ajuste durante a
+  // renderização, com o valor anterior guardado — o padrão do React para
+  // estado que deriva de prop, sem efeito.
+  const chaveDosPapeis = regras.servico.percentuais_dos_papeis.join("|");
+  const [papeisAnteriores, setPapeisAnteriores] = useState(chaveDosPapeis);
+  if (chaveDosPapeis !== papeisAnteriores) {
+    setPapeisAnteriores(chaveDosPapeis);
+    const novos = equipeInicial(regras);
+    setPessoas((atuais) => {
+      const porId = new Map(atuais.map((p) => [p.id, p]));
+      const papeis = novos.map((n) => ({
+        ...n,
+        nome: porId.get(n.id)?.nome ?? "",
+      }));
+      const extras = atuais.filter((p) => !p.id.startsWith("papel-"));
+      return [...papeis, ...extras];
+    });
+  }
 
   /**
    * Busca o mês das vendas e SUBSTITUI o fechamento de vendas por ele.
@@ -168,8 +206,9 @@ const AbaComissao: React.FC = () => {
       calcularComissoes(
         vendedores.map(lerVendedorDigitado),
         converterParaNumero(faturamentoTotal),
+        { regras: regras.vendas },
       ),
-    [vendedores, faturamentoTotal],
+    [vendedores, faturamentoTotal, regras.vendas],
   );
 
   const fechamentoDeServico = useMemo(
@@ -181,8 +220,9 @@ const AbaComissao: React.FC = () => {
           nome: pessoa.nome,
           percentual: converterParaNumero(pessoa.percentual) / 100,
         })),
+        regras.servico,
       ),
-    [faturamentoServico, pessoas],
+    [faturamentoServico, pessoas, regras.servico],
   );
 
   /** O que ainda falta classificar no mês — soma do que está nas linhas. */
@@ -302,9 +342,10 @@ const AbaComissao: React.FC = () => {
         <p className="mb-4 mt-1 text-sm text-conteudo-muted">
           Escolha o mês e a tela preenche as vendas de cada vendedor por canal e
           o faturamento da equipe de vendas (NF-e). Tudo pode ser corrigido à
-          mão. O rateio de 1% é dividido por todos os vendedores da lista, é
-          piso e não acréscimo, e só é pago a quem faturou ao menos{" "}
-          {formatarDinheiro(FATURAMENTO_MINIMO_DO_VENDEDOR)} no mês.
+          mão. O rateio de {pct(regras.vendas.rateio_percentual)} é dividido por
+          todos os vendedores da lista, é piso e não acréscimo, e só é pago a
+          quem faturou ao menos{" "}
+          {formatarDinheiro(regras.vendas.rateio_minimo_vendedor)} no mês.
         </p>
         <div className="flex flex-wrap items-end gap-6">
           <div className="w-52">
@@ -330,16 +371,17 @@ const AbaComissao: React.FC = () => {
               {formatarDinheiro(fechamentoDeVendas.rateio)}
             </strong>{" "}
             <span className="text-conteudo-faint">
-              (1% ÷ {vendedores.length}{" "}
+              ({pct(regras.vendas.rateio_percentual)} ÷ {vendedores.length}{" "}
               {vendedores.length === 1 ? "vendedor" : "vendedores"}; pago a{" "}
               {fechamentoDeVendas.quantidadeNoRateio} de {vendedores.length})
             </span>
           </p>
           {faturamentoTotal !== "" &&
             converterParaNumero(faturamentoTotal) <
-              FATURAMENTO_MINIMO_DO_RATEIO && (
+              regras.vendas.rateio_minimo_equipe && (
               <p className="pb-2 text-sm text-conteudo-muted">
-                Sem rateio: faturamento abaixo de R$ 500 mil.
+                Sem rateio: faturamento abaixo de{" "}
+                {formatarDinheiro(regras.vendas.rateio_minimo_equipe)}.
               </p>
             )}
           {buscaVendas.carregando && (
@@ -370,20 +412,24 @@ const AbaComissao: React.FC = () => {
         </Alert>
       )}
 
-      <Alert variant="info" title="Dois incentivos ainda inativos">
-        <strong>Inbound Plus</strong> (+0,25% sobre a parcela negociada) e{" "}
-        <strong>Recompra Ativa</strong> (+R$ 100 por venda ativada) fazem parte
-        do modelo de comissionamento, mas estão <strong>inativos</strong>: a
-        regra de quando cada um vale ainda não foi confirmada. Os campos
-        aparecem na tabela desabilitados, e a conta dos dois já está pronta —
-        ligá-los é uma linha de código quando a regra fechar.
-      </Alert>
+      {!regras.vendas.incentivos_ativos && (
+        <Alert variant="info" title="Dois incentivos ainda inativos">
+          <strong>Inbound Plus</strong> (+
+          {pct(regras.vendas.adicional_inbound_plus)} sobre a parcela negociada)
+          e <strong>Recompra Ativa</strong> (+
+          {formatarDinheiro(regras.vendas.premio_recompra_ativa)} por venda
+          ativada) fazem parte do modelo de comissionamento, mas estão{" "}
+          <strong>inativos</strong>: a regra de quando cada um vale ainda não
+          foi confirmada. Os campos aparecem na tabela desabilitados; ligá-los é
+          marcar "Incentivos ativos" na aba Regras.
+        </Alert>
+      )}
 
       <TabelaDeVendedores
         vendedores={vendedores}
         linhas={fechamentoDeVendas.linhas}
         totalAPagar={fechamentoDeVendas.totalAPagar}
-        incentivosAtivos={INCENTIVOS_ATIVOS}
+        incentivosAtivos={regras.vendas.incentivos_ativos}
         opcoesDeNome={opcoesDeVendedor}
         onEscolherNome={escolherVendedor}
         onMudar={mudarVendedor}

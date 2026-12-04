@@ -1,3 +1,4 @@
+import type { RegrasDeComissao } from "../pages/financeiro/regrasDeComissao";
 import { criarHttp } from "./http";
 
 /**
@@ -38,5 +39,44 @@ export async function fetchDadosDaComissao(
   const response = await api.get<DadosDaComissaoAPI>("/comissao/mes", {
     params: { ano, mes },
   });
+  return response.data;
+}
+
+// ── As regras (aba "Regras") ────────────────────────────────────────────────
+
+export interface RegrasVigentesAPI {
+  regras: RegrasDeComissao;
+  /** Nulos enquanto ninguém gravou: aí valem as regras padrão. */
+  alterado_em: string | null;
+  alterado_por: string | null;
+  padrao: boolean;
+}
+
+export interface GravacaoDeRegrasAPI {
+  regras: RegrasDeComissao;
+  alterado_em: string;
+  alterado_por: string;
+}
+
+export async function fetchRegrasDeComissao(): Promise<RegrasVigentesAPI> {
+  const response = await api.get<RegrasVigentesAPI>("/comissao/regras");
+  return response.data;
+}
+
+/** Troca as regras vigentes pelas enviadas, inteiras. */
+export async function salvarRegrasDeComissao(
+  regras: RegrasDeComissao,
+): Promise<RegrasVigentesAPI> {
+  const response = await api.put<RegrasVigentesAPI>("/comissao/regras", regras);
+  return response.data;
+}
+
+export async function fetchHistoricoDasRegras(): Promise<
+  GravacaoDeRegrasAPI[]
+> {
+  const response = await api.get<GravacaoDeRegrasAPI[]>(
+    "/comissao/regras/historico",
+    { params: { limite: 10 } },
+  );
   return response.data;
 }

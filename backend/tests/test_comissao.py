@@ -140,3 +140,84 @@ def test_so_admin_e_financeiro(client, criar_usuario, login):
     criar_usuario("vend", papel="vendas")
     r = client.get("/comissao/mes", headers=login("vend"), params={"ano": 2026, "mes": 11})
     assert r.status_code == 403
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# As regras
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def migration_016(engine):
+    """Aplica a 016 de verdade: o dono das tabelas é copiado de `execucoes_job`."""
+    from tests.conftest import RAIZ
+
+    with engine.begin() as conn:
+        conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
+        conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        conn.execute(text(
+            "DROP TABLE IF EXISTS operacao.regras_comissao, operacao.regras_comissao_historico"))
+    sql = (RAIZ / "migrations" / "016_regras_de_comissao.sql").read_text()
+    raw = engine.raw_connection()
+    try:
+        raw.cursor().execute(sql)
+        raw.commit()
+    finally:
+        raw.close()
+
+
+@pytest.fixture
+def regras_limpas(engine, migration_016):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "TRUNCATE operacao.regras_comissao, operacao.regras_comissao_historico RESTART IDENTITY"))
+
+
+def test_sem_nada_gravado_valem_as_regras_padrao(client, financeiro, regras_limpas):
+    r = client.get("/comissao/regras", headers=financeiro)
+    assert r.status_code == 200, r.text
+    corpo = r.json()
+    assert corpo["padrao"] is True
+    assert corpo["regras"]["vendas"]["rateio_minimo_vendedor"] == 75_000
+    assert corpo["regras"]["servico"]["percentuais_dos_papeis"] == [1, 0.75, 0.5]
+
+
+def test_gravar_troca_a_regra_e_registra_quem_mudou(client, financeiro, regras_limpas):
+    regras = client.get("/comissao/regras", headers=financeiro).json()["regras"]
+    regras["vendas"]["aliquota_outbound"] = 0.02
+    r = client.put("/comissao/regras", headers=financeiro, json=regras)
+    assert r.status_code == 200, r.text
+    assert r.json()["alterado_por"] == "fin"
+
+    lido = client.get("/comissao/regras", headers=financeiro).json()
+    assert (lido["padrao"], lido["regras"]["vendas"]["aliquota_outbound"]) == (False, 0.02)
+
+    regras["vendas"]["aliquota_outbound"] = 0.025
+    client.put("/comissao/regras", headers=financeiro, json=regras)
+    historico = client.get("/comissao/regras/historico", headers=financeiro).json()
+    assert [h["regras"]["vendas"]["aliquota_outbound"] for h in historico] == [0.025, 0.02]
+
+
+@pytest.mark.parametrize("estragar", [
+    lambda r: r["vendas"]["faixas_inbound"].reverse(),                       # fora de ordem
+    lambda r: r["vendas"]["faixas_recompra"].pop(0),                         # sem faixa do zero
+    lambda r: r["vendas"].__setitem__("rateio_percentual", 1.5),             # acima de 100%
+    lambda r: r["vendas"]["faixas_bonus"].append(r["vendas"]["faixas_bonus"][0]),  # repetida
+    lambda r: r["servico"].__setitem__("degraus", []),                       # sem degrau
+])
+def test_regra_incoerente_e_recusada_e_nada_muda(client, financeiro, regras_limpas, estragar):
+    regras = client.get("/comissao/regras", headers=financeiro).json()["regras"]
+    estragar(regras)
+    assert client.put("/comissao/regras", headers=financeiro, json=regras).status_code == 422
+    assert client.get("/comissao/regras", headers=financeiro).json()["padrao"] is True
+
+
+def test_vendas_nao_le_nem_grava_regras(client, criar_usuario, login, regras_limpas):
+    criar_usuario("vend", papel="vendas")
+    h = login("vend")
+    assert client.get("/comissao/regras", headers=h).status_code == 403
+    from app.core.regras_comissao import REGRAS_PADRAO
+
+    r = client.put("/comissao/regras", headers=h, json=REGRAS_PADRAO.model_dump())
+    assert r.status_code == 403

@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  equipeDasRegras,
+  descricaoDoDegrau,
   EQUIPE_PADRAO,
   calcularComissaoDeServico,
   comissaoBaseDeServico,
 } from "./comissaoDeServico";
+import { REGRAS_PADRAO } from "./regrasDeComissao";
 
 /**
  * A escada de metas de serviço, tirada das fórmulas da planilha de
@@ -102,5 +105,34 @@ describe("comissão de serviço — um fechamento de ponta a ponta", () => {
     expect(linhas[2].valor).toBeCloseTo(2_000, 3); // 50%
     // 225% da base: é o que sai do caixa, e não os 4.000.
     expect(totalAPagar).toBeCloseTo(9_000, 3);
+  });
+});
+
+describe("comissão de serviço — com regras gravadas", () => {
+  it("usa a escada das regras, mesmo com o degrau novo no fim da lista", () => {
+    // Quem edita a escada na aba Regras pode acrescentar um degrau no fim; a
+    // conta tem de achar o MAIOR alcançado, e não o primeiro da lista.
+    const regras = structuredClone(REGRAS_PADRAO.servico);
+    regras.degraus.push({
+      piso: 300_000,
+      piso_inclusivo: true,
+      premio: 2_000,
+      com_percentual: true,
+    });
+    regras.percentual = 0.02;
+
+    // 300.000 × 2% + 2.000.
+    expect(comissaoBaseDeServico(300_000, regras)).toBe(8_000);
+    expect(descricaoDoDegrau(300_000, regras)).toMatch(
+      /^2% \+ R\$\s2\.000,00$/,
+    );
+    // E abaixo dele vale o de 200 mil, com o percentual novo.
+    expect(comissaoBaseDeServico(250_000, regras)).toBe(6_000);
+  });
+
+  it("os papéis da equipe vêm das regras", () => {
+    const regras = structuredClone(REGRAS_PADRAO.servico);
+    regras.percentuais_dos_papeis = [1, 0.6];
+    expect(equipeDasRegras(regras).map((p) => p.percentual)).toEqual([1, 0.6]);
   });
 });
