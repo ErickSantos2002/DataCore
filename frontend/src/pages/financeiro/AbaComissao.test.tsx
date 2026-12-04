@@ -140,7 +140,10 @@ function adicionarVendedor(
  * piso, um abaixo e um que não vendeu.
  */
 function preencherFechamento() {
-  digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
+  digitar(
+    "Faturamento total da equipe de vendas (base do rateio)",
+    "1.000.000",
+  );
   adicionarVendedor(1, {
     nome: "Vendedor A",
     inbound: "150.000",
@@ -218,7 +221,10 @@ describe("Calculadora de Comissão — a tabela de vendedores", () => {
 
   it("remover um vendedor tira a linha e recalcula o rateio dos outros", async () => {
     await abrir();
-    digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
+    digitar(
+      "Faturamento total da equipe de vendas (base do rateio)",
+      "1.000.000",
+    );
     adicionarVendedor(1, { nome: "Ana", inbound: "100.000" });
     adicionarVendedor(2, { nome: "Bruno", inbound: "100.000" });
     // 1% de 1.000.000 dividido por dois.
@@ -242,7 +248,10 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     adicionarVendedor(1, { nome: "Ana", inbound: "100.000" });
     adicionarVendedor(2, { nome: "Bruno", inbound: "100.000" });
 
-    digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
+    digitar(
+      "Faturamento total da equipe de vendas (base do rateio)",
+      "1.000.000",
+    );
 
     expect(screen.getByText(/Rateio por vendedor/)).toBeInTheDocument();
     expect(
@@ -254,7 +263,10 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     await abrir();
     adicionarVendedor(1, { nome: "Ana", inbound: "10.000" });
 
-    digitar("Faturamento total da empresa (base do rateio)", "400.000");
+    digitar(
+      "Faturamento total da equipe de vendas (base do rateio)",
+      "400.000",
+    );
 
     expect(
       texto(screen.getByText(/Rateio por vendedor/).parentElement),
@@ -266,7 +278,10 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     // O Financeiro precisa enxergar isso de relance: é a diferença entre
     // "vendeu bem" e "não vendeu e o mínimo garantido cobriu".
     await abrir();
-    digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
+    digitar(
+      "Faturamento total da equipe de vendas (base do rateio)",
+      "1.000.000",
+    );
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
     adicionarVendedor(2, { nome: "Bruno", inbound: "150.000" });
 
@@ -274,20 +289,23 @@ describe("Calculadora de Comissão — o rateio de 1%", () => {
     expect(texto(linhaDoVendedor(1))).not.toContain("mínimo garantido");
   });
 
-  it("quem fatura menos de 75 mil fica fora do rateio e não o dilui", async () => {
+  it("quem fatura menos de 75 mil fica fora do rateio, e a parte dele não é repassada", async () => {
     await abrir();
-    digitar("Faturamento total da empresa (base do rateio)", "1.000.000");
+    digitar(
+      "Faturamento total da equipe de vendas (base do rateio)",
+      "1.000.000",
+    );
     adicionarVendedor(1, { nome: "Ana", inbound: "700.000" });
     adicionarVendedor(2, { nome: "Beto", inbound: "50.000" });
 
     // Beto recebe só a comissão: 50.000 × 0,75%.
     expect(texto(linhaDoVendedor(2))).toContain("R$ 375,00");
     expect(texto(linhaDoVendedor(2))).toContain("fora do rateio");
-    // O 1% inteiro fica com quem entrou: 10.000 contra 7.750 de comissão.
-    expect(texto(linhaDoVendedor(1))).toContain("R$ 10.000,00");
-    expect(
-      texto(screen.getByText(/Rateio por vendedor/).parentElement),
-    ).toContain("1 vendedor no rateio");
+    // O piso continua sendo 1% ÷ 2 = 5.000; Ana fica com a comissão, 7.750.
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 7.750,00");
+    const rateio = texto(screen.getByText(/Rateio por vendedor/).parentElement);
+    expect(rateio).toContain("R$ 5.000,00");
+    expect(rateio).toContain("pago a 1 de 2");
   });
 });
 
@@ -370,16 +388,15 @@ describe("Calculadora de Comissão — um fechamento inteiro", () => {
 
     preencherFechamento();
 
-    // A, B, C e D passam de 75 mil: piso de 1.000.000 × 1% ÷ 4 = 2.500,
-    // maior que a comissão de todos eles.
-    expect(texto(linhaDoVendedor(1))).toContain("R$ 2.500,00");
-    expect(texto(linhaDoVendedor(2))).toContain("R$ 2.500,00");
-    expect(texto(linhaDoVendedor(3))).toContain("R$ 2.500,00");
-    expect(texto(linhaDoVendedor(4))).toContain("R$ 2.500,00");
-    // E não vendeu: fora do rateio.
+    // Piso de 1.000.000 × 1% ÷ 5 = 2.000.
+    expect(texto(linhaDoVendedor(1))).toContain("R$ 2.425,00"); // dois canais
+    expect(texto(linhaDoVendedor(2))).toContain("R$ 2.350,00");
+    expect(texto(linhaDoVendedor(3))).toContain("R$ 2.125,00");
+    expect(texto(linhaDoVendedor(4))).toContain("R$ 2.000,00"); // piso
+    // E não vendeu: fora do rateio, e a parte dele não vai para ninguém.
     expect(texto(linhaDoVendedor(5))).toContain("fora do rateio");
     expect(texto(screen.getByText(/Total a pagar/).parentElement)).toContain(
-      "R$ 10.000,00",
+      "R$ 8.900,00",
     );
   });
 });
@@ -407,7 +424,7 @@ describe("Calculadora de Comissão — exportação", () => {
     expect(planilha.abas[0].linhas).toHaveLength(5);
     expect(planilha.abas[0].linhas[0]).toMatchObject({
       Vendedor: "Vendedor A",
-      Recebe: 2500,
+      Recebe: 2425,
     });
     expect(planilha.abas[1].linhas[0]).toMatchObject({ "% do papel": 1 });
     expect(planilha.arquivo).toMatch(
@@ -475,7 +492,9 @@ describe("Calculadora de Comissão — preenchimento automático do mês", () =>
       "30.000,00",
     );
     expect(
-      screen.getByLabelText("Faturamento total da empresa (base do rateio)"),
+      screen.getByLabelText(
+        "Faturamento total da equipe de vendas (base do rateio)",
+      ),
     ).toHaveValue("800.000,00");
     expect(screen.getByLabelText("Faturamento de serviços")).toHaveValue(
       "150.000,00",

@@ -112,7 +112,7 @@ describe("comissão de vendas — a faixa sai do TOTAL do vendedor", () => {
 });
 
 describe("comissão de vendas — rateio de 1%", () => {
-  it("é 1% do faturamento total dividido pelos vendedores no rateio", () => {
+  it("é 1% do faturamento total dividido pelos vendedores", () => {
     expect(rateioPorVendedor(1_000_000, 4)).toBe(2_500);
   });
 
@@ -144,9 +144,9 @@ describe("comissão de vendas — rateio de 1%", () => {
     expect(entraNoRateio(75_000)).toBe(true);
   });
 
-  it("divide só entre quem entra no rateio", () => {
-    // Regra de 03/12/2026: quem fica abaixo de 75 mil não recebe o piso e
-    // também não dilui o dos outros.
+  it("divide pela lista inteira, mas só paga a quem bateu 75 mil", () => {
+    // Quem fica abaixo de 75 mil perde a parte dele, e ela NÃO vai para os
+    // outros: dividir só entre os que recebem inflaria o piso de quem bateu.
     const { rateio, quantidadeNoRateio, linhas } = calcularComissoes(
       [
         vendedor({ id: "a", inbound: 100_000 }),
@@ -158,7 +158,7 @@ describe("comissão de vendas — rateio de 1%", () => {
     );
 
     expect(quantidadeNoRateio).toBe(2);
-    expect(rateio).toBe(5_000);
+    expect(rateio).toBe(2_500); // 1.000.000 × 1% ÷ 4, e não ÷ 2
     expect(linhas.map((l) => l.noRateio)).toEqual([true, true, false, false]);
   });
 
@@ -174,6 +174,8 @@ describe("comissão de vendas — rateio de 1%", () => {
     expect(linhas[1].rateio).toBe(0);
     expect(linhas[1].recebe).toBe(375); // 50.000 × 0,75%
     expect(linhas[1].peloRateio).toBe(false);
+    // E o piso de A continua sendo a metade, não o 1% inteiro.
+    expect(linhas[0].rateio).toBe(5_000);
   });
 });
 
@@ -221,8 +223,9 @@ describe("comissão de vendas — o que o vendedor recebe", () => {
 
     expect(linhas[1].total).toBe(0);
     expect(linhas[1].recebe).toBe(0);
-    // E o piso de A é o rateio inteiro: 8.000 contra 5.000 + 750.
-    expect(linhas[0].recebe).toBe(8_000);
+    // O piso de A é a metade (800.000 × 1% ÷ 2 = 4.000), e a comissão dele,
+    // 5.000 + 750, é maior.
+    expect(linhas[0].recebe).toBe(5_750);
   });
 
   it("o total a pagar é a soma do que cada um recebe", () => {
@@ -316,22 +319,21 @@ describe("comissão de vendas — um fechamento de ponta a ponta", () => {
     const { linhas, rateio } = calcularComissoes(FECHAMENTO, FATURAMENTO_TOTAL);
     const [a, b, c, d, e, f] = linhas;
 
-    // A, B, C e D passam de 75 mil: 1.000.000 × 1% ÷ 4.
-    expect(rateio).toBe(2_500);
+    // 1.000.000 × 1% ÷ 6 vendedores, todos da lista.
+    expect(rateio).toBeCloseTo(1_666.67, 2);
 
-    // A vende nos dois canais: 150.000 × 0,75% + 70.000 × 1,5% + bônus 250
-    // = 2.425, que perde para o piso.
+    // A vende nos dois canais: 150.000 × 0,75% + 70.000 × 1,5% + bônus 250.
     expect(a.total).toBe(220_000);
-    expect(a.comissao + a.bonus).toBeCloseTo(2_425, 2);
-    expect(a.recebe).toBe(2_500);
+    expect(a.recebe).toBeCloseTo(2_425, 2);
+    expect(a.peloRateio).toBe(false);
 
-    // B e C também ficam abaixo do piso.
-    expect(b.recebe).toBe(2_500); // 280.000 × 0,75% + 250 = 2.350
-    expect(c.recebe).toBe(2_500); // 250.000 × 0,75% + 250 = 2.125
+    // B e C ficam acima do piso pela própria venda.
+    expect(b.recebe).toBeCloseTo(2_350, 2); // 280.000 × 0,75% + 250
+    expect(c.recebe).toBeCloseTo(2_125, 2); // 250.000 × 0,75% + 250
 
-    // D vendeu, mas 637,50 de comissão perde para o piso.
+    // D vendeu 85 mil: 637,50 de comissão perde para o piso.
     expect(d.comissao).toBeCloseTo(637.5, 2);
-    expect(d.recebe).toBe(2_500);
+    expect(d.recebe).toBeCloseTo(1_666.67, 2);
     expect(d.peloRateio).toBe(true);
 
     // E não alcançou 75 mil: recebe só a própria comissão.
@@ -345,8 +347,8 @@ describe("comissão de vendas — um fechamento de ponta a ponta", () => {
   it("fecha a folha de comissão do mês", () => {
     const { totalAPagar } = calcularComissoes(FECHAMENTO, FATURAMENTO_TOTAL);
 
-    // 4 × 2.500 + 450.
-    expect(totalAPagar).toBeCloseTo(10_450, 2);
+    // 2.425 + 2.350 + 2.125 + 1.666,67 + 450 + 0.
+    expect(totalAPagar).toBeCloseTo(9_016.67, 2);
   });
 
   it("comissão que cai em meio centavo sai inteira, sem arredondar", () => {

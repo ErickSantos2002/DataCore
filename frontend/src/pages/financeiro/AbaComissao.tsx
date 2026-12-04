@@ -67,7 +67,7 @@ const MENSAGEM_DE_ERRO =
  * Calculadora de Comissão — o fechamento do mês.
  *
  * Desde 03/12/2026 ela se preenche sozinha: escolhido o mês, a tela busca as
- * vendas de cada vendedor por canal, o faturamento da empresa e o de serviços
+ * vendas de cada vendedor por canal, o faturamento da equipe de vendas e o de serviços
  * (`GET /comissao/mes`). Tudo continua editável, porque nota faturada no
  * nome do vendedor errado acontece e o Financeiro corrige à mão.
  *
@@ -301,9 +301,10 @@ const AbaComissao: React.FC = () => {
         <CardTitle>Comissão de vendas</CardTitle>
         <p className="mb-4 mt-1 text-sm text-conteudo-muted">
           Escolha o mês e a tela preenche as vendas de cada vendedor por canal e
-          o faturamento da empresa (NF-e). Tudo pode ser corrigido à mão. O
-          rateio de 1% é piso, não acréscimo, e só vale para quem faturou ao
-          menos {formatarDinheiro(FATURAMENTO_MINIMO_DO_VENDEDOR)} no mês.
+          o faturamento da equipe de vendas (NF-e). Tudo pode ser corrigido à
+          mão. O rateio de 1% é dividido por todos os vendedores da lista, é
+          piso e não acréscimo, e só é pago a quem faturou ao menos{" "}
+          {formatarDinheiro(FATURAMENTO_MINIMO_DO_VENDEDOR)} no mês.
         </p>
         <div className="flex flex-wrap items-end gap-6">
           <div className="w-52">
@@ -315,7 +316,7 @@ const AbaComissao: React.FC = () => {
             />
           </div>
           <Input
-            label="Faturamento total da empresa (base do rateio)"
+            label="Faturamento total da equipe de vendas (base do rateio)"
             placeholder="0,00"
             className="w-64 text-right"
             value={faturamentoTotal}
@@ -329,11 +330,9 @@ const AbaComissao: React.FC = () => {
               {formatarDinheiro(fechamentoDeVendas.rateio)}
             </strong>{" "}
             <span className="text-conteudo-faint">
-              (1% ÷ {fechamentoDeVendas.quantidadeNoRateio}{" "}
-              {fechamentoDeVendas.quantidadeNoRateio === 1
-                ? "vendedor"
-                : "vendedores"}{" "}
-              no rateio)
+              (1% ÷ {vendedores.length}{" "}
+              {vendedores.length === 1 ? "vendedor" : "vendedores"}; pago a{" "}
+              {fechamentoDeVendas.quantidadeNoRateio} de {vendedores.length})
             </span>
           </p>
           {faturamentoTotal !== "" &&

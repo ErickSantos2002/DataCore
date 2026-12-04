@@ -87,9 +87,9 @@ function CampoDaLinha({
  * O fechamento de comissão do mês, uma linha por vendedor.
  *
  * Escolhido o mês, a tabela vem preenchida com quem vendeu nele; tudo
- * continua editável. O rateio de 1% divide só entre quem faturou ao menos
- * 75 mil no mês — quem fica abaixo leva só a comissão e o selo "fora do
- * rateio". A coluna "Sem canal" mostra o que o vendedor faturou em notas
+ * continua editável. O rateio de 1% divide pela lista inteira, mas só é pago
+ * a quem faturou ao menos 75 mil no mês — quem fica abaixo leva só a
+ * comissão e o selo "fora do rateio", e a parte dele não vai para ninguém. A coluna "Sem canal" mostra o que o vendedor faturou em notas
  * ainda sem tipo marcado: não entra na conta até alguém distribuir.
  */
 export function TabelaDeVendedores({

@@ -26,11 +26,11 @@ export const ADICIONAL_INBOUND_PLUS = 0.0025;
 /** Prêmio por recompra ativada proativamente. Ainda inativo. */
 export const PREMIO_POR_RECOMPRA_ATIVA = 100;
 
-/** A fração do faturamento da empresa que vira piso de comissão. */
+/** A fração do faturamento da equipe de vendas que vira piso de comissão. */
 export const FRACAO_DO_RATEIO = 0.01;
 
 /**
- * Abaixo deste faturamento da empresa no mês não há rateio nenhum: o piso
+ * Abaixo deste faturamento da equipe de vendas no mês não há rateio: o piso
  * só existe quando o mês foi bom para todos. Exatamente 500 mil já conta.
  */
 export const FATURAMENTO_MINIMO_DO_RATEIO = 500_000;
@@ -125,21 +125,23 @@ export function bonusPorDesempenho(totalDoVendedor: number): number {
 }
 
 /**
- * O mínimo garantido: 1% do faturamento da empresa dividido igualmente entre
- * os vendedores que entram no rateio — desde que a empresa tenha faturado ao
- * menos `FATURAMENTO_MINIMO_DO_RATEIO` no mês; abaixo disso, é zero.
+ * O mínimo garantido: 1% do faturamento da equipe de vendas dividido
+ * igualmente entre TODOS os vendedores da lista — desde que esse faturamento
+ * tenha alcançado `FATURAMENTO_MINIMO_DO_RATEIO` no mês; abaixo disso, é zero.
  *
- * Divide só entre quem alcançou `FATURAMENTO_MINIMO_DO_VENDEDOR` (decisão de
- * 03/12/2026): quem fica abaixo não recebe o piso e também não dilui o dos
- * outros. Até então dividia pela lista inteira, inclusive quem não vendeu.
+ * ⚠️ Divide pela lista inteira, e não só por quem vai receber. Quem não
+ * alcança `FATURAMENTO_MINIMO_DO_VENDEDOR` perde a própria parte, mas a parte
+ * dele NÃO é redistribuída. Dividir só entre os que recebem (como esteve no
+ * ar por algumas horas em 03/12/2026) inflava o piso de quem bateu 75 mil:
+ * com um só vendedor qualificado, ele levava o 1% inteiro.
  */
 export function rateioPorVendedor(
   faturamentoTotal: number,
-  quantidadeNoRateio: number,
+  quantidadeDeVendedores: number,
 ): number {
-  if (quantidadeNoRateio <= 0) return 0;
+  if (quantidadeDeVendedores <= 0) return 0;
   if (faturamentoTotal < FATURAMENTO_MINIMO_DO_RATEIO) return 0;
-  return (faturamentoTotal * FRACAO_DO_RATEIO) / quantidadeNoRateio;
+  return (faturamentoTotal * FRACAO_DO_RATEIO) / quantidadeDeVendedores;
 }
 
 /** Se o total do vendedor no mês o coloca no rateio. */
@@ -169,7 +171,7 @@ export interface FechamentoDeComissao {
   linhas: ComissaoDoVendedor[];
   /** O piso, igual para todos os que entram no rateio. */
   rateio: number;
-  /** Quantos vendedores entram no rateio — o divisor do piso. */
+  /** Quantos vendedores alcançaram o mínimo e recebem o piso. */
   quantidadeNoRateio: number;
   totalAPagar: number;
 }
@@ -197,7 +199,8 @@ export function calcularComissoes(
   const quantidadeNoRateio = vendedores.filter((v) =>
     entraNoRateio(totalDe(v)),
   ).length;
-  const rateio = rateioPorVendedor(faturamentoTotal, quantidadeNoRateio);
+  // O divisor é a lista inteira; `quantidadeNoRateio` só diz quem recebe.
+  const rateio = rateioPorVendedor(faturamentoTotal, vendedores.length);
 
   const linhas = vendedores.map((vendedor) => {
     const total = totalDe(vendedor);
