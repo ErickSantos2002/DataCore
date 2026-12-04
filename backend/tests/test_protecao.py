@@ -101,6 +101,9 @@ def test_toda_rota_de_dados_esta_protegida():
         for r in todas
         if r.path != "/"
         and not r.path.startswith("/auth")
+        # Quem chama é a Pluggy, sem login; a rota confere o segredo no header
+        # (test_pluggy.py). Só esta rota: o resto de /pluggy continua protegido.
+        and r.path != "/pluggy/webhook"
         and not any(d.dependency is exigir_usuario for d in r.dependencies)
     ]
     assert abertas == []

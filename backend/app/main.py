@@ -108,6 +108,9 @@ app.include_router(endpoints.agente, dependencies=PROTEGIDO)
 app.include_router(endpoints.comissao, dependencies=PROTEGIDO)
 # Open Finance (Pluggy): teste do fluxo de conexão em sandbox, só admin.
 app.include_router(endpoints.pluggy, dependencies=PROTEGIDO)
+# Webhook da Pluggy: sem login (quem chama é a Pluggy), com segredo no header.
+# Única rota de dados fora do PROTEGIDO — ver o docstring de endpoints/pluggy.py.
+app.include_router(endpoints.pluggy_webhook)
 
 # Health check
 @app.get("/")

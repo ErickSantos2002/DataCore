@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # painel da Pluggy; qualquer uma vazia = rotas /pluggy respondem 503.
     PLUGGY_CLIENT_ID: str = ""
     PLUGGY_CLIENT_SECRET: str = ""
+    # Segredo que a Pluggy manda no header X-Webhook-Secret de todo aviso (cadastrado
+    # junto com o webhook, pela API dela). Ela não assina o aviso: sem isto, qualquer um
+    # que achasse a URL forjaria evento. Vazio = POST /pluggy/webhook recusa tudo (503).
+    PLUGGY_WEBHOOK_SECRET: str = ""
 
     @property
     def sso_ativo(self) -> bool:

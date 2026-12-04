@@ -12,23 +12,44 @@ primeira etapa: provar o fluxo inteiro contra o banco fictício da Pluggy.
 2. A pessoa escolhe o banco e consente lá dentro; o widget devolve o id do item.
 3. A tela pede `GET /pluggy/itens/{id}/contas` e mostra contas e saldos.
 
-Nada é gravado ainda. Guardar o item, receber o webhook da Pluggy e atualizar o
-saldo sozinho é a segunda etapa.
+A tela não grava nada. Quem grava é o webhook (abaixo).
 
 Só admin: saldo de banco é o dado mais sensível do sistema.
+
+## O webhook (`POST /pluggy/webhook`)
+
+A Pluggy avisa aqui quando um item é criado, atualizado, dá erro ou é removido. É a
+única rota de dados sem login, porque quem chama é a Pluggy. No lugar do login, ela
+manda o header `X-Webhook-Secret` com o valor de `PLUGGY_WEBHOOK_SECRET`, cadastrado
+junto com o webhook pela API dela. Fica num router próprio, `webhook_router`, que o
+`main.py` registra sem `PROTEGIDO`; `test_protecao.py` aceita esta rota e só ela.
+O que cada aviso faz está em `services/pluggy_webhook.py`.
 """
 
+import hmac
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.core import security as acesso
+from app.core.config import settings
+from app.models.database import SessionLocal
 from app.models.usuario import Usuario
-from app.services import pluggy
+from app.services import pluggy, pluggy_webhook
 
 router = APIRouter(prefix="/pluggy", tags=["Open Finance"])
+webhook_router = APIRouter(prefix="/pluggy", tags=["Open Finance"])
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 class ConnectToken(BaseModel):
@@ -91,3 +112,23 @@ def contas_do_item(item_id: UUID, usuario: Usuario = Depends(acesso.ADMIN)):
             for c in contas
         ],
     )
+
+
+@webhook_router.post("/webhook")
+def receber_webhook(
+    tarefas: BackgroundTasks,
+    aviso: dict = Body(...),
+    segredo: Optional[str] = Header(None, alias="X-Webhook-Secret"),
+    db: Session = Depends(get_db),
+):
+    esperado = settings.PLUGGY_WEBHOOK_SECRET
+    if not esperado:
+        raise HTTPException(status_code=503, detail="Webhook da Pluggy não configurado.")
+    # compare_digest: a comparação comum para no primeiro byte diferente, e o tempo
+    # de resposta entregaria o segredo aos poucos.
+    if not segredo or not hmac.compare_digest(segredo.encode(), esperado.encode()):
+        raise HTTPException(status_code=401, detail="Segredo do webhook inválido.")
+    novo = pluggy_webhook.registrar_evento(db, aviso)
+    if novo:
+        tarefas.add_task(pluggy_webhook.processar_evento, novo)
+    return {"recebido": True}
