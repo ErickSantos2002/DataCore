@@ -21,24 +21,25 @@ URL = "/financeiro/conciliacao"
 
 @pytest.fixture(scope="module")
 def notas(engine, migration_019):  # noqa: F811
-    """`silver.vendas`, `tiny.servicos` e `tiny.clientes` mínimos (colunas que a API lê)."""
+    """`gold.fato_vendas`, `gold.dim_cliente`, `tiny.servicos` e a seed
+    `silver.nfse_cancelada_curada` mínimos (colunas que a API lê)."""
+    tabelas = "gold.fato_vendas, gold.dim_cliente, tiny.servicos, silver.nfse_cancelada_curada"
     with engine.begin() as c:
         c.execute(text("CREATE SCHEMA IF NOT EXISTS silver"))
-        c.execute(text("DROP TABLE IF EXISTS silver.vendas, tiny.servicos"))
+        c.execute(text("CREATE SCHEMA IF NOT EXISTS gold"))
+        c.execute(text(f"DROP TABLE IF EXISTS {tabelas}"))
         c.execute(text(
-            "CREATE TABLE silver.vendas (id_item serial, numero_nota varchar(20),"
-            " data_emissao date, valor_nota_cheio numeric, id_cliente int)"))
+            "CREATE TABLE gold.fato_vendas (sk_venda_item serial, numero_nota varchar(20),"
+            " data_venda date, valor_nota_rateado numeric, sk_cliente text)"))
+        c.execute(text("CREATE TABLE gold.dim_cliente (sk_cliente text, documento text, nome text)"))
         c.execute(text(
             'CREATE TABLE tiny.servicos (id serial PRIMARY KEY, "número_do_rps" numeric,'
             ' "razão_social_do_tomador" text, "cpf_cnpj_do_tomador" text, "valor_dos_serviços" text,'
             ' "data_da_emissão_nfs_e_dsr_e" date, cancelada boolean)'))
-        # mesmo desenho do test_notas_entrada, que também cria e não apaga
-        c.execute(text(
-            "CREATE TABLE IF NOT EXISTS tiny.clientes ("
-            " id serial PRIMARY KEY, cpf_cnpj varchar, nome text, uf char(2))"))
+        c.execute(text("CREATE TABLE silver.nfse_cancelada_curada (id int, cancelada boolean)"))
     yield
     with engine.begin() as c:
-        c.execute(text("DROP TABLE IF EXISTS silver.vendas, tiny.servicos"))
+        c.execute(text(f"DROP TABLE IF EXISTS {tabelas}"))
 
 
 @pytest.fixture(autouse=True)
@@ -49,8 +50,11 @@ def hoje_fixo(monkeypatch):
 
 
 @pytest.fixture
-def base(extrato, titulos, notas):  # noqa: F811
+def base(extrato, titulos, notas, engine):  # noqa: F811
     """Um item Santander com conta BANK; `base.lanc(data, valor, ...)` lança nele."""
+    with engine.begin() as c:
+        c.execute(text("TRUNCATE gold.fato_vendas, gold.dim_cliente, tiny.servicos,"
+                       " silver.nfse_cancelada_curada RESTART IDENTITY"))
     class B:
         item = extrato.item("Santander")
         conta = extrato.conta(item)
@@ -85,7 +89,7 @@ TIPOS = ["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "nota_sem_ti
 def test_resumo_sem_rodada(client, diretoria, migration_019, titulos):  # noqa: F811
     r = resumo(client, diretoria)
     assert r["rodada"] is None
-    assert set(TIPOS) <= set(r["pendencias"])
+    assert set(TIPOS) <= set(r["pendencias"]) and "nfse_sem_rps" in r["pendencias"]
     assert all(v == {"quantidade": 0, "valor": 0} for v in r["pendencias"].values())
     p = pend(client, diretoria, "recebido_aberto")
     assert p == {"itens": [], "total": 0, "pagina": 1, "tamanho": 50}
@@ -107,7 +111,7 @@ def test_recebido_aberto_lista_titulo_casado(client, diretoria, base, titulos, e
     item = p["itens"][0]
     assert item["titulo"] == {"id": tit, "lado": "receber", "nome": "Empresa Teste",
                               "documento": DOC, "numero": "123/01", "vencimento": "2026-12-01",
-                              "valor": 1500, "situacao": "aberto"}
+                              "valor": 1500, "situacao": "aberto", "liquidacao": None}
     assert item["movimento"]["transacao_id"] == t
     assert item["movimento"]["banco"] == "Santander"
     assert item["movimento"]["valor"] == 1500 and item["movimento"]["data"] == "2026-12-01"
@@ -166,6 +170,41 @@ def test_baixado_sem_movimento(client, diretoria, base, titulos):  # noqa: F811
     assert p["itens"][0]["titulo"]["situacao"] == "pago"
 
 
+def test_baixado_sem_movimento_so_liquidado_desde_o_extrato(client, diretoria, base, titulos):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 50, doc="99999999000199")  # janela 01/12: pagos desde 26/11
+    titulos.receber(400, date(2026, 11, 10), situacao="pago", liquidacao=date(2026, 11, 25))
+    dentro = titulos.receber(500, date(2026, 11, 10), situacao="pago", liquidacao=date(2026, 11, 26))
+    rodar()
+    p = pend(client, diretoria, "baixado_sem_movimento")
+    assert [i["titulo"]["id"] for i in p["itens"]] == [dentro]
+    assert p["itens"][0]["titulo"]["liquidacao"] == "2026-11-26"
+    assert resumo(client, diretoria)["pendencias"]["baixado_sem_movimento"] == {
+        "quantidade": 1, "valor": 500}
+    # de/ate pela liquidação (o vencimento, 10/11, ficaria fora de de=26/11)
+    assert pend(client, diretoria, "baixado_sem_movimento", de="2026-11-26")["total"] == 1
+    assert pend(client, diretoria, "baixado_sem_movimento", ate="2026-11-25")["total"] == 0
+
+
+def nfse(engine, rps, valor, cancelada=False, curada=None, emissao="2026-11-22"):
+    with engine.begin() as c:
+        sid = c.execute(text(
+            'INSERT INTO tiny.servicos ("número_do_rps", "razão_social_do_tomador",'
+            ' "valor_dos_serviços", "data_da_emissão_nfs_e_dsr_e", cancelada)'
+            " VALUES (:r, 'Tomador Fictício', :v, :e, :c) RETURNING id"),
+            {"r": rps, "v": valor, "e": emissao, "c": cancelada}).scalar_one()
+        if curada is not None:
+            c.execute(text("INSERT INTO silver.nfse_cancelada_curada VALUES (:i, :c)"),
+                      {"i": sid, "c": curada})
+
+
+def venda(engine, numero, emissao, rateado, sk="sk-ficticio"):
+    """Um item de nota no `gold.fato_vendas` (o valor da nota é a soma dos rateados)."""
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO gold.fato_vendas (numero_nota, data_venda, valor_nota_rateado,"
+                       " sk_cliente) VALUES (:n, :d, :v, :s)"),
+                  {"n": numero, "d": emissao, "v": rateado, "s": sk})
+
+
 def test_nota_sem_titulo_nfe_e_nfse(client, diretoria, base, titulos, engine):  # noqa: F811
     base.lanc(date(2026, 11, 1), 50, doc="99999999000199")  # janela: 01/11 (emissão ≥ janela)
     citou = titulos.receber(100, date(2026, 12, 10))
@@ -175,36 +214,43 @@ def test_nota_sem_titulo_nfe_e_nfse(client, diretoria, base, titulos, engine):  
     outro = titulos.receber(100, date(2026, 12, 10))
     historico(engine, "contas_receber", outro, "Ref. a NF nº 1245")  # 124 não conta
     with engine.begin() as c:
-        cli = c.execute(text("INSERT INTO tiny.clientes (nome) VALUES ('Cliente Fictício')"
-                             " RETURNING id")).scalar_one()
-        for numero, emissao, valor in (("000123", date(2026, 11, 20), 1000),
-                                       ("000124", date(2026, 11, 21), 2000),
-                                       ("000124", date(2026, 11, 21), 2000),  # 2º item
-                                       ("000099", date(2026, 1, 5), 3000)):   # antes da janela
-            c.execute(text("INSERT INTO silver.vendas (numero_nota, data_emissao, valor_nota_cheio,"
-                           " id_cliente) VALUES (:n, :d, :v, :c)"),
-                      {"n": numero, "d": emissao, "v": valor, "c": cli})
-        for rps, valor, cancelada in ((4023, "500.00", False), (4024, "1.500,00", False),
-                                      (4025, "800.00", True)):
-            c.execute(text(
-                'INSERT INTO tiny.servicos ("número_do_rps", "razão_social_do_tomador",'
-                ' "valor_dos_serviços", "data_da_emissão_nfs_e_dsr_e", cancelada)'
-                " VALUES (:r, 'Tomador Fictício', :v, '2026-11-22', :c)"),
-                {"r": rps, "v": valor, "c": cancelada})
+        c.execute(text("INSERT INTO gold.dim_cliente VALUES ('sk-ficticio', '44444444000144',"
+                       " 'Cliente Fictício')"))
+    venda(engine, "000123", date(2026, 11, 20), 1000)
+    venda(engine, "000124", date(2026, 11, 21), 1200)
+    venda(engine, "000124", date(2026, 11, 21), 800)    # 2º item: a nota vale 2000
+    venda(engine, "000099", date(2026, 1, 5), 3000)     # antes da janela
+    nfse(engine, 4023, "500.00")
+    nfse(engine, 4024, "1.500,00")
+    nfse(engine, 4025, "800.00", cancelada=True)
     rodar()
     p = pend(client, diretoria, "nota_sem_titulo")
     titulos_ = [i["titulo"] for i in p["itens"]]
     assert [(t["lado"], t["numero"], t["valor"]) for t in titulos_] == [
         ("nfe", "000124", 2000), ("nfse", "4024", 1500)]
     assert titulos_[0]["nome"] == "Cliente Fictício" and titulos_[0]["vencimento"] == "2026-11-21"
+    assert titulos_[0]["documento"] == "44444444000144"
     assert titulos_[1]["nome"] == "Tomador Fictício"
     assert resumo(client, diretoria)["pendencias"]["nota_sem_titulo"] == {"quantidade": 2, "valor": 3500}
 
 
+def test_nfse_cancelada_pela_seed_e_sem_rps(client, diretoria, base, titulos, engine):  # noqa: F811
+    base.lanc(date(2026, 11, 1), 50, doc="99999999000199")
+    nfse(engine, 5001, "100.00", curada=True)                  # cancelada só na seed: fora
+    nfse(engine, 5002, "200.00", cancelada=True, curada=False)  # seed manda: entra
+    nfse(engine, None, "300.00")                                # sem RPS: só no resumo
+    nfse(engine, None, "999.00", cancelada=True)                # sem RPS e cancelada: nada
+    nfse(engine, None, "50.00", emissao="2026-10-01")           # sem RPS antes da janela
+    rodar()
+    p = pend(client, diretoria, "nota_sem_titulo")
+    assert [(i["titulo"]["numero"], i["titulo"]["valor"]) for i in p["itens"]] == [("5002", 200)]
+    r = resumo(client, diretoria)["pendencias"]
+    assert r["nota_sem_titulo"] == {"quantidade": 1, "valor": 200}
+    assert r["nfse_sem_rps"] == {"quantidade": 1, "valor": 300}
+
+
 def test_nota_sem_titulo_vazia_sem_janela(client, diretoria, base, titulos, engine):  # noqa: F811
-    with engine.begin() as c:
-        c.execute(text("INSERT INTO silver.vendas (numero_nota, data_emissao, valor_nota_cheio)"
-                       " VALUES ('777', '2026-11-20', 10)"))
+    venda(engine, "777", date(2026, 11, 20), 10)
     rodar()  # sem movimento: rodada com janela_inicio nula
     assert pend(client, diretoria, "nota_sem_titulo")["total"] == 0
 
@@ -304,3 +350,19 @@ def test_busca_trata_curinga_como_literal(client, diretoria, base, titulos, engi
     p = pend(client, diretoria, "entrada_sem_titulo", busca="100%")
     assert [i["movimento"]["transacao_id"] for i in p["itens"]] == [a]
     assert pend(client, diretoria, "entrada_sem_titulo", busca="Taxa_1")["total"] == 0
+
+
+def test_busca_por_documento_e_numero(client, diretoria, base, titulos, engine):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 50, doc="99999999000199")
+    a = titulos.receber(700, date(2026, 12, 20), doc="44.444.444/0001-44")
+    titulos.receber(800, date(2026, 12, 20), doc="55.555.555/0001-55")
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET nro_documento = '321/02' WHERE id = :i"),
+                  {"i": a})
+    rodar()
+    def ids(busca):
+        return [i["titulo"]["id"] for i in pend(client, diretoria, "faturado_nao_recebido",
+                                                  busca=busca)["itens"]]
+    assert ids("321/02") == [a]
+    assert ids("44.444.444") == [a]
+    assert ids("44444444") == [a]   # só os dígitos também acha o documento formatado

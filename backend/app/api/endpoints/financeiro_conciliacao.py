@@ -1,15 +1,17 @@
 """Conciliação extrato x Tiny: resumo da última rodada, pendências e retiradas do sócio.
 
 Lê `operacao.conciliacao_*` (gravadas pelo job `conciliar_bancos`), o extrato da Pluggy,
-os títulos do Tiny e as notas (`silver.vendas`, `tiny.servicos`). Acesso: diretoria
+os títulos do Tiny e as notas (`gold.fato_vendas`, `tiny.servicos`). Acesso: diretoria
 (ids 1, 3 e 4); as três rotas também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
 
 O universo é o mesmo do job — movimentos e filtro de títulos vêm de
 `app.core.conciliacao_sql`, que o job também usa — então o que aparece como "sem casamento" aqui é o que o
-job viu e não casou. Exceção deliberada: a janela da rodada (com a mesma folga) só
-limita os títulos `pago`; título aberto entra sempre, por mais antigo. Sem rodada, as
-pendências ficam vazias.
+job viu e não casou. Exceção deliberada: título aberto entra sempre, por mais antigo; o
+título `pago` só entra se liquidado a partir de 5 dias antes do primeiro lançamento do
+extrato (`FOLGA_PAGO_DIAS`) — pago antes disso não tem como ter movimento no extrato.
+Sem rodada, as pendências ficam vazias.
 """
+import re
 from datetime import date
 from typing import Literal, Optional
 
@@ -19,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core import security as acesso
 from app.core.conciliacao_sql import (
-    DE_ONDE_MOVIMENTOS, FILTRO_JANELA, FILTRO_TITULOS_BASE, FOLGA_DIAS, MOVIMENTO_EXTERNO, documentos_socios,
+    DE_ONDE_MOVIMENTOS, FILTRO_TITULOS_BASE, MOVIMENTO_EXTERNO, documentos_socios,
 )
 from app.models.database import SessionLocal
 from app.services.pluggy_sincronizacao import hoje_em_sao_paulo
@@ -28,6 +30,9 @@ router = APIRouter(prefix="/financeiro/conciliacao", tags=["Financeiro — Conci
                    dependencies=[Depends(acesso.DIRETORIA)])
 
 TAMANHO = 50
+# "Baixado sem movimento": só pagos liquidados a partir de (janela - 5 dias). O job segue
+# com a folga dele (FOLGA_DIAS) para casar; aqui é o que dá para cobrar do extrato.
+FOLGA_PAGO_DIAS = 5
 
 Tipo = Literal["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "nota_sem_titulo",
                "entrada_sem_titulo", "saida_sem_titulo", "baixado_sem_movimento"]
@@ -47,13 +52,14 @@ def get_db():
 def _titulos_de(lado: str, tabela: str) -> str:
     return f"""
         SELECT '{lado}'::text AS lado, id, cliente_nome AS nome, cliente_cpf_cnpj AS documento,
-               nro_documento AS numero, vencimento, valor, situacao,
+               nro_documento AS numero, vencimento, liquidacao, valor, situacao,
                lower(COALESCE(situacao, '')) = 'pago' AS pago
           FROM tiny.{tabela}
          WHERE {FILTRO_TITULOS_BASE}
-           -- a janela do job só limita os pagos (baixado sem movimento); título aberto
-           -- antigo continua pendência, por mais velho que seja
-           AND (lower(COALESCE(situacao, '')) <> 'pago' OR {FILTRO_JANELA})"""
+           -- título aberto antigo continua pendência, por mais velho que seja; o pago só
+           -- conta se liquidado desde (janela - 5 dias); sem liquidação, vale o vencimento
+           AND (lower(COALESCE(situacao, '')) <> 'pago'
+                OR COALESCE(liquidacao, vencimento) >= CAST(:inicio AS date) - :folga_pago)"""
 
 
 # Base de toda consulta. "Aberto" é tudo que não é `pago` (parcial incluído), como no job.
@@ -108,6 +114,12 @@ def _movimento_sem_titulo(sinal: str) -> str:
 # nenhum título a receber vivo ("Ref. a NF nº 000123"). `(\d+)` guloso equivale a
 # "número seguido de não dígito ou fim": NF nº 1245 não cita a 124. Zeros à esquerda
 # saem dos dois lados. Emissão a partir da janela da rodada.
+# NF-e: `gold.fato_vendas` (tabela, mesma régua de venda da `silver.vendas`, que é view
+# e custa ~10 s). O grão é o item: a nota é a soma de `valor_nota_rateado` (somar o
+# rateio devolve exatamente o valor da nota), e o cliente vem de `gold.dim_cliente`.
+# NFS-e: cancelada pela seed (`silver.nfse_cancelada_curada`, notas antigas) ou pela
+# bronze — seed primeiro, como no `stg_servicos` do dbt. Sem `número_do_rps` não há
+# como achar o título: fica fora da lista e só é contada no resumo (`nfse_sem_rps`).
 _RPS = """regexp_replace(ltrim(s."número_do_rps"::text, '0'), '\\.0*$', '')"""
 # Mesma conversão do macro `texto_para_numero` do dbt: os pontos só são milhar se há vírgula.
 _VALOR_SERVICO = """CASE
@@ -115,6 +127,10 @@ _VALOR_SERVICO = """CASE
             WHEN btrim(s."valor_dos_serviços") LIKE '%,%'
                 THEN replace(replace(btrim(s."valor_dos_serviços"), '.', ''), ',', '.')::numeric
             ELSE btrim(s."valor_dos_serviços")::numeric END"""
+_NFSE_VIVA_NA_JANELA = """NOT COALESCE(
+                 (SELECT cc.cancelada FROM silver.nfse_cancelada_curada cc WHERE cc.id = s.id),
+                 s.cancelada, false)
+             AND s."data_da_emissão_nfs_e_dsr_e" >= CAST(:inicio AS date)"""
 _NOTA_SEM_TITULO = f"""
         SELECT * FROM (
           WITH citadas AS (
@@ -124,30 +140,36 @@ _NOTA_SEM_TITULO = f"""
              WHERE r.excluida_na_origem_em IS NULL
                AND COALESCE(lower(r.situacao), '') <> 'cancelada'),
           nfe AS (
-            SELECT DISTINCT ON (v.numero_nota) v.numero_nota, v.data_emissao,
-                   v.valor_nota_cheio, c.nome, c.cpf_cnpj
-              FROM silver.vendas v
-              LEFT JOIN tiny.clientes c ON c.id = v.id_cliente
-             WHERE v.data_emissao >= CAST(:inicio AS date)
+            SELECT f.numero_nota, min(f.data_venda) AS data_emissao,
+                   sum(f.valor_nota_rateado) AS valor, min(f.sk_cliente) AS sk_cliente
+              FROM gold.fato_vendas f
+             WHERE f.data_venda >= CAST(:inicio AS date)
                AND NOT EXISTS (SELECT 1 FROM citadas
-                                WHERE tipo = 'NF' AND n = ltrim(v.numero_nota, '0'))
-             ORDER BY v.numero_nota, v.data_emissao)
-          SELECT NULL::bigint AS t_id, 'nfe'::text AS t_lado, nome::text AS t_nome,
-                 cpf_cnpj::text AS t_documento, numero_nota::text AS t_numero,
-                 data_emissao AS t_vencimento, valor_nota_cheio::numeric AS t_valor,
+                                WHERE tipo = 'NF' AND n = ltrim(f.numero_nota, '0'))
+             GROUP BY f.numero_nota)
+          SELECT NULL::bigint AS t_id, 'nfe'::text AS t_lado, d.nome::text AS t_nome,
+                 d.documento::text AS t_documento, nfe.numero_nota::text AS t_numero,
+                 nfe.data_emissao AS t_vencimento, nfe.valor::numeric AS t_valor,
                  NULL::text AS t_situacao, {_M_NULO}, {_SEM_CASAMENTO},
-                 NULL::boolean AS vencido, valor_nota_cheio::numeric AS ordem
+                 NULL::boolean AS vencido, nfe.valor::numeric AS ordem
             FROM nfe
+            LEFT JOIN gold.dim_cliente d ON d.sk_cliente = nfe.sk_cliente
           UNION ALL
           SELECT NULL::bigint, 'nfse', s."razão_social_do_tomador"::text,
                  s."cpf_cnpj_do_tomador"::text, {_RPS}, s."data_da_emissão_nfs_e_dsr_e",
                  {_VALOR_SERVICO}, NULL::text, {_M_NULO}, {_SEM_CASAMENTO},
                  NULL::boolean, {_VALOR_SERVICO}
             FROM tiny.servicos s
-           WHERE NOT COALESCE(s.cancelada, false)
-             AND s."data_da_emissão_nfs_e_dsr_e" >= CAST(:inicio AS date)
+           WHERE {_NFSE_VIVA_NA_JANELA}
+             AND s."número_do_rps" IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM citadas WHERE tipo = 'RPS' AND n = {_RPS})
         ) notas"""
+
+# NFS-e sem RPS (não dá para procurar o título): só informativo no resumo.
+_NFSE_SEM_RPS = f"""
+        SELECT {_VALOR_SERVICO} AS ordem
+          FROM tiny.servicos s
+         WHERE {_NFSE_VIVA_NA_JANELA} AND s."número_do_rps" IS NULL"""
 
 CONSULTAS = {
     "recebido_aberto": _casado_aberto("receber"),
@@ -162,10 +184,16 @@ CONSULTAS = {
     "saida_sem_titulo": _movimento_sem_titulo("<"),
     "baixado_sem_movimento": f"""
         SELECT {_T}, {_M_NULO}, {_SEM_CASAMENTO}, NULL::boolean AS vencido,
-               tit.valor AS ordem
+               tit.valor AS ordem, tit.liquidacao AS t_liquidacao
           FROM tit
          WHERE tit.pago AND {_SEM_CAS_DO_TITULO}""",
 }
+
+
+# Data que `de`/`ate` filtram: a do movimento quando há movimento, senão o vencimento
+# (emissão, na nota); no baixado sem movimento, a liquidação.
+DATA_DO_FILTRO = {"baixado_sem_movimento": "x.t_liquidacao"}
+DATA_PADRAO = "COALESCE(x.m_data, x.t_vencimento)"
 
 
 def _f(v):
@@ -180,7 +208,7 @@ def _ultima_rodada(db):
 
 def _params(rodada) -> dict:
     return {"socios": documentos_socios(), "inicio": rodada["janela_inicio"],
-            "folga": FOLGA_DIAS, "hoje": hoje_em_sao_paulo()}
+            "folga_pago": FOLGA_PAGO_DIAS, "hoje": hoje_em_sao_paulo()}
 
 
 def _contagem(db, sql: str, p: dict, onde: str = "TRUE") -> dict:
@@ -189,18 +217,23 @@ def _contagem(db, sql: str, p: dict, onde: str = "TRUE") -> dict:
     return {"quantidade": l["q"], "valor": float(l["v"])}
 
 
+EXTRAS = ("faturado_nao_recebido_vencido", "nfse_sem_rps")
+
+
 @router.get("/resumo")
 def resumo(db: Session = Depends(get_db)):
     rodada = _ultima_rodada(db)
     zero = {"quantidade": 0, "valor": 0.0}
     if rodada is None:
         return {"rodada": None,
-                "pendencias": {t: dict(zero) for t in (*TIPOS, "faturado_nao_recebido_vencido")}}
+                "pendencias": {t: dict(zero) for t in (*TIPOS, *EXTRAS)}}
     p = _params(rodada)
     pendencias = {t: _contagem(db, CONSULTAS[t], p) for t in TIPOS}
     # extra para o card separar vencido de a vencer
     pendencias["faturado_nao_recebido_vencido"] = _contagem(
         db, CONSULTAS["faturado_nao_recebido"], p, "x.vencido")
+    # informativo: NFS-e sem RPS, fora da lista de nota sem título
+    pendencias["nfse_sem_rps"] = _contagem(db, _NFSE_SEM_RPS, p)
     return {"rodada": dict(rodada), "pendencias": pendencias}
 
 
@@ -210,7 +243,9 @@ def _item(l) -> dict:
         titulo = {"id": l["t_id"], "lado": l["t_lado"], "nome": l["t_nome"],
                   "documento": l["t_documento"], "numero": l["t_numero"],
                   "vencimento": l["t_vencimento"], "valor": _f(l["t_valor"]),
-                  "situacao": l["t_situacao"]}
+                  "situacao": l["t_situacao"],
+                  # só o baixado sem movimento traz a liquidação (é por ela que filtra)
+                  "liquidacao": l.get("t_liquidacao")}
     movimento = None
     if l["m_id"] is not None:
         movimento = {"transacao_id": l["m_id"], "data": l["m_data"], "banco": l["m_banco"],
@@ -238,17 +273,23 @@ def pendencias(
     filtros = ["TRUE"]
     if banco and tipo in COM_MOVIMENTO:
         filtros.append("x.m_banco = :banco"); p["banco"] = banco
-    # pela data do movimento quando há movimento, senão pelo vencimento (emissão, na nota)
+    data = DATA_DO_FILTRO.get(tipo, DATA_PADRAO)
     if de:
-        filtros.append("COALESCE(x.m_data, x.t_vencimento) >= :de"); p["de"] = de
+        filtros.append(f"{data} >= :de"); p["de"] = de
     if ate:
-        filtros.append("COALESCE(x.m_data, x.t_vencimento) <= :ate"); p["ate"] = ate
+        filtros.append(f"{data} <= :ate"); p["ate"] = ate
     if busca:
-        filtros.append("(x.t_nome ILIKE :busca ESCAPE '\\' OR x.m_descricao ILIKE :busca ESCAPE '\\'"
-                       " OR x.m_contraparte ILIKE :busca ESCAPE '\\')")
+        campos = ("x.t_nome", "x.t_documento", "x.t_numero", "x.m_descricao", "x.m_contraparte")
+        condicoes = [f"{c} ILIKE :busca ESCAPE '\\'" for c in campos]
         # % e _ digitados são literais, não curingas
         literal = busca.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         p["busca"] = f"%{literal}%"
+        digitos = re.sub(r"\D", "", busca)
+        if len(digitos) >= 5 and re.fullmatch(r"[\d./\-\s]+", busca):
+            # documento digitado sem máscara acha o gravado com máscara (e vice-versa)
+            condicoes.append("regexp_replace(COALESCE(x.t_documento, ''), '\\D', '', 'g') LIKE :digitos")
+            p["digitos"] = f"%{digitos}%"
+        filtros.append("(" + " OR ".join(condicoes) + ")")
     onde = " AND ".join(filtros)
     total = _contagem(db, CONSULTAS[tipo], p, onde)["quantidade"]
     linhas = db.execute(text(
