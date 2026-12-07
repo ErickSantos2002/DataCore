@@ -129,7 +129,7 @@ class PluggyFicticia:
                              "payments": {"contractOutstandingBalance": 7000},
                              "installments": {"totalNumberOfInstallments": 12,
                                               "paidInstallments": 3},
-                             "dueDate": "2027-12-01T00:00:00.000Z", "fixedAnnualRate": 18.5}]
+                             "dueDate": "2027-12-01T00:00:00.000Z"}]
 
 
 @pytest.fixture
@@ -243,3 +243,11 @@ def test_item_sem_conta_corrente_fica_sem_banco(falsa, sincronizar):
     falsa.transacoes = {}
     sincronizar()
     assert sincronizar.consultar("SELECT banco FROM operacao.pluggy_itens") == [(None,)]
+
+
+def test_investimento_so_com_taxa_anual_fixa(falsa, sincronizar):
+    falsa.investimentos = [{"id": "inv2", "type": "FIXED_INCOME", "balance": 500,
+                            "fixedAnnualRate": 12.5}]
+    sincronizar()
+    (inv,) = sincronizar.consultar("SELECT taxa FROM operacao.pluggy_investimentos")
+    assert float(inv.taxa) == 12.5

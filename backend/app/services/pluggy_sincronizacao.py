@@ -184,7 +184,8 @@ def _gravar_investimento(db: Session, item_id: str, i: dict) -> None:
         ),
         {"id": i["id"], "item": item_id, "tipo": i.get("type"), "subtipo": i.get("subtype"),
          "nome": i.get("name"), "emissor": i.get("issuer"), "saldo": i.get("balance"),
-         "taxa": i.get("rate"), "tipo_taxa": i.get("rateType"),
+         "taxa": i.get("rate") if i.get("rate") is not None else i.get("fixedAnnualRate"),
+         "tipo_taxa": i.get("rateType"),
          "vencimento": _data(i.get("dueDate")), "posicao": _data(i.get("date")),
          "payload": json.dumps(i)},
     )
