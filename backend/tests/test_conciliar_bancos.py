@@ -169,3 +169,21 @@ def test_job_sem_movimentos_grava_rodada_vazia(engine, extrato, titulos):
     with engine.connect() as c:
         assert c.execute(text("SELECT janela_inicio FROM operacao.conciliacao_rodadas"
                               )).scalar_one() is None
+
+
+def test_job_espera_a_trava_de_outra_rodada(engine, extrato, titulos):
+    """Duas rodadas ao mesmo tempo: a segunda espera a trava da primeira."""
+    import threading
+
+    from app.jobs.conciliar_bancos import TRAVA
+
+    resultado = []
+    with engine.connect() as outra:
+        outra.execute(text("SELECT pg_advisory_lock(:k)"), {"k": TRAVA})
+        fio = threading.Thread(target=lambda: resultado.append(rodar()))
+        fio.start()
+        fio.join(1.0)
+        assert fio.is_alive() and resultado == []  # parada na trava
+        outra.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": TRAVA})
+        fio.join(10)
+    assert not fio.is_alive() and len(resultado) == 1

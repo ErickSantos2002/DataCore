@@ -28,6 +28,10 @@ from app.services.execucao import registrar_execucao
 
 logger = logging.getLogger("conciliar_bancos")
 
+# Chave da trava (pg_advisory_xact_lock): duas rodadas simultâneas (timer + botão) não
+# regravam os casamentos ao mesmo tempo; a segunda espera a primeira terminar.
+TRAVA = 20261207
+
 _MOVIMENTOS = f"""
     SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento
     {DE_ONDE_MOVIMENTOS}
@@ -96,6 +100,8 @@ def _qualidade(movimentos: list[Movimento], casamentos) -> dict:
 
 def conciliar_agora(db) -> int:
     """Carrega, casa e grava numa transação só. Devolve o id da rodada."""
+    # primeira coisa da transação: a trava vale até o commit/rollback
+    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": TRAVA})
     movimentos = _movimentos(db)
     inicio = min((m.data for m in movimentos), default=None)
     titulos = _titulos(db, inicio) if inicio else []
