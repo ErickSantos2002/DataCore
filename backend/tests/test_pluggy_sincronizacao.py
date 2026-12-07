@@ -251,3 +251,60 @@ def test_investimento_so_com_taxa_anual_fixa(falsa, sincronizar):
     sincronizar()
     (inv,) = sincronizar.consultar("SELECT taxa FROM operacao.pluggy_investimentos")
     assert float(inv.taxa) == 12.5
+
+
+# ---------------------------------------------------------------- job diário de reserva
+ID_A = "00000000-0000-4000-8000-00000000000a"
+ID_B = "00000000-0000-4000-8000-00000000000b"
+ID_C = "00000000-0000-4000-8000-00000000000c"
+
+
+@pytest.fixture
+def job(engine, base_limpa, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from sqlalchemy.orm import sessionmaker
+
+    from app.jobs import sincronizar_pluggy
+
+    monkeypatch.setattr(sincronizar_pluggy, "SessionLocal", sessionmaker(bind=engine))
+
+    @contextmanager
+    def sem_registro(*a, **k):
+        yield SimpleNamespace()
+
+    monkeypatch.setattr(sincronizar_pluggy, "registrar_execucao", sem_registro)
+
+    def item(item_id, status, removido=False):
+        with engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO operacao.pluggy_itens (item_id, status, removido_em)"
+                " VALUES (:i, :s, CASE WHEN CAST(:r AS boolean) THEN now() END)"),
+                {"i": item_id, "s": status, "r": removido})
+
+    chamadas = []
+    return SimpleNamespace(modulo=sincronizar_pluggy, item=item, chamadas=chamadas, mp=monkeypatch)
+
+
+def test_job_pula_item_esperando_usuario(job):
+    job.item(ID_A, "UPDATED")
+    job.item(ID_B, "WAITING_USER_INPUT")
+    job.item(ID_C, "UPDATED", removido=True)
+    job.mp.setattr(job.modulo, "sincronizar_item", lambda db, i: job.chamadas.append(i))
+    assert job.modulo.main([]) == 0
+    assert job.chamadas == [ID_A]
+
+
+def test_job_segue_quando_um_item_falha(job):
+    job.item(ID_A, "UPDATED")
+    job.item(ID_B, "UPDATED")
+
+    def falsa(db, item_id):
+        job.chamadas.append(item_id)
+        if item_id == ID_A:
+            raise pluggy.ErroPluggy("fora do ar")
+
+    job.mp.setattr(job.modulo, "sincronizar_item", falsa)
+    assert job.modulo.main([]) == 1
+    assert job.chamadas == [ID_A, ID_B]

@@ -1,0 +1,12 @@
+# Reserva diária da sincronização Open Finance (Pluggy), 12:30 em Brasília. O webhook é o
+# caminho principal; este timer cobre o webhook que não chegou.
+[Unit]
+Description=Sincronização de reserva da Pluggy (Open Finance)
+
+[Timer]
+OnCalendar=*-*-* 15:30:00 UTC
+Persistent=true
+Unit=tiny-extrator@sincronizar_pluggy.service
+
+[Install]
+WantedBy=timers.target
