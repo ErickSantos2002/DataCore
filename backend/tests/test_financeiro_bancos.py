@@ -148,8 +148,9 @@ def test_saldo_diario_por_banco_e_total(client, diretoria, banco):
     assert [x["dia"] for x in dados] == [ontem.isoformat(), hoje.isoformat()]
     assert dados[1]["bancos"]["Santander"] == 150 and dados[1]["bancos"]["Itaú"] == 200
     assert dados[1]["total"] == 350
-    assert dados[0]["bancos"] == {"Santander": 15} and dados[0]["total"] == 15
-    assert "999" not in dados[1]["bancos"] or dados[1]["total"] == 350
+    # Itaú (com regra) sem linha ontem: total incompleto vai nulo
+    assert dados[0]["bancos"] == {"Santander": 15} and dados[0]["total"] is None
+    assert "999" not in dados[1]["bancos"]
     assert client.get("/financeiro/bancos/saldo-diario", headers=diretoria,
                       params={"dias": 401}).status_code == 422
 
@@ -185,3 +186,36 @@ def test_quem_nao_e_diretoria_leva_403(client, criar_usuario, login, banco):
     h = login("fulano")
     for rota in ("", "/saldo-diario", "/extrato"):
         assert client.get("/financeiro/bancos" + rota, headers=h).status_code == 403
+
+
+def test_extrato_ignora_item_antigo_de_banco_reconectado(client, diretoria, banco):
+    velho = banco.item("Santander", atualizado=datetime(2026, 11, 1, tzinfo=timezone.utc))
+    novo = banco.item("Santander", atualizado=datetime(2026, 12, 2, tzinfo=timezone.utc))
+    cv = banco.conta(velho, banco="Santander")
+    cn = banco.conta(novo, banco="Santander")
+    banco.lanc(cv, velho, date(2026, 10, 5), 11, descricao="Antigo")
+    banco.lanc(cn, novo, date(2026, 10, 5), 22, descricao="Novo")
+    r = client.get("/financeiro/bancos/extrato", headers=diretoria).json()
+    assert r["total"] == 1 and [x["descricao"] for x in r["itens"]] == ["Novo"]
+
+
+def test_banco_com_regra_sem_saldo_lido_fica_fora_do_total(client, diretoria, banco):
+    s = banco.item("Santander")
+    banco.conta(s, saldo=None, aplic=0, banco="Santander")
+    i = banco.item("Itaú")
+    banco.conta(i, tipo="CREDIT", saldo=40, banco="Itaú")  # sem conta corrente
+    d = posicao(client, diretoria)
+    b = por_nome(d)
+    assert b["Santander"]["disponivel"] is None and b["Santander"]["total"] is None
+    assert b["Itaú"]["disponivel"] is None and b["Itaú"]["total"] is None
+    assert sorted(d["totais"]["bancos_fora_do_total"]) == ["Itaú", "Santander"]
+    assert d["totais"]["posicao_liquida"] == 0
+
+
+def test_zero_real_nao_vira_nulo(client, diretoria, banco):
+    s = banco.item("Santander")
+    banco.conta(s, saldo=1, aplic=0, banco="Santander", cheque_especial_limite=0,
+                cheque_especial_usado=0)
+    banco.conta(s, tipo="CREDIT", saldo=0, banco="Santander", cartao_limite=0)
+    b = por_nome(posicao(client, diretoria))["Santander"]
+    assert (b["cheque_especial_limite"], b["cheque_especial_usado"], b["cartao_limite"]) == (0, 0, 0)

@@ -47,6 +47,12 @@ def _f(v):
     return None if v is None else float(v)
 
 
+def _soma_ou_none(contas, campo):
+    """Soma dos não nulos; None só se nenhuma conta tem o campo (um 0 real continua 0)."""
+    valores = [float(c[campo]) for c in contas if c[campo] is not None]
+    return sum(valores) if valores else None
+
+
 @router.get("")
 def posicao(db: Session = Depends(get_db)):
     itens = db.execute(text(_ITENS_ESCOLHIDOS)).mappings().all()
@@ -55,7 +61,7 @@ def posicao(db: Session = Depends(get_db)):
 
     contas = db.execute(text(f"""
         SELECT c.item_id, c.tipo, c.saldo, c.aplicacao_automatica, c.cheque_especial_limite,
-               c.cheque_especial_usado, c.cartao_limite, COALESCE(c.banco, i.banco, '{DESCONHECIDO}') AS banco
+               c.cheque_especial_usado, c.cartao_limite
           FROM operacao.pluggy_contas c
           JOIN operacao.pluggy_itens i ON i.item_id = c.item_id
          WHERE c.item_id = ANY(:ids)"""), {"ids": ids}).mappings().all()
@@ -87,7 +93,9 @@ def posicao(db: Session = Depends(get_db)):
         card = [c for c in contas if c["item_id"] == item["item_id"] and c["tipo"] == "CREDIT"]
         corrente = sum(float(c["saldo"] or 0) for c in bank)
         aplic = sum(float(c["aplicacao_automatica"] or 0) for c in bank)
-        disp = regra.disponivel(nome, corrente, aplic)
+        # sem conta corrente, ou com saldo não lido, o disponível é desconhecido (não 0)
+        leu_saldo = bool(bank) and all(c["saldo"] is not None for c in bank)
+        disp = regra.disponivel(nome, corrente, aplic) if leu_saldo else None
         investido = sum(float(i["saldo"] or 0) for i in invest if i["item_id"] == item["item_id"])
         fatura = sum(float(c["saldo"] or 0) for c in card)
         com_regra = regra.tem_regra_de_saldo(nome)
@@ -98,10 +106,10 @@ def posicao(db: Session = Depends(get_db)):
             "regra_confirmada": com_regra,
             "conta_corrente": corrente, "aplicacao_automatica": aplic, "disponivel": disp,
             "investido": investido,
-            "cheque_especial_limite": sum(float(c["cheque_especial_limite"] or 0) for c in bank) or None,
-            "cheque_especial_usado": sum(float(c["cheque_especial_usado"] or 0) for c in bank) or None,
+            "cheque_especial_limite": _soma_ou_none(bank, "cheque_especial_limite"),
+            "cheque_especial_usado": _soma_ou_none(bank, "cheque_especial_usado"),
             "cartao_fatura": fatura,
-            "cartao_limite": sum(float(c["cartao_limite"] or 0) for c in card) or None,
+            "cartao_limite": _soma_ou_none(card, "cartao_limite"),
             "total": disp + investido - fatura if disp is not None else None})
 
     somados = [b for b in saida if b["conectado"] and b["total"] is not None]
@@ -141,13 +149,17 @@ def saldo_diario(dias: int = Query(90, ge=1, le=400), db: Session = Depends(get_
          WHERE s.dia >= CURRENT_DATE - :dias
          GROUP BY s.dia, COALESCE(c.banco, e.banco)
          ORDER BY s.dia"""), {"dias": dias}).mappings().all()
+    esperados = {i["banco"] for i in db.execute(text(_ITENS_ESCOLHIDOS)).mappings()
+                 if regra.tem_regra_de_saldo(i["banco"])}
     por_dia: dict = {}
     for l in linhas:
         valor = regra.disponivel(l["banco"], float(l["saldo"]), float(l["aplic"]))
         if valor is None:
             continue
         por_dia.setdefault(l["dia"], {})[l["banco"]] = valor
-    return [{"dia": d, "bancos": b, "total": sum(b.values())} for d, b in sorted(por_dia.items())]
+    # banco com regra sem linha no dia: o total ficaria incompleto, então vai nulo
+    return [{"dia": d, "bancos": b, "total": sum(b.values()) if esperados <= set(b) else None}
+            for d, b in sorted(por_dia.items())]
 
 
 @router.get("/extrato")
@@ -163,7 +175,7 @@ def extrato(
 ):
     filtros, p = ["TRUE"], {}
     if banco:
-        filtros.append(f"COALESCE(c.banco, i.banco, '{DESCONHECIDO}') = :banco"); p["banco"] = banco
+        filtros.append("COALESCE(c.banco, e.banco) = :banco"); p["banco"] = banco
     if de:
         filtros.append("t.data >= :de"); p["de"] = de
     if ate:
@@ -177,13 +189,14 @@ def extrato(
     if busca:
         filtros.append("(t.descricao ILIKE :busca OR t.contraparte_nome ILIKE :busca)")
         p["busca"] = f"%{busca}%"
-    de_onde = """FROM operacao.pluggy_transacoes t
+    # só os itens escolhidos: banco reconectado não duplica lançamento
+    de_onde = f"""FROM operacao.pluggy_transacoes t
                  JOIN operacao.pluggy_contas c ON c.conta_id = t.conta_id
-                 JOIN operacao.pluggy_itens i ON i.item_id = c.item_id
+                 JOIN ({_ITENS_ESCOLHIDOS}) e ON e.item_id = c.item_id
                 WHERE """ + " AND ".join(filtros)
     total = db.execute(text("SELECT count(*) " + de_onde), p).scalar_one()
     linhas = db.execute(text(f"""
-        SELECT t.data, COALESCE(c.banco, i.banco, '{DESCONHECIDO}') AS banco, c.tipo AS tipo_conta,
+        SELECT t.data, COALESCE(c.banco, e.banco) AS banco, c.tipo AS tipo_conta,
                t.descricao, t.contraparte_nome, t.contraparte_documento, t.categoria, t.classe,
                t.valor_caixa, t.status
         {de_onde} ORDER BY t.data DESC, t.transacao_id DESC LIMIT :lim OFFSET :off"""),
