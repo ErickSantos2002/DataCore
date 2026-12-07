@@ -271,3 +271,36 @@ def test_segredo_tambem_vale_na_url(client, webhook, pluggy_falsa):
     r = client.post("/pluggy/webhook?segredo=segredo-de-teste", json=aviso("item/updated"))
     assert r.status_code == 200, r.text
     assert client.post("/pluggy/webhook?segredo=chute", json=aviso("item/updated", "ev-2")).status_code == 401
+
+
+ITEM_B = "1c8b3d2f-5a4e-4f9b-8d3c-2b3c4d5e6f70"
+ITEM_REMOVIDO = "2d9c4e30-6b5f-4aac-9e4d-3c4d5e6f7081"
+
+
+def _semear_itens(engine):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO operacao.pluggy_itens (item_id, banco, status, removido_em) VALUES"
+            " (:a, 'Itaú', 'UPDATED', NULL), (:b, NULL, 'LOGIN_ERROR', NULL),"
+            " (:c, 'Santander', 'UPDATED', now())"), {"a": ITEM, "b": ITEM_B, "c": ITEM_REMOVIDO})
+        conn.execute(text(
+            "INSERT INTO operacao.pluggy_contas (conta_id, item_id, nome, tipo) VALUES"
+            " ('c1', :a, 'Conta', 'BANK'), ('c2', :a, 'Cartão', 'CREDIT')"), {"a": ITEM})
+
+
+def test_lista_itens_so_admin(client, comum, webhook):
+    assert client.get("/pluggy/itens", headers=comum.headers).status_code == 403
+    assert client.get("/pluggy/itens").status_code == 401
+
+
+def test_lista_itens_ignora_removidos(client, admin, webhook, engine):
+    _semear_itens(engine)
+    r = client.get("/pluggy/itens", headers=admin.headers)
+    assert r.status_code == 200, r.text
+    por_id = {i["item_id"]: i for i in r.json()}
+    assert set(por_id) == {ITEM, ITEM_B}
+    assert por_id[ITEM]["banco"] == "Itaú"
+    assert por_id[ITEM]["contas"] == 2
+    assert por_id[ITEM_B]["banco"] is None
+    assert por_id[ITEM_B]["contas"] == 0
+    assert por_id[ITEM_B]["status"] == "LOGIN_ERROR"

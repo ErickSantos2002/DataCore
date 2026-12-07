@@ -1,11 +1,13 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 
 import { Alert, Button, Card } from "../design-system/ui";
 import { formatarDinheiro } from "../lib/dinheiro";
 import {
   criarConnectToken,
   fetchContasDoItem,
+  fetchItens,
   type ContasDoItemAPI,
+  type ItemConectadoAPI,
 } from "../services/openFinance";
 
 /**
@@ -23,11 +25,31 @@ import {
  * (`POST /pluggy/webhook`), que chega logo depois da conexão e a cada
  * atualização. Só admin, no menu de Administração.
  */
+function formatarData(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleDateString("pt-BR") : "—";
+}
+
 const OpenFinance: React.FC = () => {
   const [abrindo, setAbrindo] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [dados, setDados] = useState<ContasDoItemAPI | null>(null);
+
+  const [itens, setItens] = useState<ItemConectadoAPI[] | null>(null);
+  const [erroLista, setErroLista] = useState<string | null>(null);
+
+  const carregarItens = useCallback(async () => {
+    setErroLista(null);
+    try {
+      setItens(await fetchItens());
+    } catch {
+      setErroLista("Não deu para ler as conexões gravadas.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void carregarItens();
+  }, [carregarItens]);
 
   async function carregarContas(itemId: string) {
     setCarregando(true);
@@ -53,6 +75,8 @@ const OpenFinance: React.FC = () => {
         includeSandbox: true,
         onSuccess: ({ item }: { item: { id: string } }) => {
           void carregarContas(item.id);
+          // O webhook pode demorar a gravar; a lista mostra o que já está lá.
+          void carregarItens();
         },
         onError: () => {
           setErro("A conexão com o banco falhou dentro do widget da Pluggy.");
@@ -83,6 +107,55 @@ const OpenFinance: React.FC = () => {
           </Button>
         </div>
       </Card>
+
+      {erroLista && <Alert variant="danger">{erroLista}</Alert>}
+
+      {itens && (
+        <Card padding="lg">
+          <h2 className="text-xl font-semibold text-conteudo-heading">
+            Conexões
+          </h2>
+          {itens.length === 0 ? (
+            <p className="mt-2 text-sm text-conteudo-muted">
+              Nenhuma conexão gravada ainda.
+            </p>
+          ) : (
+            <table className="mt-4 w-full text-sm">
+              <thead>
+                <tr className="text-left text-conteudo-muted">
+                  <th className="py-2">Banco</th>
+                  <th className="py-2">Status</th>
+                  <th className="py-2 text-right">Contas</th>
+                  <th className="py-2">Atualizado na Pluggy</th>
+                  <th className="py-2">Consentimento até</th>
+                </tr>
+              </thead>
+              <tbody>
+                {itens.map((i) => (
+                  <tr key={i.item_id} className="border-t border-borda">
+                    <td className="py-2">{i.banco ?? "Banco desconhecido"}</td>
+                    <td className="py-2">
+                      {i.status ?? "?"}
+                      {i.erro && (
+                        <span className="block text-xs text-conteudo-muted">
+                          {i.erro}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{i.contas}</td>
+                    <td className="py-2">
+                      {formatarData(i.atualizado_na_pluggy)}
+                    </td>
+                    <td className="py-2">
+                      {formatarData(i.consentimento_expira)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
 
       {erro && <Alert variant="danger">{erro}</Alert>}
 

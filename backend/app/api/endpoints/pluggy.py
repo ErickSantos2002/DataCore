@@ -30,11 +30,13 @@ O que cada aviso faz está em `services/pluggy_webhook.py`.
 """
 
 import hmac
+from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import security as acesso
@@ -76,6 +78,17 @@ class ContasDoItem(BaseModel):
     contas: List[Conta]
 
 
+class ItemConectado(BaseModel):
+    item_id: str
+    banco: Optional[str] = None
+    status: Optional[str] = None
+    status_execucao: Optional[str] = None
+    erro: Optional[str] = None
+    atualizado_na_pluggy: Optional[datetime] = None
+    consentimento_expira: Optional[datetime] = None
+    contas: int
+
+
 def _traduzir(e: Exception) -> HTTPException:
     if isinstance(e, pluggy.PluggyNaoConfigurada):
         return HTTPException(status_code=503, detail="Pluggy não configurada no servidor.")
@@ -88,6 +101,22 @@ def criar_connect_token(usuario: Usuario = Depends(acesso.ADMIN)):
         return ConnectToken(accessToken=pluggy.criar_connect_token(str(usuario.id)))
     except (pluggy.PluggyNaoConfigurada, pluggy.ErroPluggy) as e:
         raise _traduzir(e)
+
+
+@router.get("/itens", response_model=List[ItemConectado])
+def listar_itens(
+    usuario: Usuario = Depends(acesso.ADMIN), db: Session = Depends(get_db)
+):
+    """Todas as conexões gravadas e não removidas, com a quantidade de contas de cada."""
+    linhas = db.execute(text(
+        "SELECT i.item_id::text AS item_id, i.banco, i.status, i.status_execucao, i.erro,"
+        "       i.atualizado_na_pluggy, i.consentimento_expira,"
+        "       (SELECT count(*) FROM operacao.pluggy_contas c WHERE c.item_id = i.item_id) AS contas"
+        "  FROM operacao.pluggy_itens i"
+        " WHERE i.removido_em IS NULL"
+        " ORDER BY i.banco NULLS LAST, i.criado_em"
+    )).mappings().all()
+    return [ItemConectado(**linha) for linha in linhas]
 
 
 @router.get("/itens/{item_id}/contas", response_model=ContasDoItem)

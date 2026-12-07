@@ -27,6 +27,23 @@ export interface ContasDoItemAPI {
   contas: ContaBancariaAPI[];
 }
 
+/** Uma conexão gravada (`GET /pluggy/itens`). */
+export interface ItemConectadoAPI {
+  item_id: string;
+  banco: string | null;
+  status: string | null;
+  status_execucao: string | null;
+  erro: string | null;
+  atualizado_na_pluggy: string | null;
+  consentimento_expira: string | null;
+  contas: number;
+}
+
+export async function fetchItens(): Promise<ItemConectadoAPI[]> {
+  const response = await api.get<ItemConectadoAPI[]>("/pluggy/itens");
+  return response.data;
+}
+
 export async function criarConnectToken(): Promise<string> {
   const response = await api.post<{ accessToken: string }>(
     "/pluggy/connect-token",
