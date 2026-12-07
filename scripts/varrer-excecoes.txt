@@ -56,3 +56,10 @@ docs/superpowers/plans/2026-09-24-login-microsoft.md|A frase "Fale com o
 docs/superpowers/plans/2026-09-24-login-microsoft.md|      "Sua conta Microsoft não tem acesso ao DataCore. Fale com o
 docs/superpowers/plans/2026-09-24-login-microsoft.md|    "Sua conta Microsoft não tem acesso ao DataCore. Fale com o
 docs/superpowers/plans/2026-09-24-login-microsoft.md|  - `usuario_nao_encontrado` → "Sua conta Microsoft não tem acesso ao DataCore. Fale com o
+
+# Conciliação (dez/2026): CPF/CNPJ fictícios clássicos de fixture, com dígito válido.
+backend/tests/test_regras_bancos.py|, CNPJ_EMPRESA, [], ["
+docs/superpowers/plans/2026-12-07-conciliacao.md|, CNPJ_EMPRESA, [], ["
+backend/tests/test_pluggy_sincronizacao.py|CNPJ_FICTICIO_CLIENTE = "
+backend/tests/test_pluggy_sincronizacao.py|assert ts["t1"].contraparte_documento == "
+frontend/src/pages/financeiro/AbaConciliacao.test.tsx|        documento: "
