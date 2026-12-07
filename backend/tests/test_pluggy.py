@@ -50,7 +50,7 @@ def pluggy_falsa(monkeypatch):
                 "balance": 1234.56, "currencyCode": "BRL",
             }]})
         if caminho.startswith("/v2/transactions"):
-            return Resposta(200, chamadas.extrato[caminho])
+            return Resposta(200, chamadas.extrato.get(caminho, {"results": [], "next": None}))
         if caminho == "/investments":
             return Resposta(200, {"results": [{"id": "i1", "type": "FIXED_INCOME"}]})
         if caminho == "/loans":
@@ -161,7 +161,7 @@ SEGREDO = {"X-Webhook-Secret": "segredo-de-teste"}
 
 @pytest.fixture(scope="module")
 def migration_017(engine):
-    """Aplica a 017 de verdade: o dono das tabelas é copiado de `execucoes_job`."""
+    """Aplica a 017 e a 018 de verdade: o dono das tabelas é copiado de `execucoes_job`."""
     from tests.conftest import RAIZ
 
     with engine.begin() as conn:
@@ -173,13 +173,14 @@ def migration_017(engine):
             " operacao.pluggy_transacoes, operacao.pluggy_saldos_diarios,"
             " operacao.pluggy_contas, operacao.pluggy_itens,"
             " operacao.pluggy_eventos"))
-    sql = (RAIZ / "migrations" / "017_open_finance_pluggy.sql").read_text()
-    raw = engine.raw_connection()
-    try:
-        raw.cursor().execute(sql)
-        raw.commit()
-    finally:
-        raw.close()
+    for arquivo in ("017_open_finance_pluggy.sql", "018_base_bancaria.sql"):
+        sql = (RAIZ / "migrations" / arquivo).read_text()
+        raw = engine.raw_connection()
+        try:
+            raw.cursor().execute(sql)
+            raw.commit()
+        finally:
+            raw.close()
 
 
 @pytest.fixture
@@ -187,7 +188,7 @@ def webhook(engine, migration_017, monkeypatch):
     monkeypatch.setattr(settings, "PLUGGY_WEBHOOK_SECRET", "segredo-de-teste")
     with engine.begin() as conn:
         conn.execute(text(
-            "TRUNCATE operacao.pluggy_contas, operacao.pluggy_itens, operacao.pluggy_eventos"))
+            "TRUNCATE operacao.pluggy_contas, operacao.pluggy_itens, operacao.pluggy_eventos CASCADE"))
 
     def consultar(sql):
         with engine.connect() as conn:
@@ -204,7 +205,7 @@ def test_item_atualizado_grava_item_e_saldo(client, webhook, pluggy_falsa):
     r = client.post("/pluggy/webhook", json=aviso("item/updated"), headers=SEGREDO)
     assert r.status_code == 200, r.text
     assert webhook("SELECT banco, status, erro, removido_em FROM operacao.pluggy_itens") == [
-        ("Pluggy Bank", "UPDATED", None, None)]
+        (None, "UPDATED", None, None)]  # sem conta corrente, o banco não é derivado
     contas = webhook("SELECT conta_id, nome, saldo FROM operacao.pluggy_contas")
     assert [(c.conta_id, c.nome, float(c.saldo)) for c in contas] == [
         ("c1", "Conta Corrente PJ", 1234.56)]
