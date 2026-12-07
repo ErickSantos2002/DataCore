@@ -94,6 +94,18 @@ def test_posicao_soma_santander_e_itau_pela_regra(client, diretoria, banco):
     assert [x["banco"] for x in d["bancos"][:3]] == ["Santander", "Itaú", "Bradesco"]
 
 
+def test_bradesco_soma_corrente_e_poupanca_sem_a_aplicacao(client, diretoria, banco):
+    # A "aplicação automática" da corrente do Bradesco é o total das contas (corrente +
+    # poupança), como o Meu Pluggy mostra: somá-la contaria o dinheiro duas vezes.
+    b = banco.item("Bradesco")
+    banco.conta(b, saldo=30, aplic=35, banco="Bradesco")
+    banco.conta(b, saldo=5, aplic=5, banco="Bradesco")
+    d = posicao(client, diretoria)
+    assert por_nome(d)["Bradesco"]["disponivel"] == 35
+    assert d["totais"]["disponivel"] == 35
+    assert d["totais"]["bancos_fora_do_total"] == []
+
+
 def test_banco_sem_regra_fica_fora_do_total(client, diretoria, banco):
     s = banco.item("Santander")
     banco.conta(s, saldo=100, aplic=0, banco="Santander")

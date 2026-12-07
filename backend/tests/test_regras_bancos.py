@@ -30,10 +30,12 @@ def test_banco_do_item():
 def test_disponivel():
     assert disponivel("Santander", 100, 50) == 150
     assert disponivel("Itaú", 100, 100) == 100
-    assert disponivel("Bradesco", 100, 50) is None
+    # Bradesco: a "aplicação automática" da corrente é a soma das contas, não dinheiro a mais.
+    assert disponivel("Bradesco", 100, 150) == 100
+    assert disponivel("Caixa", 100, 50) is None
     assert disponivel("Santander", 100, None) == 100
     assert disponivel("Santander", None, None) == 0
-    assert tem_regra_de_saldo("Itaú") and not tem_regra_de_saldo(None)
+    assert tem_regra_de_saldo("Itaú") and tem_regra_de_saldo("Bradesco") and not tem_regra_de_saldo(None)
 
 
 def test_so_digitos():

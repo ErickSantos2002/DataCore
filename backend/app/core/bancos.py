@@ -33,14 +33,18 @@ def banco_do_item(contas: list[dict]) -> str | None:
 
 
 def tem_regra_de_saldo(banco: str | None) -> bool:
-    return banco in ("Santander", "Itaú")
+    return banco in ("Santander", "Itaú", "Bradesco")
 
 
 def disponivel(banco: str | None, saldo: float | None, aplicacao_automatica: float | None) -> float | None:
-    """Santander: saldo + aplicação automática. Itaú: só saldo. Outro: None."""
+    """Santander: saldo + aplicação automática. Itaú e Bradesco: só saldo. Outro: None.
+
+    No Bradesco, a aplicação automática da corrente vem com o total das contas
+    (corrente + poupança), conferido no Meu Pluggy em 07/12/2026: somá-la dobraria.
+    """
     if banco == "Santander":
         return (saldo or 0) + (aplicacao_automatica or 0)
-    if banco == "Itaú":
+    if banco in ("Itaú", "Bradesco"):
         return saldo or 0
     return None
 

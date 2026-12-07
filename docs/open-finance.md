@@ -125,7 +125,8 @@ Desde 07/12/2026 (migration 018), cada atualização de um item grava tudo (webh
 
 A aba **Bancos** do Gerenciamento Financeiro lê essas tabelas por
 `/financeiro/bancos*`. Regra de saldo disponível: Santander = conta + aplicação
-automática; Itaú = só a conta; Bradesco ainda sem regra (fica fora do total).
+automática; Itaú e Bradesco = só a conta (no Bradesco, a aplicação automática da
+corrente é o total corrente + poupança, conferido no Meu Pluggy em 07/12).
 
 ## O que isso destrava no Gerenciamento Financeiro
 
@@ -142,7 +143,7 @@ automática; Itaú = só a conta; Bradesco ainda sem regra (fica fora do total).
 
 ## Pendências conhecidas
 
-- Bradesco conectado em 07/12; falta definir a regra de saldo dele.
+- Bradesco: regra de saldo definida em 07/12 (só a conta, como o Itaú).
 - Confirmar se a sincronização diária automática roda (comparar
   `lastUpdatedAt` no dia seguinte).
 - Confirmar a regra do saldo do Itaú (`balance` × `automaticallyInvestedBalance`).
