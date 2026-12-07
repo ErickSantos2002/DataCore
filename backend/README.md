@@ -288,7 +288,7 @@ mutação**: reintroduzir cada bug faz o teste correspondente falhar.
 
 ### Agendamento (o que substitui os gatilhos do n8n)
 
-Os quatro fluxos do n8n tinham horário próprio. Aqui isso vira seis timers do systemd na
+Os quatro fluxos do n8n tinham horário próprio. Aqui isso vira sete timers do systemd na
 VPS, em `deploy/`:
 
 | timer | horário (UTC) | substitui |
@@ -299,6 +299,7 @@ VPS, em `deploy/`:
 | `tiny-extrator-estoque` | 16:00 | `Atualizar estoque` |
 | `tiny-extrator-nfse` | 04:30 | nada — antes dependia de chamar `POST /notas_servico/importar` à mão |
 | `tiny-extrator-pluggy` | 15:30 | nada — reserva diária da sincronização Open Finance (`sincronizar_pluggy`), caso o webhook não chegue |
+| `tiny-extrator-conciliacao` | 16:15 | nada — conciliação diária do extrato da Pluggy com contas a receber e a pagar (`conciliar_bancos`) |
 
 O `tiny-extrator-nfse` roda `python -m app.jobs.importar_nfse`: as NFS-e emitidas nos
 últimos 30 dias, do ADN nacional (não do Tiny). Até 2026-09-11 a importação só existia
@@ -317,7 +318,7 @@ scp deploy/systemd/* <vps>:/etc/systemd/system/
 # na VPS
 systemctl daemon-reload
 systemctl enable --now tiny-extrator-notas.timer tiny-extrator-contas.timer tiny-extrator-estoque.timer \
-    tiny-extrator-nfse.timer tiny-extrator-contas-varredura.timer tiny-extrator-pluggy.timer
+    tiny-extrator-nfse.timer tiny-extrator-contas-varredura.timer tiny-extrator-pluggy.timer tiny-extrator-conciliacao.timer
 journalctl -u 'tiny-extrator@*' -f     # acompanhar
 ```
 

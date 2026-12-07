@@ -1,0 +1,12 @@
+# Conciliação diária extrato x Tiny, 13:15 em Brasília. Roda depois da reserva da Pluggy
+# (12:30) e do estoque, com o extrato do dia já sincronizado.
+[Unit]
+Description=Conciliação diária do extrato bancário com o Tiny
+
+[Timer]
+OnCalendar=*-*-* 16:15:00 UTC
+Persistent=true
+Unit=tiny-extrator@conciliar_bancos.service
+
+[Install]
+WantedBy=timers.target

@@ -9,7 +9,7 @@
 set -euo pipefail
 
 PREFIXO="${CONTAINER_PREFIXO:-erick_datacore-api}"
-JOB="${1:?uso: rodar-job.sh <extrair_notas|extrair_contas|extrair_estoque|importar_nfse|sincronizar_pluggy> [argumentos]}"
+JOB="${1:?uso: rodar-job.sh <extrair_notas|extrair_contas|extrair_estoque|importar_nfse|sincronizar_pluggy|conciliar_bancos> [argumentos]}"
 shift
 
 # De onde veio o disparo. Quem sabe e este script, nao o job: o mesmo comando roda pelo

@@ -1,0 +1,163 @@
+"""Migration 019 e job conciliar_bancos. Dados fictícios — repo público."""
+from datetime import date
+from itertools import count
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import inspect, text
+
+from app.core.config import settings
+from app.models.database import SessionLocal
+from tests.semente_titulos import migration_019, titulos  # noqa: F401
+from tests.test_pluggy_sincronizacao import base_limpa, migration_018  # noqa: F401
+
+_n = count(1)
+DOC = "11111111000111"
+
+
+@pytest.fixture
+def extrato(engine, base_limpa, titulos):  # noqa: F811
+    class F:
+        def item(self, nome="Santander", removido=False):
+            iid = str(uuid4())
+            with engine.begin() as c:
+                c.execute(text(
+                    "INSERT INTO operacao.pluggy_itens (item_id, banco, status, removido_em)"
+                    " VALUES (:i, :b, 'UPDATED', now() - (CASE WHEN :r THEN interval '0' END))"),
+                    {"i": iid, "b": nome, "r": removido})
+            return iid
+
+        def conta(self, item, tipo="BANK"):
+            cid = f"c{next(_n)}"
+            with engine.begin() as c:
+                c.execute(text(
+                    "INSERT INTO operacao.pluggy_contas (conta_id, item_id, nome, tipo, saldo)"
+                    " VALUES (:c, :i, 'Conta', :t, 0)"), {"c": cid, "i": item, "t": tipo})
+            return cid
+
+        def lanc(self, conta, item, data, valor_caixa, doc=DOC, classe="externo"):
+            tid = f"t{next(_n)}"
+            with engine.begin() as c:
+                c.execute(text(
+                    "INSERT INTO operacao.pluggy_transacoes (transacao_id, conta_id, item_id, data,"
+                    " valor, valor_caixa, contraparte_documento, classe, status, payload)"
+                    " VALUES (:t, :c, :i, :d, :v, :v, :doc, :cl, 'POSTED', '{}')"),
+                    {"t": tid, "c": conta, "i": item, "d": data, "v": valor_caixa,
+                     "doc": doc, "cl": classe})
+            return tid
+    return F()
+
+
+def rodar():
+    from app.jobs.conciliar_bancos import conciliar_agora
+
+    with SessionLocal() as db:
+        return conciliar_agora(db)
+
+
+def casamentos(engine):
+    with engine.connect() as c:
+        return c.execute(text(
+            "SELECT transacao_id, lado, titulo_id, forca, criterio FROM"
+            " operacao.conciliacao_casamentos ORDER BY id")).all()
+
+
+def qualidade(engine, rodada):
+    with engine.connect() as c:
+        return c.execute(text("SELECT qualidade FROM operacao.conciliacao_rodadas WHERE id = :i"),
+                         {"i": rodada}).scalar_one()
+
+
+def test_019_cria_tabelas(engine, migration_019):
+    cols = {c["name"] for c in inspect(engine).get_columns("conciliacao_casamentos", schema="operacao")}
+    assert cols == {"id", "rodada_id", "transacao_id", "lado", "titulo_id", "forca", "criterio",
+                    "grupo", "valor_movimento", "valor_titulo"}
+    cols = {c["name"] for c in inspect(engine).get_columns("conciliacao_rodadas", schema="operacao")}
+    assert cols == {"id", "iniciada_em", "janela_inicio", "qualidade"}
+
+
+def test_job_casa_e_grava_rodada(engine, extrato, titulos):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    t = extrato.lanc(conta, item, date(2026, 12, 1), 1500)
+    tit = titulos.receber(1500, date(2026, 12, 1))
+    rodada = rodar()
+    assert casamentos(engine) == [(t, "receber", tit, "forte", "R1")]
+    q = qualidade(engine, rodada)
+    assert q["receber"]["movimentos"] == 1 and q["receber"]["casados"] == 1
+    assert q["receber"]["valor"] == 1500 and q["receber"]["valor_casado"] == 1500
+    assert q["receber"]["por_criterio"]["R1"] == {"qtd": 1, "valor": 1500}
+    assert q["pagar"]["movimentos"] == 0
+    with engine.connect() as c:
+        assert c.execute(text("SELECT janela_inicio FROM operacao.conciliacao_rodadas"
+                              )).scalar_one() == date(2026, 12, 1)
+
+
+def test_job_casa_saida_com_conta_a_pagar(engine, extrato, titulos):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    t = extrato.lanc(conta, item, date(2026, 12, 2), -300, doc="22222222000122")
+    tit = titulos.pagar(300, date(2026, 12, 2))
+    q = qualidade(engine, rodar())
+    assert casamentos(engine)[0][:3] == (t, "pagar", tit)
+    assert q["pagar"]["movimentos"] == 1 and q["pagar"]["casados"] == 1
+
+
+def test_job_e_idempotente(engine, extrato, titulos):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    extrato.lanc(conta, item, date(2026, 12, 1), 1500)
+    titulos.receber(1500, date(2026, 12, 1))
+    rodar()
+    rodar()
+    assert len(casamentos(engine)) == 1
+    with engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM operacao.conciliacao_rodadas")).scalar_one() == 2
+
+
+def test_job_ignora_item_nao_escolhido(engine, extrato, titulos):
+    velho = extrato.item("Santander", removido=True)
+    conta_velha = extrato.conta(velho)
+    extrato.lanc(conta_velha, velho, date(2026, 12, 1), 1500)
+    titulos.receber(1500, date(2026, 12, 1))
+    q = qualidade(engine, rodar())
+    assert casamentos(engine) == []
+    assert q["receber"]["movimentos"] == 0
+
+
+def test_job_ignora_interno_e_socio(engine, extrato, titulos, monkeypatch):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    cartao = extrato.conta(item, tipo="CREDIT")
+    extrato.lanc(conta, item, date(2026, 12, 1), 700, classe="interno")
+    extrato.lanc(conta, item, date(2026, 12, 1), 800, classe="socio")
+    extrato.lanc(cartao, item, date(2026, 12, 1), 900)  # conta que não é BANK
+    extrato.lanc(conta, item, date(2026, 12, 1), 1000, doc="33333333000133")
+    titulos.receber(1000, date(2026, 12, 1), doc="33333333000133")
+    monkeypatch.setattr(settings, "SOCIOS_DOCUMENTOS", "33333333000133")
+    q = qualidade(engine, rodar())
+    assert casamentos(engine) == []  # título do sócio não entra na carga
+    assert q["receber"]["movimentos"] == 1  # só o externo em conta BANK
+
+
+def test_job_ignora_titulo_cancelado_excluido_e_antigo(engine, extrato, titulos):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    extrato.lanc(conta, item, date(2026, 12, 1), 500)
+    titulos.receber(500, date(2026, 12, 1), situacao="cancelada")
+    titulos.receber(500, date(2026, 12, 1), excluida=True)
+    titulos.receber(500, date(2026, 9, 1))  # vencimento muito antes da janela
+    rodar()
+    assert casamentos(engine) == []
+
+
+def test_job_sem_movimentos_grava_rodada_vazia(engine, extrato, titulos):
+    titulos.receber(500, date(2026, 12, 1))
+    rodada = rodar()
+    assert casamentos(engine) == []
+    q = qualidade(engine, rodada)
+    assert q["receber"] == {"movimentos": 0, "valor": 0, "casados": 0, "valor_casado": 0,
+                            "por_criterio": {}}
+    with engine.connect() as c:
+        assert c.execute(text("SELECT janela_inicio FROM operacao.conciliacao_rodadas"
+                              )).scalar_one() is None
