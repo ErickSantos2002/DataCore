@@ -16,27 +16,14 @@ from sqlalchemy.orm import Session
 
 from app.core import bancos as regra
 from app.core import security as acesso
+from app.core.conciliacao_sql import _ITENS_ESCOLHIDOS, DESCONHECIDO  # noqa: F401
 from app.models.database import SessionLocal
 
 router = APIRouter(prefix="/financeiro/bancos", tags=["Financeiro — Bancos"],
                    dependencies=[Depends(acesso.DIRETORIA)])
 
-DESCONHECIDO = "Banco desconhecido"
 POR_PAGINA = 50
 HORAS_PARA_DESATUALIZAR = 36
-
-# Um item por banco: o mais recente entre os não removidos e com pelo menos uma conta
-# (item sem conta, p.ex. com erro de login, não substitui o que tem dados).
-_ITENS_ESCOLHIDOS = f"""
-    SELECT DISTINCT ON (COALESCE(banco, '{DESCONHECIDO}'))
-           item_id, COALESCE(banco, '{DESCONHECIDO}') AS banco, status, erro,
-           atualizado_na_pluggy, consentimento_expira
-      FROM operacao.pluggy_itens
-     WHERE removido_em IS NULL
-       AND EXISTS (SELECT 1 FROM operacao.pluggy_contas pc WHERE pc.item_id = pluggy_itens.item_id)
-     ORDER BY COALESCE(banco, '{DESCONHECIDO}'), atualizado_na_pluggy DESC NULLS LAST, criado_em DESC
-"""
-
 
 def get_db():
     db = SessionLocal()

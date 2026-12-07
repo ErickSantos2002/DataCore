@@ -18,39 +18,15 @@ from collections import defaultdict
 
 from sqlalchemy import text
 
-from app.api.endpoints.financeiro_bancos import _ITENS_ESCOLHIDOS
 from app.core import bancos
 from app.core.conciliacao import Movimento, Titulo, centavos, conciliar
-from app.core.config import settings
+from app.core.conciliacao_sql import (
+    DE_ONDE_MOVIMENTOS, FILTRO_JANELA, FILTRO_TITULOS_BASE, FOLGA_DIAS, MOVIMENTO_EXTERNO, documentos_socios,
+)
 from app.models.database import SessionLocal
 from app.services.execucao import registrar_execucao
 
 logger = logging.getLogger("conciliar_bancos")
-
-FOLGA_DIAS = 60
-
-# O universo da conciliação: a API das pendências (`financeiro_conciliacao`) importa
-# estes pedaços para listar exatamente o que o job considerou.
-# Movimentos: contas BANK dos itens escolhidos (um item por banco); `e.banco` é o banco.
-DE_ONDE_MOVIMENTOS = f"""
-      FROM operacao.pluggy_transacoes t
-      JOIN operacao.pluggy_contas c ON c.conta_id = t.conta_id AND c.tipo = 'BANK'
-      JOIN ({_ITENS_ESCOLHIDOS}) e ON e.item_id = t.item_id
-"""
-MOVIMENTO_EXTERNO = "t.classe = 'externo' AND t.valor_caixa <> 0"
-
-# Títulos (colunas sem alias): fora os excluídos, os cancelados e os de sócio.
-# Parâmetro: :socios (documentos em dígitos).
-FILTRO_TITULOS_BASE = """
-           excluida_na_origem_em IS NULL
-       AND COALESCE(lower(situacao), '') <> 'cancelada'
-       AND (cliente_cpf_cnpj IS NULL
-            OR regexp_replace(cliente_cpf_cnpj, '\\D', '', 'g') <> ALL(:socios))
-"""
-# Janela do casamento: títulos liquidados/vencidos antes do extrato não concorrem.
-# Parâmetros: :inicio, :folga. A API aplica só aos títulos `pago` (aberto antigo continua
-# sendo pendência).
-FILTRO_JANELA = "COALESCE(liquidacao, vencimento) >= CAST(:inicio AS date) - :folga"
 
 _MOVIMENTOS = f"""
     SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento
@@ -66,10 +42,6 @@ _TITULOS = """
      WHERE """ + FILTRO_TITULOS_BASE + " AND " + FILTRO_JANELA + """
      ORDER BY id
 """
-
-
-def documentos_socios() -> list[str]:
-    return [bancos.so_digitos(d) for d in bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)]
 
 
 def _movimentos(db) -> list[Movimento]:

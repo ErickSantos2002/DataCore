@@ -4,8 +4,8 @@ Lê `operacao.conciliacao_*` (gravadas pelo job `conciliar_bancos`), o extrato d
 os títulos do Tiny e as notas (`silver.vendas`, `tiny.servicos`). Acesso: diretoria
 (ids 1, 3 e 4); as três rotas também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
 
-O universo é o mesmo do job — movimentos e filtro de títulos vêm importados de
-`app.jobs.conciliar_bancos` — então o que aparece como "sem casamento" aqui é o que o
+O universo é o mesmo do job — movimentos e filtro de títulos vêm de
+`app.core.conciliacao_sql`, que o job também usa — então o que aparece como "sem casamento" aqui é o que o
 job viu e não casou. Exceção deliberada: a janela da rodada (com a mesma folga) só
 limita os títulos `pago`; título aberto entra sempre, por mais antigo. Sem rodada, as
 pendências ficam vazias.
@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import security as acesso
-from app.jobs.conciliar_bancos import (
+from app.core.conciliacao_sql import (
     DE_ONDE_MOVIMENTOS, FILTRO_JANELA, FILTRO_TITULOS_BASE, FOLGA_DIAS, MOVIMENTO_EXTERNO, documentos_socios,
 )
 from app.models.database import SessionLocal
