@@ -19,12 +19,20 @@ class Resposta:
         return self._corpo
 
 
+class Chamadas(list):
+    """Chamadas feitas ao dublê; `extrato` guarda as páginas de /v2/transactions por caminho."""
+
+    def __init__(self):
+        super().__init__()
+        self.extrato = {}
+
+
 @pytest.fixture
 def pluggy_falsa(monkeypatch):
     monkeypatch.setattr(settings, "PLUGGY_CLIENT_ID", "id-falso")
     monkeypatch.setattr(settings, "PLUGGY_CLIENT_SECRET", "secret-falso")
     monkeypatch.setattr(pluggy, "_api_key", None)
-    chamadas = []
+    chamadas = Chamadas()
 
     def falsa(metodo, url, timeout, **kwargs):
         caminho = url.removeprefix(pluggy.BASE_URL)
@@ -41,10 +49,49 @@ def pluggy_falsa(monkeypatch):
                 "type": "BANK", "subtype": "CHECKING_ACCOUNT", "number": "0001/12345-0",
                 "balance": 1234.56, "currencyCode": "BRL",
             }]})
+        if caminho.startswith("/v2/transactions"):
+            return Resposta(200, chamadas.extrato[caminho])
+        if caminho == "/investments":
+            return Resposta(200, {"results": [{"id": "i1", "type": "FIXED_INCOME"}]})
+        if caminho == "/loans":
+            return Resposta(200, {"results": [{"id": "e1", "contractNumber": "0001"}]})
         return Resposta(404, {"message": "não existe"})
 
     monkeypatch.setattr(pluggy.requests, "request", falsa)
     return chamadas
+
+
+def test_extrato_segue_o_next(pluggy_falsa):
+    pluggy_falsa.extrato = {
+        "/v2/transactions": {"results": [{"id": "t1"}], "next": "?accountId=c1&after=X"},
+        "/v2/transactions?accountId=c1&after=X": {"results": [{"id": "t2"}], "next": None},
+    }
+    r = pluggy.listar_transacoes("c1")
+    assert [t["id"] for t in r] == ["t1", "t2"]
+    transacoes = [c for c in pluggy_falsa if c[1].startswith("/v2/transactions")]
+    assert transacoes[0][1] == "/v2/transactions"
+    assert transacoes[0][2]["params"] == {"accountId": "c1"}
+    assert transacoes[1][1] == "/v2/transactions?accountId=c1&after=X"
+    assert "params" not in transacoes[1][2]
+    for _, _, kwargs in transacoes:
+        assert "pageSize" not in kwargs.get("params", {})
+        assert "cursor" not in kwargs.get("params", {})
+
+
+def test_extrato_sem_fim_vira_erro(pluggy_falsa):
+    pluggy_falsa.extrato = {
+        "/v2/transactions": {"results": [], "next": "?accountId=c1&after=X"},
+        "/v2/transactions?accountId=c1&after=X": {"results": [], "next": "?accountId=c1&after=X"},
+    }
+    with pytest.raises(pluggy.ErroPluggy, match="paginação do extrato não terminou"):
+        pluggy.listar_transacoes("c1")
+
+
+def test_investimentos_e_emprestimos(pluggy_falsa):
+    assert pluggy.listar_investimentos(ITEM) == [{"id": "i1", "type": "FIXED_INCOME"}]
+    assert pluggy.listar_emprestimos(ITEM) == [{"id": "e1", "contractNumber": "0001"}]
+    assert pluggy_falsa[-1][2]["params"] == {"itemId": ITEM}
+    assert pluggy_falsa[-2][2]["params"] == {"itemId": ITEM}
 
 
 def test_connect_token_leva_o_id_do_usuario(client, admin, pluggy_falsa):

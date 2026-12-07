@@ -90,3 +90,31 @@ def buscar_item(item_id: str) -> dict:
 
 def listar_contas(item_id: str) -> list[dict]:
     return _autenticado("GET", "/accounts", params={"itemId": item_id}).get("results", [])
+
+
+MAX_PAGINAS_EXTRATO = 100
+
+
+def listar_transacoes(conta_id: str) -> list[dict]:
+    """Extrato da conta pelo `/v2/transactions`, seguindo `next` até acabar.
+
+    O v2 recusa `pageSize` e `cursor` (400). A resposta traz `next` como query
+    (`?accountId=...&after=...`), que é colada ao caminho para buscar a página seguinte.
+    """
+    transacoes: list[dict] = []
+    pagina = _autenticado("GET", "/v2/transactions", params={"accountId": conta_id})
+    for _ in range(MAX_PAGINAS_EXTRATO):
+        transacoes.extend(pagina.get("results", []))
+        proxima = pagina.get("next")
+        if not proxima:
+            return transacoes
+        pagina = _autenticado("GET", "/v2/transactions" + proxima)
+    raise ErroPluggy("paginação do extrato não terminou")
+
+
+def listar_investimentos(item_id: str) -> list[dict]:
+    return _autenticado("GET", "/investments", params={"itemId": item_id}).get("results", [])
+
+
+def listar_emprestimos(item_id: str) -> list[dict]:
+    return _autenticado("GET", "/loans", params={"itemId": item_id}).get("results", [])
