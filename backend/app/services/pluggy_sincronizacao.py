@@ -156,6 +156,8 @@ _SQL_TRANSACAO = text(
 def _gravar_extrato(db: Session, item_id: str, conta: dict) -> None:
     tipo_conta = conta.get("type") or ""
     transacoes = pluggy.listar_transacoes(conta["id"])
+    nomes_empresa = bancos.lista_da_config(settings.EMPRESA_NOMES_EXTRATO)
+    documentos_socios = bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)
     for t in transacoes:
         documento, tipo_doc, nome = bancos.contraparte(t, tipo_conta)
         db.execute(_SQL_TRANSACAO, {
@@ -168,9 +170,7 @@ def _gravar_extrato(db: Session, item_id: str, conta: dict) -> None:
             "metodo": (t.get("paymentData") or {}).get("paymentMethod"),
             "status": t.get("status"), "doc": documento, "tipo_doc": tipo_doc, "nome": nome,
             "classe": bancos.classe_do_movimento(
-                t, documento, settings.NFSE_CNPJ,
-                bancos.lista_da_config(settings.EMPRESA_NOMES_EXTRATO),
-                bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)),
+                t, documento, settings.NFSE_CNPJ, nomes_empresa, documentos_socios),
             "fatura": (t.get("creditCardMetadata") or {}).get("billId"),
             "payload": json.dumps(t),
         })

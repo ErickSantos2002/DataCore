@@ -12,7 +12,12 @@ const baseURL =
   import.meta.env.VITE_NOTAS_URL || "https://tinyapi.healthsafetytech.com";
 const api = criarHttp(baseURL);
 
-export type Classe = "externo" | "interno" | "socio" | "aplicacao" | "fatura_cartao";
+export type Classe =
+  | "externo"
+  | "interno"
+  | "socio"
+  | "aplicacao"
+  | "fatura_cartao";
 
 export interface BancoDaPosicao {
   banco: string;
