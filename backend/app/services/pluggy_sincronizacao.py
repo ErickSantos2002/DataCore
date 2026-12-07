@@ -167,7 +167,10 @@ def _gravar_extrato(db: Session, item_id: str, conta: dict) -> None:
             "operacao": t.get("operationType"),
             "metodo": (t.get("paymentData") or {}).get("paymentMethod"),
             "status": t.get("status"), "doc": documento, "tipo_doc": tipo_doc, "nome": nome,
-            "classe": bancos.classe_do_movimento(t, documento, settings.NFSE_CNPJ),
+            "classe": bancos.classe_do_movimento(
+                t, documento, settings.NFSE_CNPJ,
+                bancos.lista_da_config(settings.EMPRESA_NOMES_EXTRATO),
+                bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)),
             "fatura": (t.get("creditCardMetadata") or {}).get("billId"),
             "payload": json.dumps(t),
         })

@@ -4,6 +4,7 @@ import type { Classe, PosicaoBancaria } from "../../services/bancos";
 export const ROTULO_DA_CLASSE: Record<Classe, string> = {
   externo: "Externo",
   interno: "Entre contas",
+  socio: "Sócio",
   aplicacao: "Aplicação",
   fatura_cartao: "Fatura de cartão",
 };

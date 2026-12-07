@@ -83,11 +83,38 @@ def valor_caixa(amount: float, tipo_conta: str) -> float:
     return -amount if tipo_conta == "CREDIT" else amount
 
 
-def classe_do_movimento(transacao: dict, documento_contraparte: str | None, cnpj_empresa: str) -> str:
+def lista_da_config(valor: str) -> list[str]:
+    """Lista separada por vírgula vinda da config: tira espaços e itens vazios."""
+    return [x.strip() for x in (valor or "").split(",") if x.strip()]
+
+
+def _nomes_do_movimento(transacao: dict) -> list[str]:
+    pagamento = transacao.get("paymentData") or {}
+    lado = pagamento.get("payer") if transacao.get("type") == "CREDIT" else pagamento.get("receiver")
+    textos = [transacao.get("description"), (lado or {}).get("name")]
+    return [str(x).casefold() for x in textos if x]
+
+
+def classe_do_movimento(
+    transacao: dict,
+    documento_contraparte: str | None,
+    cnpj_empresa: str,
+    nomes_empresa: list[str] = (),
+    documentos_socios: list[str] = (),
+) -> str:
     if transacao.get("operationType") == "PAGAMENTO_FATURA" or transacao.get("category") == "Credit card payment":
         return "fatura_cartao"
     if transacao.get("operationType") in _OPERACOES_APLICACAO or transacao.get("category") in _CATEGORIAS_APLICACAO:
         return "aplicacao"
-    if documento_contraparte and documento_contraparte == so_digitos(cnpj_empresa):
-        return "interno"
+    if documento_contraparte:
+        if documento_contraparte == so_digitos(cnpj_empresa):
+            return "interno"
+        if documento_contraparte in {so_digitos(d) for d in documentos_socios if so_digitos(d)}:
+            return "socio"
+        return "externo"
+    textos = _nomes_do_movimento(transacao)
+    for nome in nomes_empresa:
+        nome = nome.strip().casefold()
+        if nome and any(nome in t for t in textos):
+            return "interno"
     return "externo"

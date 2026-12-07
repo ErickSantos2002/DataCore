@@ -68,6 +68,9 @@ class Settings(BaseSettings):
 
     NFSE_CNPJ: str = "08857492000148"
     NFSE_INSCRICAO_MUNICIPAL: str = "3694208"
+    # Open Finance: listas separadas por vírgula (ver lista_da_config em core/bancos.py).
+    SOCIOS_DOCUMENTOS: str = ""
+    EMPRESA_NOMES_EXTRATO: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

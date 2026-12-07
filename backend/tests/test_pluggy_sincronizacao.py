@@ -209,6 +209,16 @@ def test_extrato_grava_derivados(falsa, sincronizar):
     assert ts["t3"].payload["id"] == "t3"
 
 
+def test_documento_de_socio_grava_classe_socio(falsa, sincronizar, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "SOCIOS_DOCUMENTOS", CNPJ_FICTICIO_CLIENTE)
+    sincronizar()
+    ts = {t.transacao_id: t for t in sincronizar.consultar(
+        "SELECT transacao_id, classe FROM operacao.pluggy_transacoes")}
+    assert ts["t1"].classe == "socio"
+    assert ts["t2"].classe == "externo"
+
+
 def test_pendente_que_some_e_apagado(falsa, sincronizar):
     falsa.transacoes["cc1"] = [
         {"id": "p1", "date": "2026-12-05T00:00:00.000Z", "amount": -10, "type": "DEBIT",

@@ -5,6 +5,7 @@ from app.core.bancos import (
     classe_do_movimento,
     contraparte,
     disponivel,
+    lista_da_config,
     so_digitos,
     soma_aplicacao_automatica,
     tem_regra_de_saldo,
@@ -78,3 +79,39 @@ def test_classe_do_movimento():
     assert f({}, "11222333000144") == "interno"
     assert f({"description": "PAGAMENTO CARTAO DE CREDITO GETNET-VIS",
               "category": "Entrepreneurial activities", "operationType": "OUTROS"}) == "externo"
+
+
+def test_sem_documento_e_com_nome_da_empresa_na_descricao_e_interno():
+    t = {"description": "TED 033.4021.EMPRESA TESTE S", "type": "CREDIT"}
+    assert classe_do_movimento(t, None, CNPJ_EMPRESA, ["EMPRESA TESTE"]) == "interno"
+
+
+def test_nome_da_empresa_no_pagador_do_pagamento_e_interno():
+    t = {"description": "PIX", "type": "CREDIT",
+         "paymentData": {"payer": {"name": "Empresa Teste Ltda"}}}
+    assert classe_do_movimento(t, None, CNPJ_EMPRESA, ["EMPRESA TESTE"]) == "interno"
+
+
+def test_nome_vazio_na_lista_nunca_casa():
+    t = {"description": "QUALQUER COISA", "type": "DEBIT"}
+    assert classe_do_movimento(t, None, CNPJ_EMPRESA, [""]) == "externo"
+
+
+def test_nome_da_empresa_nao_vale_quando_ha_documento_de_terceiro():
+    t = {"description": "PIX EMPRESA TESTE CLIENTE", "type": "CREDIT"}
+    assert classe_do_movimento(t, "99888777000166", CNPJ_EMPRESA, ["EMPRESA TESTE"]) == "externo"
+
+
+def test_documento_de_socio_e_socio():
+    t = {"description": "SISPAG FORNECEDORES", "type": "DEBIT"}
+    assert classe_do_movimento(t, "12345678909", CNPJ_EMPRESA, [], ["123.456.789-09"]) == "socio"
+
+
+def test_fatura_continua_antes_de_socio():
+    t = {"operationType": "PAGAMENTO_FATURA"}
+    assert classe_do_movimento(t, "12345678909", CNPJ_EMPRESA, [], ["12345678909"]) == "fatura_cartao"
+
+
+def test_lista_da_config():
+    assert lista_da_config(" A, ,B ") == ["A", "B"]
+    assert lista_da_config("") == []
