@@ -181,7 +181,8 @@ COMERCIAL = {"/faturamento/resumo", "/faturamento/filtros", "/faturamento/vendas
              "/clientes/", "/clientes/{id}"}  # liberadas ao vendas em 12/11 (Guardi do SDR)
 SERVICOS = {"/faturamento/servicos", "/faturamento/servicos/resumo"}
 DIRETORIA = {"/notas_fiscais/locacao/", "/centro_custo/resumo_produto/",
-             "/notas_entrada/resumo", "/notas_entrada/pagina", "/notas_entrada/{id_nota}/itens"}
+             "/notas_entrada/resumo", "/notas_entrada/pagina", "/notas_entrada/{id_nota}/itens",
+             "/financeiro/bancos", "/financeiro/bancos/saldo-diario", "/financeiro/bancos/extrato"}
 FINANCEIRO = ROTAS_DO_AGENTE - LIVRES - COMERCIAL - SERVICOS - DIRETORIA
 ABRE = {
     "comum": LIVRES,

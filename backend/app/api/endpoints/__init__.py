@@ -16,6 +16,7 @@ from .faturamento import router as faturamento
 from .comercial import router as comercial
 from .auth import router as auth
 from .nota_entrada import router as nota_entrada
+from .financeiro_bancos import router as financeiro_bancos
 from .agente import router as agente
 from .comissao import router as comissao
 from .pluggy import router as pluggy

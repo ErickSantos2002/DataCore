@@ -1,0 +1,192 @@
+"""Base bancária (Open Finance): posição por banco, saldo diário e extrato unificado.
+
+Lê as tabelas `operacao.pluggy_*`. Acesso: diretoria (ids 1, 3 e 4); as três rotas
+também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE` (o Midas lê).
+
+Por banco vale um item só: o não removido com `atualizado_na_pluggy` mais recente
+(banco reconectado não conta duas vezes). Só Santander e Itaú têm regra de saldo
+disponível (`core/bancos.py`); os demais conectados ficam fora dos totais.
+"""
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core import bancos as regra
+from app.core import security as acesso
+from app.models.database import SessionLocal
+
+router = APIRouter(prefix="/financeiro/bancos", tags=["Financeiro — Bancos"],
+                   dependencies=[Depends(acesso.DIRETORIA)])
+
+DESCONHECIDO = "Banco desconhecido"
+POR_PAGINA = 50
+
+# Um item por banco: o mais recente entre os não removidos.
+_ITENS_ESCOLHIDOS = f"""
+    SELECT DISTINCT ON (COALESCE(banco, '{DESCONHECIDO}'))
+           item_id, COALESCE(banco, '{DESCONHECIDO}') AS banco, status, erro,
+           atualizado_na_pluggy, consentimento_expira
+      FROM operacao.pluggy_itens
+     WHERE removido_em IS NULL
+     ORDER BY COALESCE(banco, '{DESCONHECIDO}'), atualizado_na_pluggy DESC NULLS LAST, criado_em DESC
+"""
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def _f(v):
+    return None if v is None else float(v)
+
+
+@router.get("")
+def posicao(db: Session = Depends(get_db)):
+    itens = db.execute(text(_ITENS_ESCOLHIDOS)).mappings().all()
+    ids = [i["item_id"] for i in itens]
+    chave_do_item = {i["item_id"]: i["banco"] for i in itens}
+
+    contas = db.execute(text(f"""
+        SELECT c.item_id, c.tipo, c.saldo, c.aplicacao_automatica, c.cheque_especial_limite,
+               c.cheque_especial_usado, c.cartao_limite, COALESCE(c.banco, i.banco, '{DESCONHECIDO}') AS banco
+          FROM operacao.pluggy_contas c
+          JOIN operacao.pluggy_itens i ON i.item_id = c.item_id
+         WHERE c.item_id = ANY(:ids)"""), {"ids": ids}).mappings().all()
+    invest = db.execute(text("""
+        SELECT item_id, tipo, subtipo, nome, emissor, saldo, taxa, vencimento
+          FROM operacao.pluggy_investimentos
+         WHERE item_id = ANY(:ids) AND saldo > 0 ORDER BY saldo DESC"""), {"ids": ids}).mappings().all()
+    empr = db.execute(text("""
+        SELECT item_id, produto, valor_contratado, saldo_devedor, parcelas_total, parcelas_pagas,
+               vencimento_final
+          FROM operacao.pluggy_emprestimos WHERE item_id = ANY(:ids)
+         ORDER BY saldo_devedor DESC NULLS LAST"""), {"ids": ids}).mappings().all()
+
+    por_item = {i["banco"]: i for i in itens}
+    nomes = list(regra.BANCOS_ESPERADOS) + sorted(b for b in por_item if b not in regra.BANCOS_ESPERADOS)
+    saida = []
+    for nome in nomes:
+        item = por_item.get(nome)
+        if item is None:
+            saida.append({
+                "banco": nome, "conectado": False, "status": None, "erro": None,
+                "atualizado_na_pluggy": None, "consentimento_expira": None,
+                "regra_confirmada": regra.tem_regra_de_saldo(nome), "conta_corrente": None,
+                "aplicacao_automatica": None, "disponivel": None, "investido": None,
+                "cheque_especial_limite": None, "cheque_especial_usado": None,
+                "cartao_fatura": None, "cartao_limite": None, "total": None})
+            continue
+        bank = [c for c in contas if c["item_id"] == item["item_id"] and c["tipo"] == "BANK"]
+        card = [c for c in contas if c["item_id"] == item["item_id"] and c["tipo"] == "CREDIT"]
+        corrente = sum(float(c["saldo"] or 0) for c in bank)
+        aplic = sum(float(c["aplicacao_automatica"] or 0) for c in bank)
+        disp = regra.disponivel(nome, corrente, aplic)
+        investido = sum(float(i["saldo"] or 0) for i in invest if i["item_id"] == item["item_id"])
+        fatura = sum(float(c["saldo"] or 0) for c in card)
+        com_regra = regra.tem_regra_de_saldo(nome)
+        saida.append({
+            "banco": nome, "conectado": True, "status": item["status"], "erro": item["erro"],
+            "atualizado_na_pluggy": item["atualizado_na_pluggy"],
+            "consentimento_expira": item["consentimento_expira"],
+            "regra_confirmada": com_regra,
+            "conta_corrente": corrente, "aplicacao_automatica": aplic, "disponivel": disp,
+            "investido": investido,
+            "cheque_especial_limite": sum(float(c["cheque_especial_limite"] or 0) for c in bank) or None,
+            "cheque_especial_usado": sum(float(c["cheque_especial_usado"] or 0) for c in bank) or None,
+            "cartao_fatura": fatura,
+            "cartao_limite": sum(float(c["cartao_limite"] or 0) for c in card) or None,
+            "total": disp + investido - fatura if disp is not None else None})
+
+    somados = [b for b in saida if b["conectado"] and b["total"] is not None]
+    totais = {
+        "disponivel": sum(b["disponivel"] for b in somados),
+        "investido": sum(b["investido"] for b in somados),
+        "faturas": sum(b["cartao_fatura"] for b in somados),
+        "posicao_liquida": sum(b["total"] for b in somados),
+        "bancos_fora_do_total": [b["banco"] for b in saida if b["conectado"] and b["total"] is None],
+    }
+    datas = [i["atualizado_na_pluggy"] for i in itens if i["atualizado_na_pluggy"]]
+    return {
+        "atualizado_em": max(datas) if datas else None,
+        "totais": totais,
+        "bancos": saida,
+        "investimentos": [
+            {"banco": chave_do_item[i["item_id"]], "nome": i["nome"], "tipo": i["tipo"],
+             "subtipo": i["subtipo"], "emissor": i["emissor"], "saldo": _f(i["saldo"]),
+             "taxa": _f(i["taxa"]), "vencimento": i["vencimento"]} for i in invest],
+        "emprestimos": [
+            {"banco": chave_do_item[e["item_id"]], "produto": e["produto"],
+             "valor_contratado": _f(e["valor_contratado"]), "saldo_devedor": _f(e["saldo_devedor"]),
+             "parcelas_total": e["parcelas_total"], "parcelas_pagas": e["parcelas_pagas"],
+             "vencimento_final": e["vencimento_final"]} for e in empr],
+    }
+
+
+@router.get("/saldo-diario")
+def saldo_diario(dias: int = Query(90, ge=1, le=400), db: Session = Depends(get_db)):
+    linhas = db.execute(text(f"""
+        WITH escolhidos AS ({_ITENS_ESCOLHIDOS})
+        SELECT s.dia, COALESCE(c.banco, e.banco) AS banco,
+               SUM(COALESCE(s.saldo, 0)) AS saldo, SUM(COALESCE(s.aplicacao_automatica, 0)) AS aplic
+          FROM operacao.pluggy_saldos_diarios s
+          JOIN operacao.pluggy_contas c ON c.conta_id = s.conta_id AND c.tipo = 'BANK'
+          JOIN escolhidos e ON e.item_id = c.item_id
+         WHERE s.dia >= CURRENT_DATE - :dias
+         GROUP BY s.dia, COALESCE(c.banco, e.banco)
+         ORDER BY s.dia"""), {"dias": dias}).mappings().all()
+    por_dia: dict = {}
+    for l in linhas:
+        valor = regra.disponivel(l["banco"], float(l["saldo"]), float(l["aplic"]))
+        if valor is None:
+            continue
+        por_dia.setdefault(l["dia"], {})[l["banco"]] = valor
+    return [{"dia": d, "bancos": b, "total": sum(b.values())} for d, b in sorted(por_dia.items())]
+
+
+@router.get("/extrato")
+def extrato(
+    banco: Optional[str] = Query(None, max_length=60),
+    de: Optional[date] = None,
+    ate: Optional[date] = None,
+    sentido: Optional[str] = Query(None, pattern="^(entrada|saida)$"),
+    classe: Optional[str] = Query(None, max_length=30),
+    busca: Optional[str] = Query(None, max_length=120),
+    pagina: int = Query(1, ge=1),
+    db: Session = Depends(get_db),
+):
+    filtros, p = ["TRUE"], {}
+    if banco:
+        filtros.append(f"COALESCE(c.banco, i.banco, '{DESCONHECIDO}') = :banco"); p["banco"] = banco
+    if de:
+        filtros.append("t.data >= :de"); p["de"] = de
+    if ate:
+        filtros.append("t.data <= :ate"); p["ate"] = ate
+    if sentido == "entrada":
+        filtros.append("t.valor_caixa > 0")
+    elif sentido == "saida":
+        filtros.append("t.valor_caixa < 0")
+    if classe:
+        filtros.append("t.classe = :classe"); p["classe"] = classe
+    if busca:
+        filtros.append("(t.descricao ILIKE :busca OR t.contraparte_nome ILIKE :busca)")
+        p["busca"] = f"%{busca}%"
+    de_onde = """FROM operacao.pluggy_transacoes t
+                 JOIN operacao.pluggy_contas c ON c.conta_id = t.conta_id
+                 JOIN operacao.pluggy_itens i ON i.item_id = c.item_id
+                WHERE """ + " AND ".join(filtros)
+    total = db.execute(text("SELECT count(*) " + de_onde), p).scalar_one()
+    linhas = db.execute(text(f"""
+        SELECT t.data, COALESCE(c.banco, i.banco, '{DESCONHECIDO}') AS banco, c.tipo AS tipo_conta,
+               t.descricao, t.contraparte_nome, t.contraparte_documento, t.categoria, t.classe,
+               t.valor_caixa, t.status
+        {de_onde} ORDER BY t.data DESC, t.transacao_id DESC LIMIT :lim OFFSET :off"""),
+        {**p, "lim": POR_PAGINA, "off": (pagina - 1) * POR_PAGINA}).mappings().all()
+    return {"total": total, "pagina": pagina, "por_pagina": POR_PAGINA,
+            "itens": [{**l, "valor_caixa": _f(l["valor_caixa"])} for l in linhas]}
