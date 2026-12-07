@@ -39,15 +39,18 @@ DE_ONDE_MOVIMENTOS = f"""
 """
 MOVIMENTO_EXTERNO = "t.classe = 'externo' AND t.valor_caixa <> 0"
 
-# Títulos (colunas sem alias): fora os excluídos, os cancelados, os de sócio e os
-# anteriores à janela. Parâmetros: :socios (documentos em dígitos), :inicio, :folga.
-FILTRO_TITULOS = """
+# Títulos (colunas sem alias): fora os excluídos, os cancelados e os de sócio.
+# Parâmetro: :socios (documentos em dígitos).
+FILTRO_TITULOS_BASE = """
            excluida_na_origem_em IS NULL
        AND COALESCE(lower(situacao), '') <> 'cancelada'
        AND (cliente_cpf_cnpj IS NULL
             OR regexp_replace(cliente_cpf_cnpj, '\\D', '', 'g') <> ALL(:socios))
-       AND COALESCE(liquidacao, vencimento) >= CAST(:inicio AS date) - :folga
 """
+# Janela do casamento: títulos liquidados/vencidos antes do extrato não concorrem.
+# Parâmetros: :inicio, :folga. A API aplica só aos títulos `pago` (aberto antigo continua
+# sendo pendência).
+FILTRO_JANELA = "COALESCE(liquidacao, vencimento) >= CAST(:inicio AS date) - :folga"
 
 _MOVIMENTOS = f"""
     SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento
@@ -60,7 +63,7 @@ _TITULOS = """
     SELECT id, :lado AS lado, cliente_cpf_cnpj AS documento, valor, situacao,
            {emissao} AS emissao, vencimento, liquidacao
       FROM tiny.{tabela}
-     WHERE """ + FILTRO_TITULOS + """
+     WHERE """ + FILTRO_TITULOS_BASE + " AND " + FILTRO_JANELA + """
      ORDER BY id
 """
 

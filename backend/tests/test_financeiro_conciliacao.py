@@ -277,3 +277,30 @@ def test_rotas_no_agente():
     from app.core.security import DIRETORIA_IDS, QUEM_PASSA_NAS_ROTAS_DO_AGENTE
     for rota in ("/resumo", "/pendencias", "/socio"):
         assert QUEM_PASSA_NAS_ROTAS_DO_AGENTE[URL + rota] is DIRETORIA_IDS
+
+
+def test_aberto_antigo_fora_da_janela_e_faturado_vencido(client, diretoria, base, titulos):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 50, doc="99999999000199")  # janela 01/12; folga até 02/10
+    antigo = titulos.receber(1200, date(2026, 3, 10))
+    titulos.receber(300, date(2026, 3, 10), situacao="pago", liquidacao=date(2026, 3, 10))
+    rodar()
+    p = pend(client, diretoria, "faturado_nao_recebido")
+    assert [(i["titulo"]["id"], i["vencido"]) for i in p["itens"]] == [(antigo, True)]
+    r = resumo(client, diretoria)["pendencias"]
+    assert r["faturado_nao_recebido"] == {"quantidade": 1, "valor": 1200}
+    assert r["faturado_nao_recebido_vencido"] == {"quantidade": 1, "valor": 1200}
+    assert r["baixado_sem_movimento"]["quantidade"] == 0  # pago antigo: a janela vale
+
+
+def test_busca_trata_curinga_como_literal(client, diretoria, base, titulos, engine):  # noqa: F811
+    a = base.lanc(date(2026, 12, 1), 100, doc="44444444000144")
+    base.lanc(date(2026, 12, 1), 200, doc="44444444000144")
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.pluggy_transacoes SET descricao = 'Taxa 100% ok'"
+                       " WHERE transacao_id = :t"), {"t": a})
+        c.execute(text("UPDATE operacao.pluggy_transacoes SET descricao = 'Taxa 1000 ok'"
+                       " WHERE transacao_id <> :t"), {"t": a})
+    rodar()
+    p = pend(client, diretoria, "entrada_sem_titulo", busca="100%")
+    assert [i["movimento"]["transacao_id"] for i in p["itens"]] == [a]
+    assert pend(client, diretoria, "entrada_sem_titulo", busca="Taxa_1")["total"] == 0

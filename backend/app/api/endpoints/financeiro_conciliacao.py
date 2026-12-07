@@ -6,8 +6,9 @@ os títulos do Tiny e as notas (`silver.vendas`, `tiny.servicos`). Acesso: diret
 
 O universo é o mesmo do job — movimentos e filtro de títulos vêm importados de
 `app.jobs.conciliar_bancos` — então o que aparece como "sem casamento" aqui é o que o
-job viu e não casou. Os títulos valem a partir da janela da última rodada (com a mesma
-folga); sem rodada, as pendências ficam vazias.
+job viu e não casou. Exceção deliberada: a janela da rodada (com a mesma folga) só
+limita os títulos `pago`; título aberto entra sempre, por mais antigo. Sem rodada, as
+pendências ficam vazias.
 """
 from datetime import date
 from typing import Literal, Optional
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core import security as acesso
 from app.jobs.conciliar_bancos import (
-    DE_ONDE_MOVIMENTOS, FILTRO_TITULOS, FOLGA_DIAS, MOVIMENTO_EXTERNO, documentos_socios,
+    DE_ONDE_MOVIMENTOS, FILTRO_JANELA, FILTRO_TITULOS_BASE, FOLGA_DIAS, MOVIMENTO_EXTERNO, documentos_socios,
 )
 from app.models.database import SessionLocal
 from app.services.pluggy_sincronizacao import hoje_em_sao_paulo
@@ -49,7 +50,10 @@ def _titulos_de(lado: str, tabela: str) -> str:
                nro_documento AS numero, vencimento, valor, situacao,
                lower(COALESCE(situacao, '')) = 'pago' AS pago
           FROM tiny.{tabela}
-         WHERE {FILTRO_TITULOS}"""
+         WHERE {FILTRO_TITULOS_BASE}
+           -- a janela do job só limita os pagos (baixado sem movimento); título aberto
+           -- antigo continua pendência, por mais velho que seja
+           AND (lower(COALESCE(situacao, '')) <> 'pago' OR {FILTRO_JANELA})"""
 
 
 # Base de toda consulta. "Aberto" é tudo que não é `pago` (parcial incluído), como no job.
@@ -85,6 +89,9 @@ def _casado_aberto(lado: str) -> str:
         SELECT {_T}, {_M}, cas.forca, cas.criterio, NULL::boolean AS vencido, tit.valor AS ordem
           FROM tit
           JOIN cas ON cas.lado = tit.lado AND cas.titulo_id = tit.id
+          -- LEFT: o movimento casado pode ter saído do universo depois da rodada (item
+          -- removido, banco reconectado, reclassificado); o título segue casado e o
+          -- item vem com `movimento: null` até o job rodar de novo.
           LEFT JOIN mov ON mov.transacao_id = cas.transacao_id
          WHERE tit.lado = '{lado}' AND NOT tit.pago"""
 
@@ -237,9 +244,11 @@ def pendencias(
     if ate:
         filtros.append("COALESCE(x.m_data, x.t_vencimento) <= :ate"); p["ate"] = ate
     if busca:
-        filtros.append("(x.t_nome ILIKE :busca OR x.m_descricao ILIKE :busca"
-                       " OR x.m_contraparte ILIKE :busca)")
-        p["busca"] = f"%{busca}%"
+        filtros.append("(x.t_nome ILIKE :busca ESCAPE '\\' OR x.m_descricao ILIKE :busca ESCAPE '\\'"
+                       " OR x.m_contraparte ILIKE :busca ESCAPE '\\')")
+        # % e _ digitados são literais, não curingas
+        literal = busca.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        p["busca"] = f"%{literal}%"
     onde = " AND ".join(filtros)
     total = _contagem(db, CONSULTAS[tipo], p, onde)["quantidade"]
     linhas = db.execute(text(
