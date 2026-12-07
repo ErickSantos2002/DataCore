@@ -64,6 +64,19 @@ def gravar_item(db: Session, item: dict, banco: str | None = None, erro: str | N
     )
 
 
+def gravar_erro_do_item(db: Session, item_id: str, mensagem: str) -> None:
+    """Guarda a falha da sincronização no item (se ele existir), para a aba mostrar.
+
+    Roda depois do rollback, em transação própria. Item inexistente: não cria nada.
+    """
+    db.execute(
+        text("UPDATE operacao.pluggy_itens SET erro = :erro, atualizado_em = now()"
+             " WHERE item_id = :id"),
+        {"id": item_id, "erro": mensagem[:500]},
+    )
+    db.commit()
+
+
 def _gravar_conta(db: Session, item_id: str, banco: str | None, c: dict) -> None:
     dados_banco = c.get("bankData") or {}
     dados_cartao = c.get("creditData") or {}

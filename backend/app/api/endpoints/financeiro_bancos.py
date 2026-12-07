@@ -7,7 +7,7 @@ Por banco vale um item só: o não removido com `atualizado_na_pluggy` mais rece
 (banco reconectado não conta duas vezes). Só Santander e Itaú têm regra de saldo
 disponível (`core/bancos.py`); os demais conectados ficam fora dos totais.
 """
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -23,14 +23,17 @@ router = APIRouter(prefix="/financeiro/bancos", tags=["Financeiro — Bancos"],
 
 DESCONHECIDO = "Banco desconhecido"
 POR_PAGINA = 50
+HORAS_PARA_DESATUALIZAR = 36
 
-# Um item por banco: o mais recente entre os não removidos.
+# Um item por banco: o mais recente entre os não removidos e com pelo menos uma conta
+# (item sem conta, p.ex. com erro de login, não substitui o que tem dados).
 _ITENS_ESCOLHIDOS = f"""
     SELECT DISTINCT ON (COALESCE(banco, '{DESCONHECIDO}'))
            item_id, COALESCE(banco, '{DESCONHECIDO}') AS banco, status, erro,
            atualizado_na_pluggy, consentimento_expira
       FROM operacao.pluggy_itens
      WHERE removido_em IS NULL
+       AND EXISTS (SELECT 1 FROM operacao.pluggy_contas pc WHERE pc.item_id = pluggy_itens.item_id)
      ORDER BY COALESCE(banco, '{DESCONHECIDO}'), atualizado_na_pluggy DESC NULLS LAST, criado_em DESC
 """
 
@@ -77,13 +80,15 @@ def posicao(db: Session = Depends(get_db)):
 
     por_item = {i["banco"]: i for i in itens}
     nomes = list(regra.BANCOS_ESPERADOS) + sorted(b for b in por_item if b not in regra.BANCOS_ESPERADOS)
+    agora = datetime.now(timezone.utc)
     saida = []
     for nome in nomes:
         item = por_item.get(nome)
         if item is None:
             saida.append({
                 "banco": nome, "conectado": False, "status": None, "erro": None,
-                "atualizado_na_pluggy": None, "consentimento_expira": None,
+                "atualizado_na_pluggy": None, "desatualizado": False,
+                "consentimento_expira": None,
                 "regra_confirmada": regra.tem_regra_de_saldo(nome), "conta_corrente": None,
                 "aplicacao_automatica": None, "disponivel": None, "investido": None,
                 "cheque_especial_limite": None, "cheque_especial_usado": None,
@@ -97,11 +102,14 @@ def posicao(db: Session = Depends(get_db)):
         leu_saldo = bool(bank) and all(c["saldo"] is not None for c in bank)
         disp = regra.disponivel(nome, corrente, aplic) if leu_saldo else None
         investido = sum(float(i["saldo"] or 0) for i in invest if i["item_id"] == item["item_id"])
-        fatura = sum(float(c["saldo"] or 0) for c in card)
+        fatura = sum(float(c["saldo"] or 0) for c in card) if card else None
+        atualizado = item["atualizado_na_pluggy"]
+        desatualizado = (item["status"] != "UPDATED" or atualizado is None
+                         or atualizado < agora - timedelta(hours=HORAS_PARA_DESATUALIZAR))
         com_regra = regra.tem_regra_de_saldo(nome)
         saida.append({
             "banco": nome, "conectado": True, "status": item["status"], "erro": item["erro"],
-            "atualizado_na_pluggy": item["atualizado_na_pluggy"],
+            "atualizado_na_pluggy": atualizado, "desatualizado": desatualizado,
             "consentimento_expira": item["consentimento_expira"],
             "regra_confirmada": com_regra,
             "conta_corrente": corrente, "aplicacao_automatica": aplic, "disponivel": disp,
@@ -110,19 +118,21 @@ def posicao(db: Session = Depends(get_db)):
             "cheque_especial_usado": _soma_ou_none(bank, "cheque_especial_usado"),
             "cartao_fatura": fatura,
             "cartao_limite": _soma_ou_none(card, "cartao_limite"),
-            "total": disp + investido - fatura if disp is not None else None})
+            "total": disp + investido - (fatura or 0) if disp is not None else None})
 
     somados = [b for b in saida if b["conectado"] and b["total"] is not None]
     totais = {
         "disponivel": sum(b["disponivel"] for b in somados),
         "investido": sum(b["investido"] for b in somados),
-        "faturas": sum(b["cartao_fatura"] for b in somados),
+        "faturas": sum(b["cartao_fatura"] or 0 for b in somados),
         "posicao_liquida": sum(b["total"] for b in somados),
         "bancos_fora_do_total": [b["banco"] for b in saida if b["conectado"] and b["total"] is None],
     }
-    datas = [i["atualizado_na_pluggy"] for i in itens if i["atualizado_na_pluggy"]]
+    # o mais velho entre os conectados: um banco parado não se esconde atrás de outro em dia
+    conectados = [b for b in saida if b["conectado"]]
+    datas = [b["atualizado_na_pluggy"] for b in conectados if b["atualizado_na_pluggy"]]
     return {
-        "atualizado_em": max(datas) if datas else None,
+        "atualizado_em": min(datas) if datas else None,
         "totais": totais,
         "bancos": saida,
         "investimentos": [
@@ -142,21 +152,24 @@ def saldo_diario(dias: int = Query(90, ge=1, le=400), db: Session = Depends(get_
     linhas = db.execute(text(f"""
         WITH escolhidos AS ({_ITENS_ESCOLHIDOS})
         SELECT s.dia, COALESCE(c.banco, e.banco) AS banco,
-               SUM(COALESCE(s.saldo, 0)) AS saldo, SUM(COALESCE(s.aplicacao_automatica, 0)) AS aplic
+               CASE WHEN bool_or(s.saldo IS NULL) THEN NULL ELSE SUM(s.saldo) END AS saldo, SUM(COALESCE(s.aplicacao_automatica, 0)) AS aplic
           FROM operacao.pluggy_saldos_diarios s
           JOIN operacao.pluggy_contas c ON c.conta_id = s.conta_id AND c.tipo = 'BANK'
           JOIN escolhidos e ON e.item_id = c.item_id
-         WHERE s.dia >= CURRENT_DATE - :dias
+         WHERE s.dia >= (now() AT TIME ZONE 'America/Sao_Paulo')::date - :dias
          GROUP BY s.dia, COALESCE(c.banco, e.banco)
          ORDER BY s.dia"""), {"dias": dias}).mappings().all()
     esperados = {i["banco"] for i in db.execute(text(_ITENS_ESCOLHIDOS)).mappings()
                  if regra.tem_regra_de_saldo(i["banco"])}
     por_dia: dict = {}
     for l in linhas:
+        do_dia = por_dia.setdefault(l["dia"], {})
+        if l["saldo"] is None:
+            continue  # saldo não lido: o banco some do dia (e o total vira nulo)
         valor = regra.disponivel(l["banco"], float(l["saldo"]), float(l["aplic"]))
         if valor is None:
             continue
-        por_dia.setdefault(l["dia"], {})[l["banco"]] = valor
+        do_dia[l["banco"]] = valor
     # banco com regra sem linha no dia: o total ficaria incompleto, então vai nulo
     return [{"dia": d, "bancos": b, "total": sum(b.values()) if esperados <= set(b) else None}
             for d, b in sorted(por_dia.items())]

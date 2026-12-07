@@ -44,6 +44,13 @@ export function avisosDaPosicao(
     if (b.erro) {
       avisos.push(`${b.banco}: a conexão deu erro (${b.erro}).`);
     }
+    if (b.desatualizado) {
+      avisos.push(
+        b.atualizado_na_pluggy
+          ? `${b.banco}: dados desatualizados, última atualização em ${new Date(b.atualizado_na_pluggy).toLocaleDateString("pt-BR")}.`
+          : `${b.banco}: dados desatualizados, sem atualização registrada.`,
+      );
+    }
     if (b.consentimento_expira) {
       const dias = Math.ceil(
         (new Date(b.consentimento_expira).getTime() - hoje.getTime()) /

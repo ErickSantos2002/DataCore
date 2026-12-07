@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.models.database import SessionLocal
 from app.services import pluggy
-from app.services.pluggy_sincronizacao import gravar_item, sincronizar_item
+from app.services.pluggy_sincronizacao import gravar_erro_do_item, gravar_item, sincronizar_item
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +96,12 @@ def processar_evento(event_id: str) -> None:
             db.rollback()
             logger.exception("Falha ao processar aviso da Pluggy %s", event_id)
             erro = f"{e.__class__.__name__}: {e}"[:500]
+            if item_id and linha.evento in SINCRONIZAM:
+                try:
+                    gravar_erro_do_item(db, item_id, erro)
+                except Exception:  # noqa: BLE001 — o aviso em pluggy_eventos já guarda o erro
+                    db.rollback()
+                    logger.exception("Não consegui gravar o erro do item %s", item_id)
         db.execute(
             text("UPDATE operacao.pluggy_eventos SET processado_em = now(), erro = :erro"
                  " WHERE event_id = :id"),

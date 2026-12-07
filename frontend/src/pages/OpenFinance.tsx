@@ -10,6 +10,10 @@ import {
   type ItemConectadoAPI,
 } from "../services/openFinance";
 
+function formatarData(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleDateString("pt-BR") : "—";
+}
+
 /**
  * Teste do Open Finance pela Pluggy (04/12/2026).
  *
@@ -25,10 +29,6 @@ import {
  * (`POST /pluggy/webhook`), que chega logo depois da conexão e a cada
  * atualização. Só admin, no menu de Administração.
  */
-function formatarData(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString("pt-BR") : "—";
-}
-
 const OpenFinance: React.FC = () => {
   const [abrindo, setAbrindo] = useState(false);
   const [carregando, setCarregando] = useState(false);

@@ -252,6 +252,22 @@ def test_falha_na_pluggy_fica_escrita_no_evento(client, webhook, pluggy_falsa, m
     assert webhook("SELECT count(*) FROM operacao.pluggy_itens") == [(0,)]
 
 
+def test_falha_na_sincronizacao_grava_erro_no_item(client, webhook, pluggy_falsa, monkeypatch, engine):
+    _semear_itens(engine)
+    monkeypatch.setattr(pluggy.requests, "request", lambda *a, **k: Resposta(500, {"message": "fora"}))
+    client.post("/pluggy/webhook", json=aviso("item/updated"), headers=SEGREDO)
+    (erro,) = webhook("SELECT erro FROM operacao.pluggy_itens WHERE item_id = '%s'" % ITEM)[0]
+    assert erro and erro.startswith("ErroPluggy")
+
+
+def test_sincronizacao_boa_limpa_o_erro_do_item(client, webhook, pluggy_falsa, engine):
+    _semear_itens(engine)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE operacao.pluggy_itens SET erro = 'antigo' WHERE item_id = :i"), {"i": ITEM})
+    client.post("/pluggy/webhook", json=aviso("item/updated"), headers=SEGREDO)
+    assert webhook("SELECT erro FROM operacao.pluggy_itens WHERE item_id = '%s'" % ITEM) == [(None,)]
+
+
 def test_sem_segredo_ou_segredo_errado_e_401(client, webhook, pluggy_falsa):
     assert client.post("/pluggy/webhook", json=aviso("item/updated")).status_code == 401
     r = client.post("/pluggy/webhook", json=aviso("item/updated"),

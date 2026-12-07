@@ -92,7 +92,7 @@ def listar_contas(item_id: str) -> list[dict]:
     return _autenticado("GET", "/accounts", params={"itemId": item_id}).get("results", [])
 
 
-MAX_PAGINAS_EXTRATO = 100
+MAX_PAGINAS_EXTRATO = 1000  # só contra laço infinito
 
 
 def listar_transacoes(conta_id: str) -> list[dict]:

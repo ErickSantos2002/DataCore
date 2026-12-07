@@ -37,6 +37,7 @@ function banco(nome: string, extra = {}) {
     status: "UPDATED",
     erro: null,
     atualizado_na_pluggy: "2026-12-07T10:00:00Z",
+    desatualizado: false,
     consentimento_expira: "2027-06-01T00:00:00Z",
     regra_confirmada: true,
     conta_corrente: 1000,
@@ -144,6 +145,82 @@ describe("AbaBancos", () => {
     expect(
       (await screen.findAllByText(/fora do total/i)).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("avisa do banco desatualizado e mostra a data por banco", async () => {
+    fetchPosicaoBancaria.mockResolvedValue({
+      ...POSICAO,
+      bancos: [
+        banco("Santander", {
+          desatualizado: true,
+          atualizado_na_pluggy: "2026-12-02T12:00:00Z",
+        }),
+        banco("Itaú"),
+      ],
+    });
+    render(<AbaBancos />);
+    expect(
+      await screen.findByText(/Santander: dados desatualizados.*02\/12\/2026/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("desatualizado").length).toBe(1);
+    expect(screen.getByText(/^02\/12\/2026/)).toBeInTheDocument();
+  });
+
+  it("marca investimento e empréstimo de banco fora do total", async () => {
+    fetchPosicaoBancaria.mockResolvedValue({
+      ...POSICAO,
+      totais: { ...POSICAO.totais, bancos_fora_do_total: ["Itaú"] },
+      investimentos: [
+        {
+          banco: "Itaú",
+          nome: "CDB",
+          tipo: null,
+          subtipo: null,
+          emissor: null,
+          saldo: 10,
+          taxa: null,
+          vencimento: null,
+        },
+        {
+          banco: "Santander",
+          nome: "LCI",
+          tipo: null,
+          subtipo: null,
+          emissor: null,
+          saldo: 10,
+          taxa: null,
+          vencimento: null,
+        },
+      ],
+      emprestimos: [
+        {
+          banco: "Itaú",
+          produto: "Capital",
+          valor_contratado: 1,
+          saldo_devedor: 1,
+          parcelas_total: 1,
+          parcelas_pagas: 0,
+          vencimento_final: null,
+        },
+      ],
+    });
+    render(<AbaBancos />);
+    await screen.findByText("CDB");
+    const selos = screen.getAllByText("fora do total");
+    expect(selos).toHaveLength(2);
+    expect(screen.getByText("LCI").closest("tr")!.textContent).not.toContain(
+      "fora do total",
+    );
+  });
+
+  it("extrato com falha não diz que não há lançamentos", async () => {
+    fetchExtrato.mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<AbaBancos />);
+    expect(
+      await screen.findAllByText(/Não foi possível carregar o extrato/),
+    ).not.toHaveLength(0);
+    expect(screen.queryByText("Nenhum lançamento encontrado.")).toBeNull();
   });
 
   it("a busca do extrato chama fetchExtrato com busca", async () => {

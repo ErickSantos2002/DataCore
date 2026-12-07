@@ -20,6 +20,8 @@ export interface BancoDaPosicao {
   status: string | null;
   erro: string | null;
   atualizado_na_pluggy: string | null;
+  /** Conectado e (status != UPDATED, sem data ou data com mais de 36 h). */
+  desatualizado: boolean;
   consentimento_expira: string | null;
   regra_confirmada: boolean;
   conta_corrente: number | null;

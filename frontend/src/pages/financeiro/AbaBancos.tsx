@@ -76,7 +76,7 @@ function LinhaDoBanco({ b }: { b: BancoDaPosicao }) {
     return (
       <TableRow>
         <TableCell>{b.banco}</TableCell>
-        <TableCell muted colSpan={6}>
+        <TableCell muted colSpan={7}>
           Banco não conectado.
         </TableCell>
       </TableRow>
@@ -99,6 +99,16 @@ function LinhaDoBanco({ b }: { b: BancoDaPosicao }) {
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {usoSobreLimite(b.cartao_fatura, b.cartao_limite)}
+      </TableCell>
+      <TableCell muted>
+        {b.atualizado_na_pluggy
+          ? new Date(b.atualizado_na_pluggy).toLocaleString("pt-BR")
+          : "—"}
+        {b.desatualizado && (
+          <Badge variant="warning" className="ml-2">
+            desatualizado
+          </Badge>
+        )}
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {b.total === null ? (
@@ -269,6 +279,7 @@ const AbaBancos: React.FC = () => {
   const extratoFalhou = !carregandoExtrato && extrato?.dados === null;
   const saldosFalharam = !carregandoSaldos && saldos?.dados === null;
   const avisos = posicao ? avisosDaPosicao(posicao, new Date()) : [];
+  const foraDoTotal = new Set(posicao?.totais.bancos_fora_do_total ?? []);
   const opcoesDeBanco = (posicao?.bancos ?? [])
     .filter((b) => b.conectado)
     .map((b) => ({ value: b.banco, label: b.banco }));
@@ -357,6 +368,7 @@ const AbaBancos: React.FC = () => {
                   <TableHeaderCell className="text-right">
                     Cartão (fatura / limite)
                   </TableHeaderCell>
+                  <TableHeaderCell>Atualizado em</TableHeaderCell>
                   <TableHeaderCell className="text-right">
                     Total
                   </TableHeaderCell>
@@ -476,6 +488,11 @@ const AbaBancos: React.FC = () => {
                 colSpan={COLUNAS_DO_EXTRATO}
                 message="Carregando extrato..."
               />
+            ) : extratoFalhou ? (
+              <TableEmpty
+                colSpan={COLUNAS_DO_EXTRATO}
+                message="Não foi possível carregar o extrato."
+              />
             ) : !dadosDoExtrato || dadosDoExtrato.itens.length === 0 ? (
               <TableEmpty
                 colSpan={COLUNAS_DO_EXTRATO}
@@ -548,7 +565,14 @@ const AbaBancos: React.FC = () => {
                 ) : (
                   posicao.investimentos.map((inv, i) => (
                     <TableRow key={`${inv.banco}-${i}`}>
-                      <TableCell>{inv.banco}</TableCell>
+                      <TableCell>
+                        {inv.banco}
+                        {foraDoTotal.has(inv.banco) && (
+                          <Badge variant="warning" className="ml-2">
+                            fora do total
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell>{inv.nome ?? inv.tipo ?? "—"}</TableCell>
                       <TableCell muted>{inv.emissor ?? "—"}</TableCell>
                       <TableCell muted>
@@ -598,7 +622,14 @@ const AbaBancos: React.FC = () => {
                 ) : (
                   posicao.emprestimos.map((e, i) => (
                     <TableRow key={`${e.banco}-${i}`}>
-                      <TableCell>{e.banco}</TableCell>
+                      <TableCell>
+                        {e.banco}
+                        {foraDoTotal.has(e.banco) && (
+                          <Badge variant="warning" className="ml-2">
+                            fora do total
+                          </Badge>
+                        )}
+                      </TableCell>
                       <TableCell>{e.produto ?? "—"}</TableCell>
                       <TableCell className="text-right tabular-nums">
                         {dinheiroOuTravessao(e.valor_contratado)}

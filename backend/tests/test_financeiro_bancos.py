@@ -114,7 +114,7 @@ def test_banco_reconectado_conta_uma_vez(client, diretoria, banco):
     banco.conta(removido, saldo=777, aplic=0, banco="Santander")
     d = posicao(client, diretoria)
     assert d["totais"]["disponivel"] == 10
-    assert d["atualizado_em"].startswith("2026-12-02")
+    assert d["atualizado_em"].startswith("2026-12-02")  # único conectado: o item escolhido
 
 
 def test_investimento_zerado_nao_aparece(client, diretoria, banco):
@@ -219,3 +219,61 @@ def test_zero_real_nao_vira_nulo(client, diretoria, banco):
     banco.conta(s, tipo="CREDIT", saldo=0, banco="Santander", cartao_limite=0)
     b = por_nome(posicao(client, diretoria))["Santander"]
     assert (b["cheque_especial_limite"], b["cheque_especial_usado"], b["cartao_limite"]) == (0, 0, 0)
+
+
+def test_item_novo_sem_conta_nao_substitui_o_que_tem_contas(client, diretoria, banco):
+    bom = banco.item("Santander", atualizado=datetime(2026, 11, 1, tzinfo=timezone.utc))
+    banco.conta(bom, saldo=10, aplic=0, banco="Santander")
+    banco.item("Santander", atualizado=datetime(2026, 12, 5, tzinfo=timezone.utc))  # sem conta
+    d = posicao(client, diretoria)
+    assert d["totais"]["disponivel"] == 10
+    assert por_nome(d)["Santander"]["conectado"] is True
+
+
+def test_desatualizado_por_status_por_idade_e_em_dia(client, diretoria, banco):
+    agora = datetime.now(timezone.utc)
+    s = banco.item("Santander", atualizado=agora - timedelta(hours=40))
+    banco.conta(s, saldo=1, aplic=0, banco="Santander")
+    i = banco.item("Itaú", atualizado=agora - timedelta(hours=1), status="LOGIN_ERROR")
+    banco.conta(i, saldo=1, banco="Itaú")
+    b = banco.item("Bradesco", atualizado=agora - timedelta(hours=2))
+    banco.conta(b, saldo=1, banco="Bradesco")
+    d = posicao(client, diretoria)
+    n = por_nome(d)
+    assert n["Santander"]["desatualizado"] is True
+    assert n["Itaú"]["desatualizado"] is True
+    assert n["Bradesco"]["desatualizado"] is False
+    # o topo mostra a data do mais velho, não a do mais novo
+    assert datetime.fromisoformat(d["atualizado_em"]) == agora - timedelta(hours=40)
+
+
+def test_banco_sem_atualizacao_registrada_e_desatualizado(client, diretoria, banco, engine):
+    s = banco.item("Santander")
+    banco.conta(s, saldo=1, aplic=0, banco="Santander")
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.pluggy_itens SET atualizado_na_pluggy = NULL"))
+    assert por_nome(posicao(client, diretoria))["Santander"]["desatualizado"] is True
+
+
+def test_sem_conta_de_cartao_fatura_e_nula_e_total_igual(client, diretoria, banco):
+    s = banco.item("Santander")
+    banco.conta(s, saldo=100, aplic=0, banco="Santander")
+    d = posicao(client, diretoria)
+    assert por_nome(d)["Santander"]["cartao_fatura"] is None
+    assert d["totais"]["faturas"] == 0 and d["totais"]["posicao_liquida"] == 100
+
+
+def test_saldo_diario_com_saldo_nulo_zera_o_total_do_dia(client, diretoria, banco):
+    s = banco.item("Santander")
+    cs = banco.conta(s, saldo=0, banco="Santander")
+    i = banco.item("Itaú")
+    ci = banco.conta(i, saldo=0, banco="Itaú")
+    hoje = date.today()
+    ontem = hoje - timedelta(days=1)
+    banco.dia(cs, ontem, 100, 0); banco.dia(ci, ontem, 50)
+    banco.dia(cs, hoje, 100, 0); banco.dia(ci, hoje, None)
+    r = client.get("/financeiro/bancos/saldo-diario", headers=diretoria).json()
+    por_dia = {x["dia"]: x for x in r}
+    assert por_dia[ontem.isoformat()]["total"] == 150
+    assert por_dia[hoje.isoformat()]["total"] is None
+    assert "Itaú" not in por_dia[hoje.isoformat()]["bancos"]

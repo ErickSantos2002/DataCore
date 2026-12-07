@@ -288,7 +288,7 @@ mutação**: reintroduzir cada bug faz o teste correspondente falhar.
 
 ### Agendamento (o que substitui os gatilhos do n8n)
 
-Os quatro fluxos do n8n tinham horário próprio. Aqui isso vira três timers do systemd na
+Os quatro fluxos do n8n tinham horário próprio. Aqui isso vira seis timers do systemd na
 VPS, em `deploy/`:
 
 | timer | horário (UTC) | substitui |

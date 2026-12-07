@@ -308,3 +308,17 @@ def test_job_segue_quando_um_item_falha(job):
     job.mp.setattr(job.modulo, "sincronizar_item", falsa)
     assert job.modulo.main([]) == 1
     assert job.chamadas == [ID_A, ID_B]
+
+
+def test_job_grava_o_erro_no_item_que_falhou(job, engine):
+    job.item(ID_A, "UPDATED")
+
+    def falsa(db, item_id):
+        raise pluggy.ErroPluggy("fora do ar")
+
+    job.mp.setattr(job.modulo, "sincronizar_item", falsa)
+    assert job.modulo.main([]) == 1
+    with engine.connect() as conn:
+        erro = conn.execute(text("SELECT erro FROM operacao.pluggy_itens WHERE item_id = :i"),
+                            {"i": ID_A}).scalar_one()
+    assert "fora do ar" in erro

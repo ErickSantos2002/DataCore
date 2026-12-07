@@ -12,6 +12,7 @@ function banco(extra: Partial<BancoDaPosicao>): BancoDaPosicao {
     status: "UPDATED",
     erro: null,
     atualizado_na_pluggy: null,
+    desatualizado: false,
     consentimento_expira: null,
     regra_confirmada: true,
     conta_corrente: 0,
@@ -68,6 +69,22 @@ describe("avisosDaPosicao", () => {
     const avisos = avisosDaPosicao(posicao([], ["999"]), HOJE);
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toContain("999");
+  });
+
+  it("avisa do banco desatualizado, com a data da última atualização", () => {
+    const avisos = avisosDaPosicao(
+      posicao([
+        banco({
+          banco: "Itaú",
+          desatualizado: true,
+          atualizado_na_pluggy: "2026-12-03T12:00:00Z",
+        }),
+      ]),
+      HOJE,
+    );
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain("Itaú");
+    expect(avisos[0]).toContain("03/12/2026");
   });
 
   it("avisa da conexão com erro", () => {

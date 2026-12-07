@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from app.models.database import SessionLocal
 from app.services.execucao import registrar_execucao
-from app.services.pluggy_sincronizacao import sincronizar_item
+from app.services.pluggy_sincronizacao import gravar_erro_do_item, sincronizar_item
 
 logger = logging.getLogger("sincronizar_pluggy")
 
@@ -53,6 +53,10 @@ def _sincronizar(registro) -> int:
             db.rollback()
             erros += 1
             logger.error("  ! item %s falhou: %s", item_id, erro)
+            try:
+                gravar_erro_do_item(db, item_id, f"{erro.__class__.__name__}: {erro}")
+            except Exception:                                  # noqa: BLE001
+                db.rollback()
         finally:
             db.close()
     registro.contagens = {"sincronizados": ok}
