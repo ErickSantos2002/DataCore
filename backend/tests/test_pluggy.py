@@ -122,7 +122,9 @@ def migration_017(engine):
         conn.execute(text(
             "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
         conn.execute(text(
-            "DROP TABLE IF EXISTS operacao.pluggy_contas, operacao.pluggy_itens,"
+            "DROP TABLE IF EXISTS operacao.pluggy_emprestimos, operacao.pluggy_investimentos,"
+            " operacao.pluggy_transacoes, operacao.pluggy_saldos_diarios,"
+            " operacao.pluggy_contas, operacao.pluggy_itens,"
             " operacao.pluggy_eventos"))
     sql = (RAIZ / "migrations" / "017_open_finance_pluggy.sql").read_text()
     raw = engine.raw_connection()
