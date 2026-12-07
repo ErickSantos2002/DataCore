@@ -110,15 +110,22 @@ conferir que o item é mesmo da empresa, não para mostrar na tela.
 
 ## O que o DataCore guarda hoje
 
+Desde 07/12/2026 (migration 018), cada atualização de um item grava tudo (webhook
+`item/created|updated|login_succeeded` e, de reserva, o timer diário
+`tiny-extrator-pluggy` às 15:30 UTC):
+
 | Tabela (`operacao`) | Conteúdo |
 |---|---|
 | `pluggy_eventos` | todo evento do webhook, com payload e erro |
-| `pluggy_itens` | item, banco, status |
-| `pluggy_contas` | conta, tipo, número, `balance`, lido em |
+| `pluggy_itens` | item, banco (pelo código bancário), status, erro, datas de atualização e consentimento |
+| `pluggy_contas` | conta, saldo, aplicação automática, cheque especial, dados do cartão |
+| `pluggy_saldos_diarios` | foto do saldo por conta e dia (histórico começa em 07/12/2026) |
+| `pluggy_transacoes` | extrato de 12 meses, relido inteiro a cada sincronização, com contraparte, valor de caixa e classe (`externo`, `interno`, `aplicacao`, `fatura_cartao`) |
+| `pluggy_investimentos` / `pluggy_emprestimos` | posição da última leitura |
 
-Ainda **não** guarda: extrato, aplicação automática, cheque especial, dados do
-cartão, investimentos, empréstimos, nem a série histórica de saldo
-(`pluggy_contas` sobrescreve).
+A aba **Bancos** do Gerenciamento Financeiro lê essas tabelas por
+`/financeiro/bancos*`. Regra de saldo disponível: Santander = conta + aplicação
+automática; Itaú = só a conta; Bradesco ainda sem regra (fica fora do total).
 
 ## O que isso destrava no Gerenciamento Financeiro
 
@@ -135,7 +142,7 @@ cartão, investimentos, empréstimos, nem a série histórica de saldo
 
 ## Pendências conhecidas
 
-- Bradesco ainda não conectado.
+- Bradesco conectado em 07/12; falta definir a regra de saldo dele.
 - Confirmar se a sincronização diária automática roda (comparar
   `lastUpdatedAt` no dia seguinte).
 - Confirmar a regra do saldo do Itaú (`balance` × `automaticallyInvestedBalance`).
