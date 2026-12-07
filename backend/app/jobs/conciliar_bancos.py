@@ -73,7 +73,8 @@ def _titulos(db, inicio) -> list[Titulo]:
                                   "folga": FOLGA_DIAS}).mappings():
             titulos.append(Titulo(
                 id=l["id"], lado=lado, documento=bancos.so_digitos(l["documento"]) or None,
-                centavos=centavos(l["valor"]), situacao="pago" if (l["situacao"] or "").lower() == "pago" else "aberto",
+                centavos=centavos(l["valor"]),
+                situacao="pago" if (l["situacao"] or "").lower() == "pago" else "aberto",
                 emissao=l["emissao"], vencimento=l["vencimento"], liquidacao=l["liquidacao"]))
     return titulos
 

@@ -1,5 +1,5 @@
 """Migration 019 e job conciliar_bancos. Dados fictícios — repo público."""
-from datetime import date
+from datetime import date, datetime, timezone
 from itertools import count
 from uuid import uuid4
 
@@ -18,13 +18,14 @@ DOC = "11111111000111"
 @pytest.fixture
 def extrato(engine, base_limpa, titulos):  # noqa: F811
     class F:
-        def item(self, nome="Santander", removido=False):
+        def item(self, nome="Santander", removido=False, atualizado=None):
             iid = str(uuid4())
             with engine.begin() as c:
                 c.execute(text(
-                    "INSERT INTO operacao.pluggy_itens (item_id, banco, status, removido_em)"
-                    " VALUES (:i, :b, 'UPDATED', now() - (CASE WHEN :r THEN interval '0' END))"),
-                    {"i": iid, "b": nome, "r": removido})
+                    "INSERT INTO operacao.pluggy_itens (item_id, banco, status, removido_em,"
+                    " atualizado_na_pluggy) VALUES (:i, :b, 'UPDATED', :r, :a)"),
+                    {"i": iid, "b": nome, "a": atualizado or datetime(2026, 12, 1, tzinfo=timezone.utc),
+                     "r": datetime.now(timezone.utc) if removido else None})
             return iid
 
         def conta(self, item, tipo="BANK"):
@@ -116,13 +117,20 @@ def test_job_e_idempotente(engine, extrato, titulos):
 
 
 def test_job_ignora_item_nao_escolhido(engine, extrato, titulos):
-    velho = extrato.item("Santander", removido=True)
-    conta_velha = extrato.conta(velho)
-    extrato.lanc(conta_velha, velho, date(2026, 12, 1), 1500)
+    # removido: fora
+    removido = extrato.item("Santander", removido=True)
+    extrato.lanc(extrato.conta(removido), removido, date(2026, 12, 1), 1500)
+    # dois itens ativos do mesmo banco: só o mais novo é o escolhido
+    antigo = extrato.item("Itaú", atualizado=datetime(2026, 11, 1, tzinfo=timezone.utc))
+    novo = extrato.item("Itaú", atualizado=datetime(2026, 12, 2, tzinfo=timezone.utc))
+    extrato.lanc(extrato.conta(antigo), antigo, date(2026, 12, 1), 2000)
+    t_novo = extrato.lanc(extrato.conta(novo), novo, date(2026, 12, 1), 2500)
     titulos.receber(1500, date(2026, 12, 1))
+    titulos.receber(2000, date(2026, 12, 1))
+    tit_novo = titulos.receber(2500, date(2026, 12, 1))
     q = qualidade(engine, rodar())
-    assert casamentos(engine) == []
-    assert q["receber"]["movimentos"] == 0
+    assert casamentos(engine) == [(t_novo, "receber", tit_novo, "forte", "R1")]
+    assert q["receber"]["movimentos"] == 1 and q["receber"]["valor"] == 2500
 
 
 def test_job_ignora_interno_e_socio(engine, extrato, titulos, monkeypatch):
