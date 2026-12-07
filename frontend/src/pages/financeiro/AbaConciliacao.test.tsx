@@ -1,0 +1,182 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import AbaConciliacao from "./AbaConciliacao";
+
+const fetchResumoConciliacao = vi.hoisted(() => vi.fn());
+const fetchPendencias = vi.hoisted(() => vi.fn());
+const fetchSocio = vi.hoisted(() => vi.fn());
+vi.mock("../../services/conciliacao", () => ({
+  fetchResumoConciliacao,
+  fetchPendencias,
+  fetchSocio,
+}));
+
+const par = (quantidade: number, valor: number) => ({ quantidade, valor });
+
+const RESUMO = {
+  rodada: {
+    iniciada_em: "2026-12-07T10:00:00Z",
+    janela_inicio: "2026-12-01",
+    qualidade: {
+      receber: {
+        movimentos: 10,
+        valor: 1000,
+        casados: 8,
+        valor_casado: 800,
+        por_criterio: {
+          R1: { qtd: 5, valor: 500 },
+          R3: { qtd: 3, valor: 300 },
+        },
+      },
+      pagar: {
+        movimentos: 4,
+        valor: 400,
+        casados: 3,
+        valor_casado: 100,
+        por_criterio: { P2: { qtd: 3, valor: 100 } },
+      },
+    },
+  },
+  pendencias: {
+    recebido_aberto: par(2, 1500),
+    pago_aberto: par(1, 500),
+    faturado_nao_recebido: par(7, 7777),
+    nota_sem_titulo: par(4, 4444),
+    entrada_sem_titulo: par(3, 3030),
+    saida_sem_titulo: par(2, 2020),
+    baixado_sem_movimento: par(0, 0),
+    faturado_nao_recebido_vencido: par(1, 700),
+  },
+};
+
+const PENDENCIAS = {
+  itens: [
+    {
+      titulo: {
+        id: 1,
+        lado: "receber",
+        nome: "Cliente Alfa",
+        documento: "00000000000191",
+        numero: "123",
+        vencimento: "2026-12-05",
+        valor: 1500,
+        situacao: "aberto",
+      },
+      movimento: {
+        transacao_id: "t1",
+        data: "2026-12-06",
+        banco: "Santander",
+        descricao: "PIX recebido",
+        contraparte: "Alfa Ltda",
+        valor: 1500,
+      },
+      forca: "provavel",
+      criterio: "R3",
+      vencido: null,
+    },
+  ],
+  total: 1,
+  pagina: 1,
+  tamanho: 50,
+};
+
+const SOCIO = {
+  total: 800,
+  itens: [
+    {
+      transacao_id: "s1",
+      data: "2026-12-02",
+      banco: "Itaú",
+      descricao: "PIX enviado",
+      contraparte: "Sócio Beta",
+      valor: -800,
+    },
+  ],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  fetchResumoConciliacao.mockResolvedValue(RESUMO);
+  fetchPendencias.mockResolvedValue(PENDENCIAS);
+  fetchSocio.mockResolvedValue(SOCIO);
+});
+
+describe("AbaConciliacao", () => {
+  it("mostra a data da rodada, os percentuais e os 4 cards", async () => {
+    render(<AbaConciliacao />);
+    expect(
+      await screen.findByText(/Conciliado em 07\/12\/2026/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/80% do dinheiro que entrou/)).toBeInTheDocument();
+    expect(screen.getByText(/25% do que saiu/)).toBeInTheDocument();
+    expect(screen.getByText("Baixar no Tiny")).toBeInTheDocument();
+    expect(screen.getByText("R$ 2.000,00")).toBeInTheDocument();
+    expect(screen.getByText("R$ 7.777,00")).toBeInTheDocument();
+    expect(screen.getByText("R$ 4.444,00")).toBeInTheDocument();
+    expect(screen.getByText("Movimento sem título")).toBeInTheDocument();
+    expect(screen.getByText("R$ 5.050,00")).toBeInTheDocument();
+  });
+
+  it("sem rodada mostra 'Ainda não conciliado.'", async () => {
+    fetchResumoConciliacao.mockResolvedValue({
+      rodada: null,
+      pendencias: Object.fromEntries(
+        Object.keys(RESUMO.pendencias).map((k) => [k, par(0, 0)]),
+      ),
+    });
+    render(<AbaConciliacao />);
+    expect(
+      await screen.findByText("Ainda não conciliado."),
+    ).toBeInTheDocument();
+  });
+
+  it("começa em 'Recebido, aberto no Tiny' e troca de tipo chama fetchPendencias com o tipo", async () => {
+    render(<AbaConciliacao />);
+    await waitFor(() =>
+      expect(fetchPendencias).toHaveBeenCalledWith(
+        expect.objectContaining({ tipo: "recebido_aberto", pagina: 1 }),
+      ),
+    );
+    fireEvent.change(screen.getByLabelText("Tipo de pendência"), {
+      target: { value: "nota_sem_titulo" },
+    });
+    await waitFor(() =>
+      expect(fetchPendencias).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tipo: "nota_sem_titulo", pagina: 1 }),
+      ),
+    );
+  });
+
+  it("destaca o casamento provável", async () => {
+    render(<AbaConciliacao />);
+    expect(await screen.findByText("conferir")).toBeInTheDocument();
+    expect(screen.getByText("Cliente Alfa")).toBeInTheDocument();
+  });
+
+  it("mostra o total das retiradas do sócio", async () => {
+    render(<AbaConciliacao />);
+    expect(await screen.findByText("Retiradas do sócio")).toBeInTheDocument();
+    expect((await screen.findAllByText("R$ 800,00")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/Sócio Beta/)).toBeInTheDocument();
+  });
+
+  it("explica os critérios da tabela de qualidade", async () => {
+    render(<AbaConciliacao />);
+    expect(
+      (await screen.findAllByText("mesmo CNPJ, valor e data")).length,
+    ).toBe(2);
+    expect(
+      screen.getByText("valor e data, sem CNPJ (provável)"),
+    ).toBeInTheDocument();
+  });
+
+  it("mostra Alert quando a API falha", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchResumoConciliacao.mockRejectedValue(new Error("falhou"));
+    render(<AbaConciliacao />);
+    expect(
+      await screen.findByText("A conciliação não carregou"),
+    ).toBeInTheDocument();
+  });
+});

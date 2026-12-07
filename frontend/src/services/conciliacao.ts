@@ -1,0 +1,128 @@
+import { criarHttp } from "./http";
+
+/**
+ * As chamadas da aba Conciliação (Gerenciamento Financeiro). Mesmo backend das
+ * notas (`VITE_NOTAS_URL`); o contrato mora em
+ * `backend/app/api/endpoints/financeiro_conciliacao.py`.
+ *
+ * O `valor` do movimento mantém o sinal (saída negativa); o do título é sempre
+ * positivo. Campos que não se aplicam ao tipo vêm nulos.
+ */
+const baseURL =
+  import.meta.env.VITE_NOTAS_URL || "https://tinyapi.healthsafetytech.com";
+const api = criarHttp(baseURL);
+
+export type TipoPendencia =
+  | "recebido_aberto"
+  | "pago_aberto"
+  | "faturado_nao_recebido"
+  | "nota_sem_titulo"
+  | "entrada_sem_titulo"
+  | "saida_sem_titulo"
+  | "baixado_sem_movimento";
+
+export interface QuantidadeEValor {
+  quantidade: number;
+  valor: number;
+}
+
+export interface LadoDaQualidade {
+  movimentos: number;
+  valor: number;
+  casados: number;
+  valor_casado: number;
+  por_criterio: Record<string, { qtd: number; valor: number }>;
+}
+
+export interface Qualidade {
+  receber: LadoDaQualidade;
+  pagar: LadoDaQualidade;
+}
+
+export interface ResumoConciliacao {
+  rodada: {
+    iniciada_em: string;
+    janela_inicio: string | null;
+    qualidade: Qualidade;
+  } | null;
+  pendencias: Record<TipoPendencia, QuantidadeEValor> & {
+    faturado_nao_recebido_vencido: QuantidadeEValor;
+  };
+}
+
+export interface TituloDaPendencia {
+  id: number | null;
+  lado: string;
+  nome: string | null;
+  documento: string | null;
+  numero: string | null;
+  vencimento: string | null;
+  valor: number;
+  situacao: string | null;
+}
+
+export interface MovimentoDaPendencia {
+  transacao_id: string;
+  data: string;
+  banco: string;
+  descricao: string | null;
+  contraparte: string | null;
+  valor: number;
+}
+
+export interface ItemDePendencia {
+  titulo: TituloDaPendencia | null;
+  movimento: MovimentoDaPendencia | null;
+  forca: "forte" | "provavel" | null;
+  criterio: string | null;
+  vencido: boolean | null;
+}
+
+export interface PaginaDePendencias {
+  itens: ItemDePendencia[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+}
+
+export interface RecorteDePendencias {
+  tipo: TipoPendencia;
+  banco?: string;
+  de?: string;
+  ate?: string;
+  busca?: string;
+  pagina?: number;
+}
+
+export interface RetiradasDoSocio {
+  total: number;
+  itens: MovimentoDaPendencia[];
+}
+
+export async function fetchResumoConciliacao(): Promise<ResumoConciliacao> {
+  const resposta = await api.get<ResumoConciliacao>(
+    "/financeiro/conciliacao/resumo",
+  );
+  return resposta.data;
+}
+
+export async function fetchPendencias(
+  recorte: RecorteDePendencias,
+): Promise<PaginaDePendencias> {
+  const resposta = await api.get<PaginaDePendencias>(
+    "/financeiro/conciliacao/pendencias",
+    { params: recorte },
+  );
+  return resposta.data;
+}
+
+export async function fetchSocio(recorte: {
+  de?: string;
+  ate?: string;
+}): Promise<RetiradasDoSocio> {
+  const resposta = await api.get<RetiradasDoSocio>(
+    "/financeiro/conciliacao/socio",
+    { params: recorte },
+  );
+  return resposta.data;
+}
