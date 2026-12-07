@@ -61,8 +61,12 @@ def centavos(valor) -> int:
 
 # ---------- janelas ----------
 
-def _distancia(m: Movimento, t: Titulo) -> int:
+def _distancia(m: Movimento, t: Titulo) -> int | None:
+    """Dias entre o movimento e a data de referência do título; None se não há
+    referência (pago sem liquidação), e aí o título não é candidato."""
     referencia = t.liquidacao if t.situacao == "pago" else t.vencimento
+    if referencia is None:
+        return None
     return abs((m.data - referencia).days)
 
 
@@ -112,8 +116,9 @@ def _sem_doc(m: Movimento, t: Titulo) -> bool:
     return not m.documento
 
 
-def _qualquer_doc(m: Movimento, t: Titulo) -> bool:
-    return True
+def _doc_nao_conflita(m: Movimento, t: Titulo) -> bool:
+    """P2: documento não pesa, mas dois documentos diferentes desmentem o par."""
+    return not (m.documento and t.documento and m.documento != t.documento)
 
 
 def _valor_igual(a: int, b: int) -> bool:
@@ -128,7 +133,10 @@ def _candidatos(movs, tits, doc_ok, janela_ok):
         (m, t, _distancia(m, t))
         for m in movs
         for t in tits
-        if doc_ok(m, t) and _valor_igual(m.centavos, t.centavos) and janela_ok(m, t)
+        if doc_ok(m, t)
+        and _valor_igual(m.centavos, t.centavos)
+        and _distancia(m, t) is not None
+        and janela_ok(m, t)
     ]
 
 
@@ -181,17 +189,22 @@ def _provavel_unico(movs, tits, doc_ok, janela_ok):
 
 
 def _soma(movs, tits, doc_ok, janela_ok):
-    """Um movimento paga de 2 a 6 títulos: a soma tem que bater.
+    """Um movimento paga de 2 a 6 títulos: a soma tem que bater. Com mais de
+    MAX_CANDIDATOS_SOMA candidatos na janela, o movimento fica sem soma.
     Devolve [(mov_id, [tit_id, ...])] na ordem (data, id) dos movimentos."""
     livres = {t.id: t for t in tits}
     casados = []
     for m in sorted(movs, key=lambda x: (x.data, x.id)):
         cands = [
             t for t in livres.values()
-            if doc_ok(m, t) and t.centavos < m.centavos and janela_ok(m, t)
+            if doc_ok(m, t)
+            and 0 < t.centavos < m.centavos
+            and _distancia(m, t) is not None
+            and janela_ok(m, t)
         ]
+        if len(cands) > MAX_CANDIDATOS_SOMA:
+            continue  # cortar a lista poderia esconder um empate: não tenta
         cands.sort(key=lambda t: (_distancia(m, t), t.id))
-        cands = cands[:MAX_CANDIDATOS_SOMA]
         achadas = []  # (soma das distâncias, ids)
         for n in TAMANHOS_SOMA:
             for combo in combinations(cands, n):
@@ -220,7 +233,7 @@ _PASSOS = [
     ("R3", "receber", "provavel", "unico", _sem_doc, _janela_cinco_dias),
     ("P1", "pagar", "forte", "um", _doc_igual, _janela_p1),
     ("P1R", "pagar", "forte", "um", _doc_raiz, _janela_p1),
-    ("P2", "pagar", "provavel", "unico", _qualquer_doc, _janela_tres_dias),
+    ("P2", "pagar", "provavel", "unico", _doc_nao_conflita, _janela_tres_dias),
 ]
 
 

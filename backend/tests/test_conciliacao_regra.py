@@ -17,19 +17,25 @@ def dia(n: int) -> date:
     return D + timedelta(days=n)
 
 
-def mov(id, data, valor, documento=DOC, lado="receber"):
+def mov(id: str, data: date, valor: int, documento: str | None = DOC, lado: str = "receber"):
     return Movimento(id=id, data=data, centavos=valor, documento=documento, lado=lado)
 
 
-def pago(id, liquidacao, valor, documento=DOC, lado="receber"):
+def pago(id: int, liquidacao: date, valor: int, documento: str | None = DOC, lado: str = "receber"):
     return Titulo(
         id=id, lado=lado, documento=documento, centavos=valor, situacao="pago",
         emissao=liquidacao - timedelta(days=30), vencimento=liquidacao, liquidacao=liquidacao,
     )
 
 
-def aberto(id, vencimento, valor, documento=DOC, lado="receber", emissao="padrao"):
-    if emissao == "padrao":
+_PADRAO = date.min  # sentinela: emissão 30 dias antes do vencimento
+
+
+def aberto(
+    id: int, vencimento: date, valor: int, documento: str | None = DOC,
+    lado: str = "receber", emissao: date | None = _PADRAO,
+):
+    if emissao == _PADRAO:
         emissao = vencimento - timedelta(days=30)
     return Titulo(
         id=id, lado=lado, documento=documento, centavos=valor, situacao="aberto",
@@ -221,6 +227,43 @@ def test_ordem_dos_passos_na_saida():
         mov("c", D, 7000),
     ]
     assert [c.criterio for c in conciliar(movs, titulos)] == ["R1", "R3", "P2"]
+
+
+def test_r2_mais_de_vinte_candidatos_nao_tenta_soma():
+    # {50,150} e {60,140} empatam; o 140 tem o maior id e cairia num corte de 20,
+    # deixando só {50,150} e casando forte. Com 21 candidatos, nada casa.
+    enchimento = [aberto(i, D, 18100 + i * 100) for i in range(1, 18)]  # 181..197, sem par
+    titulos = enchimento + [aberto(50, D, 5000), aberto(51, D, 15000), aberto(52, D, 6000), aberto(99, D, 14000)]
+    assert len(titulos) == 21
+    assert conciliar([mov("m1", D, 20000)], titulos) == []
+
+
+def test_r2_ignora_titulo_sem_valor():
+    # O título de valor zero geraria uma segunda combinação {1,2,3} empatada.
+    titulos = [aberto(1, D, 10000), aberto(2, D, 20000), aberto(3, D, 0)]
+    r = conciliar([mov("m1", D, 30000)], titulos)
+    assert pares(r) == [("m1", 1, "R2", "forte"), ("m1", 2, "R2", "forte")]
+    negativo = [aberto(1, D, 10000), aberto(2, D, 25000), aberto(3, D, -5000)]
+    assert conciliar([mov("m1", D, 30000)], negativo) == []
+
+
+def test_p2_documentos_diferentes_nao_casa():
+    m = mov("m1", D, 10000, documento=OUTRO, lado="pagar")
+    assert conciliar([m], [pago(1, D, 10000, documento="55444333000122", lado="pagar")]) == []
+
+
+def test_movimento_com_documento_sem_titulo_no_r1_nao_cai_no_r3():
+    assert conciliar([mov("m1", D, 10000, documento=DOC)], [aberto(1, D, 10000, documento=OUTRO)]) == []
+
+
+def test_titulo_pago_sem_liquidacao_nao_casa():
+    t = Titulo(id=1, lado="receber", documento=DOC, centavos=10000, situacao="pago",
+               emissao=dia(-10), vencimento=D, liquidacao=None)
+    assert conciliar([mov("m1", D, 10000)], [t]) == []
+    assert conciliar([mov("m1", D, 10000, documento=None)], [t]) == []
+    tp = Titulo(id=1, lado="pagar", documento=None, centavos=10000, situacao="pago",
+                emissao=dia(-10), vencimento=D, liquidacao=None)
+    assert conciliar([mov("m1", D, 10000, lado="pagar")], [tp]) == []
 
 
 def test_centavos_arredonda():
