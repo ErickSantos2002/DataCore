@@ -42,6 +42,7 @@ function banco(nome: string, extra = {}) {
     regra_confirmada: true,
     conta_corrente: 1000,
     aplicacao_automatica: 200,
+    aplicacao_entra_no_disponivel: true,
     disponivel: 1200,
     investido: 300,
     cheque_especial_limite: null,
@@ -64,7 +65,10 @@ const POSICAO = {
   },
   bancos: [
     banco("Santander"),
-    banco("Itaú"),
+    banco("Itaú", {
+      aplicacao_automatica: 777,
+      aplicacao_entra_no_disponivel: false,
+    }),
     banco("Bradesco", {
       conectado: false,
       status: null,
@@ -120,6 +124,12 @@ describe("AbaBancos", () => {
     expect(screen.getAllByText("Investido").length).toBeGreaterThan(0);
     expect(screen.getByText("Faturas de cartão")).toBeInTheDocument();
     expect(screen.getByText("Posição líquida")).toBeInTheDocument();
+  });
+
+  it("só mostra a aplicação automática do banco em que ela soma no disponível", async () => {
+    render(<AbaBancos />);
+    expect(await screen.findByText(/Saldo em conta/)).toBeInTheDocument();
+    expect(screen.queryByText(/777,00/)).not.toBeInTheDocument();
   });
 
   it("mostra o Bradesco como não conectado", async () => {

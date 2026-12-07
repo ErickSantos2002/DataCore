@@ -26,6 +26,8 @@ export interface BancoDaPosicao {
   regra_confirmada: boolean;
   conta_corrente: number | null;
   aplicacao_automatica: number | null;
+  /** Só no Santander a aplicação automática é dinheiro a mais; nos outros já está no saldo. */
+  aplicacao_entra_no_disponivel: boolean;
   disponivel: number | null;
   investido: number | null;
   cheque_especial_limite: number | null;

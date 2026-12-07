@@ -90,7 +90,8 @@ def posicao(db: Session = Depends(get_db)):
                 "atualizado_na_pluggy": None, "desatualizado": False,
                 "consentimento_expira": None,
                 "regra_confirmada": regra.tem_regra_de_saldo(nome), "conta_corrente": None,
-                "aplicacao_automatica": None, "disponivel": None, "investido": None,
+                "aplicacao_automatica": None, "aplicacao_entra_no_disponivel": False,
+                "disponivel": None, "investido": None,
                 "cheque_especial_limite": None, "cheque_especial_usado": None,
                 "cartao_fatura": None, "cartao_limite": None, "total": None})
             continue
@@ -112,7 +113,9 @@ def posicao(db: Session = Depends(get_db)):
             "atualizado_na_pluggy": atualizado, "desatualizado": desatualizado,
             "consentimento_expira": item["consentimento_expira"],
             "regra_confirmada": com_regra,
-            "conta_corrente": corrente, "aplicacao_automatica": aplic, "disponivel": disp,
+            "conta_corrente": corrente, "aplicacao_automatica": aplic,
+            "aplicacao_entra_no_disponivel": regra.soma_aplicacao_automatica(nome),
+            "disponivel": disp,
             "investido": investido,
             "cheque_especial_limite": _soma_ou_none(bank, "cheque_especial_limite"),
             "cheque_especial_usado": _soma_ou_none(bank, "cheque_especial_usado"),

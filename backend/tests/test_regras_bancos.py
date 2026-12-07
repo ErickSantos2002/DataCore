@@ -6,6 +6,7 @@ from app.core.bancos import (
     contraparte,
     disponivel,
     so_digitos,
+    soma_aplicacao_automatica,
     tem_regra_de_saldo,
     valor_caixa,
 )
@@ -36,6 +37,14 @@ def test_disponivel():
     assert disponivel("Santander", 100, None) == 100
     assert disponivel("Santander", None, None) == 0
     assert tem_regra_de_saldo("Itaú") and tem_regra_de_saldo("Bradesco") and not tem_regra_de_saldo(None)
+
+
+
+def test_so_o_santander_soma_a_aplicacao_automatica():
+    assert soma_aplicacao_automatica("Santander")
+    assert not soma_aplicacao_automatica("Itaú")
+    assert not soma_aplicacao_automatica("Bradesco")
+    assert not soma_aplicacao_automatica(None)
 
 
 def test_so_digitos():

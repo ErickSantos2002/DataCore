@@ -91,6 +91,9 @@ def test_posicao_soma_santander_e_itau_pela_regra(client, diretoria, banco):
     assert b["Santander"]["conectado"] is True
     assert (b["Santander"]["disponivel"], b["Santander"]["total"]) == (150, 1120)
     assert b["Itaú"]["disponivel"] == 200
+    assert b["Santander"]["aplicacao_entra_no_disponivel"] is True
+    assert b["Itaú"]["aplicacao_entra_no_disponivel"] is False
+    assert b["Bradesco"]["aplicacao_entra_no_disponivel"] is False
     assert [x["banco"] for x in d["bancos"][:3]] == ["Santander", "Itaú", "Bradesco"]
 
 

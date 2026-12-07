@@ -17,6 +17,7 @@ function banco(extra: Partial<BancoDaPosicao>): BancoDaPosicao {
     regra_confirmada: true,
     conta_corrente: 0,
     aplicacao_automatica: 0,
+    aplicacao_entra_no_disponivel: false,
     disponivel: 0,
     investido: 0,
     cheque_especial_limite: null,

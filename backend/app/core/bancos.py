@@ -36,13 +36,22 @@ def tem_regra_de_saldo(banco: str | None) -> bool:
     return banco in ("Santander", "Itaú", "Bradesco")
 
 
+def soma_aplicacao_automatica(banco: str | None) -> bool:
+    """Se a aplicação automática é dinheiro a mais, fora do saldo (só no Santander).
+
+    No Itaú ela repete o saldo e no Bradesco é o total corrente + poupança: lá o valor
+    existe, mas já está no saldo das contas.
+    """
+    return banco == "Santander"
+
+
 def disponivel(banco: str | None, saldo: float | None, aplicacao_automatica: float | None) -> float | None:
     """Santander: saldo + aplicação automática. Itaú e Bradesco: só saldo. Outro: None.
 
     No Bradesco, a aplicação automática da corrente vem com o total das contas
     (corrente + poupança), conferido no Meu Pluggy em 07/12/2026: somá-la dobraria.
     """
-    if banco == "Santander":
+    if soma_aplicacao_automatica(banco):
         return (saldo or 0) + (aplicacao_automatica or 0)
     if banco in ("Itaú", "Bradesco"):
         return saldo or 0

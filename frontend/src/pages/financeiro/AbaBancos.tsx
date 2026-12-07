@@ -89,7 +89,9 @@ function LinhaDoBanco({ b }: { b: BancoDaPosicao }) {
         {dinheiroOuTravessao(b.conta_corrente)}
       </TableCell>
       <TableCell className="text-right tabular-nums">
-        {dinheiroOuTravessao(b.aplicacao_automatica)}
+        {b.aplicacao_entra_no_disponivel
+          ? dinheiroOuTravessao(b.aplicacao_automatica)
+          : "—"}
       </TableCell>
       <TableCell className="text-right tabular-nums">
         {dinheiroOuTravessao(b.investido)}
@@ -326,7 +328,7 @@ const AbaBancos: React.FC = () => {
               label="Disponível"
               value={formatarDinheiro(posicao.totais.disponivel)}
               tone="acao"
-              note="Conta corrente + aplicação automática"
+              note="Saldo em conta (no Santander, com a aplicação automática)"
             />
             <KpiCard
               label="Investido"
