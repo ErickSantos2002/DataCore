@@ -120,8 +120,31 @@ Desde 07/12/2026 (migration 018), cada atualização de um item grava tudo (webh
 | `pluggy_itens` | item, banco (pelo código bancário), status, erro, datas de atualização e consentimento |
 | `pluggy_contas` | conta, saldo, aplicação automática, cheque especial, dados do cartão |
 | `pluggy_saldos_diarios` | foto do saldo por conta e dia (histórico começa em 07/12/2026) |
-| `pluggy_transacoes` | extrato de 12 meses, relido inteiro a cada sincronização, com contraparte, valor de caixa e classe (`externo`, `interno`, `aplicacao`, `fatura_cartao`) |
+| `pluggy_transacoes` | extrato de 12 meses, relido inteiro a cada sincronização, com contraparte, valor de caixa e classe (`externo`, `interno`, `socio`, `aplicacao`, `fatura_cartao`) |
 | `pluggy_investimentos` / `pluggy_emprestimos` | posição da última leitura |
+
+### Conciliação extrato × Tiny (migration 019)
+
+| Tabela (`operacao`) | Conteúdo |
+|---|---|
+| `conciliacao_rodadas` | uma linha por execução do job, com o resumo de qualidade (jsonb) |
+| `conciliacao_casamentos` | pares extrato × título da última rodada, regravados inteiros; um título casa uma vez só (`forca` forte ou provável, `criterio`) |
+
+- **Classes:** `interno` = contraparte com o CNPJ da empresa ou, sem documento,
+  nome da empresa na descrição; `socio` = documento da contraparte na lista de
+  sócios (retirada). Só `externo` entra na conciliação.
+- **Job:** `conciliar_bancos`, timer `tiny-extrator-conciliacao` às 16:15 UTC
+  (13:15 em Brasília), depois da reserva da Pluggy.
+- **8 critérios**, do mais forte ao mais fraco: entradas × a receber `R1`, `R1R`,
+  `R2` (soma de 2 a 6 títulos), `R2R` (fortes) e `R3` (provável, sem CNPJ);
+  saídas × a pagar `P1`, `P1R` (fortes) e `P2` (provável). `R` no fim = variante
+  pela raiz do CNPJ. Na dúvida, não casa. Detalhe em
+  `docs/superpowers/specs/2026-12-07-conciliacao-design.md`.
+- **Tela:** aba **Conciliação** do Gerenciamento Financeiro, lê
+  `/financeiro/conciliacao/resumo`, `/pendencias` e `/socio`.
+- **Configuração** (`datacore-api`, EasyPanel): `SOCIOS_DOCUMENTOS` e
+  `EMPRESA_NOMES_EXTRATO` são lista separada por vírgula, vazia por padrão,
+  preenchida no EasyPanel. Nunca no repo.
 
 A aba **Bancos** do Gerenciamento Financeiro lê essas tabelas por
 `/financeiro/bancos*`. Regra de saldo disponível: Santander = conta + aplicação
