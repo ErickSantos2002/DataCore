@@ -167,6 +167,9 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     "/notas_entrada/{id_nota}/itens": DIRETORIA_IDS,
     "/financeiro/bancos": DIRETORIA_IDS, "/financeiro/bancos/saldo-diario": DIRETORIA_IDS,
     "/financeiro/bancos/extrato": DIRETORIA_IDS,
+    "/financeiro/conciliacao/resumo": DIRETORIA_IDS,
+    "/financeiro/conciliacao/pendencias": DIRETORIA_IDS,
+    "/financeiro/conciliacao/socio": DIRETORIA_IDS,
 }
 ROTAS_DO_AGENTE = frozenset(QUEM_PASSA_NAS_ROTAS_DO_AGENTE)
 

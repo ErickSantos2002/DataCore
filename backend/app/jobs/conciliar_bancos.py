@@ -29,13 +29,30 @@ logger = logging.getLogger("conciliar_bancos")
 
 FOLGA_DIAS = 60
 
-_MOVIMENTOS = f"""
-    WITH escolhidos AS ({_ITENS_ESCOLHIDOS})
-    SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento
+# O universo da conciliação: a API das pendências (`financeiro_conciliacao`) importa
+# estes pedaços para listar exatamente o que o job considerou.
+# Movimentos: contas BANK dos itens escolhidos (um item por banco); `e.banco` é o banco.
+DE_ONDE_MOVIMENTOS = f"""
       FROM operacao.pluggy_transacoes t
       JOIN operacao.pluggy_contas c ON c.conta_id = t.conta_id AND c.tipo = 'BANK'
-      JOIN escolhidos e ON e.item_id = t.item_id
-     WHERE t.classe = 'externo' AND t.valor_caixa <> 0
+      JOIN ({_ITENS_ESCOLHIDOS}) e ON e.item_id = t.item_id
+"""
+MOVIMENTO_EXTERNO = "t.classe = 'externo' AND t.valor_caixa <> 0"
+
+# Títulos (colunas sem alias): fora os excluídos, os cancelados, os de sócio e os
+# anteriores à janela. Parâmetros: :socios (documentos em dígitos), :inicio, :folga.
+FILTRO_TITULOS = """
+           excluida_na_origem_em IS NULL
+       AND COALESCE(lower(situacao), '') <> 'cancelada'
+       AND (cliente_cpf_cnpj IS NULL
+            OR regexp_replace(cliente_cpf_cnpj, '\\D', '', 'g') <> ALL(:socios))
+       AND COALESCE(liquidacao, vencimento) >= CAST(:inicio AS date) - :folga
+"""
+
+_MOVIMENTOS = f"""
+    SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento
+    {DE_ONDE_MOVIMENTOS}
+     WHERE {MOVIMENTO_EXTERNO}
      ORDER BY t.transacao_id
 """
 
@@ -43,13 +60,13 @@ _TITULOS = """
     SELECT id, :lado AS lado, cliente_cpf_cnpj AS documento, valor, situacao,
            {emissao} AS emissao, vencimento, liquidacao
       FROM tiny.{tabela}
-     WHERE excluida_na_origem_em IS NULL
-       AND COALESCE(lower(situacao), '') <> 'cancelada'
-       AND (cliente_cpf_cnpj IS NULL
-            OR regexp_replace(cliente_cpf_cnpj, '\\D', '', 'g') <> ALL(:socios))
-       AND COALESCE(liquidacao, vencimento) >= :inicio - :folga
+     WHERE """ + FILTRO_TITULOS + """
      ORDER BY id
 """
+
+
+def documentos_socios() -> list[str]:
+    return [bancos.so_digitos(d) for d in bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)]
 
 
 def _movimentos(db) -> list[Movimento]:
@@ -64,7 +81,7 @@ def _movimentos(db) -> list[Movimento]:
 
 
 def _titulos(db, inicio) -> list[Titulo]:
-    socios = [bancos.so_digitos(d) for d in bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)]
+    socios = documentos_socios()
     titulos = []
     for lado, tabela, emissao in (("receber", "contas_receber", "data"),
                                   ("pagar", "contas_pagar", "data_emissao")):

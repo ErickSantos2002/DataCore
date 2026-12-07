@@ -26,6 +26,8 @@ CREATE TABLE tiny.contas_pagar (
     ocorrencia char(1) NOT NULL DEFAULT 'U',
     cliente_nome varchar(150) NOT NULL,
     cliente_cpf_cnpj varchar(18),
+    nro_documento varchar(30),
+    historico varchar(300),
     excluida_na_origem_em timestamp
 )
 """

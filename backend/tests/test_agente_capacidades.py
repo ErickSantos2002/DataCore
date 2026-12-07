@@ -83,7 +83,9 @@ def test_diretoria_por_id_ve_notas_de_entrada(client, criar_usuario, engine):
     criar_usuario("dono", papel="comum", email="dono@healthsafetytech.com")
     rotas = client.get(CAPACIDADES, headers=token(sub="dono@healthsafetytech.com")).json()["rotas"]
     assert ["GET", "/notas_entrada/pagina"] in rotas
-    for rota in ("/financeiro/bancos", "/financeiro/bancos/saldo-diario", "/financeiro/bancos/extrato"):
+    for rota in ("/financeiro/bancos", "/financeiro/bancos/saldo-diario", "/financeiro/bancos/extrato",
+                 "/financeiro/conciliacao/resumo", "/financeiro/conciliacao/pendencias",
+                 "/financeiro/conciliacao/socio"):
         assert ["GET", rota] in rotas
     assert ["GET", "/centro_custo/resumo_produto/"] in rotas
     assert ["GET", "/clientes/"] not in rotas
