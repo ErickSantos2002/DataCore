@@ -61,6 +61,31 @@ const CRITERIOS_DE_SAIDA: [string, string][] = [
   ["P2", "valor e data, sem CNPJ (provável)"],
 ];
 
+const LEGENDA_DO_CRITERIO: Record<string, string> = Object.fromEntries([
+  ...CRITERIOS_DE_ENTRADA,
+  ...CRITERIOS_DE_SAIDA,
+]);
+
+// Só estes tipos têm movimento: nos outros o filtro de banco não se aplica.
+const TIPOS_COM_MOVIMENTO: TipoPendencia[] = [
+  "recebido_aberto",
+  "pago_aberto",
+  "entrada_sem_titulo",
+  "saida_sem_titulo",
+];
+
+/** "07/12/2026, 13:15" (horário de Brasília) a partir do instante ISO da API. */
+function quando(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
 /** Quanto do valor do extrato foi casado; sem valor no lado, não há o que medir. */
 function percentual(lado: LadoDaQualidade): string {
   if (!lado.valor) return "—";
@@ -157,6 +182,9 @@ function LinhaDaPendencia({ item }: { item: ItemDePendencia }) {
                 titulo.documento,
                 titulo.numero ? `nº ${titulo.numero}` : null,
                 titulo.vencimento ? dataDeCalendario(titulo.vencimento) : null,
+                titulo.liquidacao
+                  ? `liquidado ${dataDeCalendario(titulo.liquidacao)}`
+                  : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -191,7 +219,15 @@ function LinhaDaPendencia({ item }: { item: ItemDePendencia }) {
           {item.forca === "provavel" && (
             <Badge variant="warning">conferir</Badge>
           )}
-          {item.forca === "forte" && <Badge variant="muted">certo</Badge>}
+          {item.forca === "forte" && <Badge variant="muted">forte</Badge>}
+          {item.criterio && (
+            <span
+              className="text-xs text-conteudo-muted"
+              title={LEGENDA_DO_CRITERIO[item.criterio] ?? item.criterio}
+            >
+              {item.criterio}
+            </span>
+          )}
           {item.vencido && <Badge variant="danger">vencido</Badge>}
         </span>
       </TableCell>
@@ -237,9 +273,10 @@ const AbaConciliacao: React.FC = () => {
     };
   }, []);
 
+  const temMovimento = TIPOS_COM_MOVIMENTO.includes(tipo);
   const recorte: RecorteDePendencias = {
     tipo,
-    banco: banco || undefined,
+    banco: (temMovimento && banco) || undefined,
     de: de || undefined,
     ate: ate || undefined,
     busca: busca || undefined,
@@ -314,8 +351,7 @@ const AbaConciliacao: React.FC = () => {
             <p className="text-sm text-conteudo-muted">
               {rodada ? (
                 <>
-                  Conciliado em{" "}
-                  {new Date(rodada.iniciada_em).toLocaleDateString("pt-BR")}
+                  Conciliado em {quando(rodada.iniciada_em)}
                   {" · "}
                   {percentual(rodada.qualidade.receber)} do dinheiro que entrou
                   e {percentual(rodada.qualidade.pagar)} do que saiu casados com
@@ -341,6 +377,11 @@ const AbaConciliacao: React.FC = () => {
             <CardDePendencia
               rotulo="Nota sem título"
               total={resumo.pendencias.nota_sem_titulo}
+              note={
+                resumo.pendencias.nfse_sem_rps?.quantidade
+                  ? `${resumo.pendencias.nfse_sem_rps.quantidade} NFS-e sem RPS fora da lista`
+                  : undefined
+              }
             />
             <CardDePendencia
               rotulo="Movimento sem título"
@@ -369,13 +410,22 @@ const AbaConciliacao: React.FC = () => {
                 : label,
             }))}
           />
-          <Select
-            aria-label="Banco"
-            value={banco}
-            placeholder="Todos os bancos"
-            onChange={(e) => filtrar(() => setBanco(e.target.value))}
-            options={BANCOS.map((b) => ({ value: b, label: b }))}
-          />
+          <span
+            title={
+              temMovimento
+                ? undefined
+                : "Este tipo não tem movimento no banco: o filtro de banco não se aplica"
+            }
+          >
+            <Select
+              aria-label="Banco"
+              value={banco}
+              placeholder="Todos os bancos"
+              disabled={!temMovimento}
+              onChange={(e) => filtrar(() => setBanco(e.target.value))}
+              options={BANCOS.map((b) => ({ value: b, label: b }))}
+            />
+          </span>
           <Input
             type="date"
             aria-label="A partir de"
@@ -397,10 +447,15 @@ const AbaConciliacao: React.FC = () => {
           >
             <Input
               aria-label="Buscar pendência"
-              placeholder="Nome, documento ou descrição — Enter"
+              placeholder="Nome, documento, nº ou descrição — Enter"
               icon={<Search size={16} />}
               value={digitado}
-              onChange={(e) => setDigitado(e.target.value)}
+              onChange={(e) => {
+                setDigitado(e.target.value);
+                // apagou tudo: o filtro sai sem precisar de Enter
+                if (!e.target.value.trim() && busca)
+                  filtrar(() => setBusca(""));
+              }}
             />
           </form>
         </div>

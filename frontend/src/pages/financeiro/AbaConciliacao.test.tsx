@@ -16,7 +16,7 @@ const par = (quantidade: number, valor: number) => ({ quantidade, valor });
 
 const RESUMO = {
   rodada: {
-    iniciada_em: "2026-12-07T10:00:00Z",
+    iniciada_em: "2026-12-07T16:15:00Z",
     janela_inicio: "2026-12-01",
     qualidade: {
       receber: {
@@ -47,6 +47,7 @@ const RESUMO = {
     saida_sem_titulo: par(2, 2020),
     baixado_sem_movimento: par(0, 0),
     faturado_nao_recebido_vencido: par(1, 700),
+    nfse_sem_rps: par(2, 300),
   },
 };
 
@@ -57,7 +58,7 @@ const PENDENCIAS = {
         id: 1,
         lado: "receber",
         nome: "Cliente Alfa",
-        documento: "00000000000191",
+        documento: "11222333000181",
         numero: "123",
         vencimento: "2026-12-05",
         valor: 1500,
@@ -103,10 +104,10 @@ beforeEach(() => {
 });
 
 describe("AbaConciliacao", () => {
-  it("mostra a data da rodada, os percentuais e os 4 cards", async () => {
+  it("mostra a data e a hora da rodada, os percentuais e os 4 cards", async () => {
     render(<AbaConciliacao />);
     expect(
-      await screen.findByText(/Conciliado em 07\/12\/2026/),
+      await screen.findByText(/Conciliado em 07\/12\/2026,? 13:15/),
     ).toBeInTheDocument();
     expect(screen.getByText(/80% do dinheiro que entrou/)).toBeInTheDocument();
     expect(screen.getByText(/25% do que saiu/)).toBeInTheDocument();
@@ -116,6 +117,9 @@ describe("AbaConciliacao", () => {
     expect(screen.getByText("R$ 4.444,00")).toBeInTheDocument();
     expect(screen.getByText("Movimento sem título")).toBeInTheDocument();
     expect(screen.getByText("R$ 5.050,00")).toBeInTheDocument();
+    expect(
+      screen.getByText(/2 NFS-e sem RPS fora da lista/),
+    ).toBeInTheDocument();
   });
 
   it("sem rodada mostra 'Ainda não conciliado.'", async () => {
@@ -148,10 +152,84 @@ describe("AbaConciliacao", () => {
     );
   });
 
-  it("destaca o casamento provável", async () => {
+  it("destaca o casamento provável e mostra o critério com a legenda", async () => {
     render(<AbaConciliacao />);
     expect(await screen.findByText("conferir")).toBeInTheDocument();
     expect(screen.getByText("Cliente Alfa")).toBeInTheDocument();
+    expect(screen.getByTitle("boleto sem CNPJ (provável)")).toHaveTextContent(
+      "R3",
+    );
+  });
+
+  it("casamento forte tem o selo 'forte' e o critério, nunca 'certo'", async () => {
+    fetchPendencias.mockResolvedValue({
+      ...PENDENCIAS,
+      itens: [{ ...PENDENCIAS.itens[0], forca: "forte", criterio: "R1R" }],
+    });
+    render(<AbaConciliacao />);
+    expect(await screen.findByText("forte")).toBeInTheDocument();
+    expect(screen.queryByText("certo")).not.toBeInTheDocument();
+    expect(screen.getByTitle("filial pela raiz do CNPJ")).toHaveTextContent(
+      "R1R",
+    );
+  });
+
+  it("baixado sem movimento mostra a liquidação", async () => {
+    fetchPendencias.mockResolvedValue({
+      ...PENDENCIAS,
+      itens: [
+        {
+          titulo: {
+            ...PENDENCIAS.itens[0].titulo,
+            situacao: "pago",
+            liquidacao: "2026-11-26",
+          },
+          movimento: null,
+          forca: null,
+          criterio: null,
+          vencido: null,
+        },
+      ],
+    });
+    render(<AbaConciliacao />);
+    expect(
+      await screen.findByText(/liquidado 26\/11\/2026/),
+    ).toBeInTheDocument();
+  });
+
+  it("desabilita o banco nos tipos sem movimento", async () => {
+    render(<AbaConciliacao />);
+    const banco = screen.getByLabelText("Banco");
+    expect(banco).not.toBeDisabled();
+    fireEvent.change(banco, { target: { value: "Itaú" } });
+    fireEvent.change(screen.getByLabelText("Tipo de pendência"), {
+      target: { value: "faturado_nao_recebido" },
+    });
+    expect(screen.getByLabelText("Banco")).toBeDisabled();
+    await waitFor(() =>
+      expect(fetchPendencias.mock.lastCall?.[0]).toMatchObject({
+        tipo: "faturado_nao_recebido",
+      }),
+    );
+    expect(fetchPendencias.mock.lastCall?.[0].banco).toBeUndefined();
+  });
+
+  it("apagar o texto da busca limpa o filtro sem Enter", async () => {
+    render(<AbaConciliacao />);
+    const campo = screen.getByLabelText("Buscar pendência");
+    fireEvent.change(campo, { target: { value: "alfa" } });
+    fireEvent.submit(campo);
+    await waitFor(() =>
+      expect(fetchPendencias).toHaveBeenLastCalledWith(
+        expect.objectContaining({ busca: "alfa" }),
+      ),
+    );
+    const chamadas = fetchPendencias.mock.calls.length;
+    fireEvent.change(campo, { target: { value: "" } });
+    await waitFor(() =>
+      expect(fetchPendencias.mock.calls.length).toBeGreaterThan(chamadas),
+    );
+    expect(fetchPendencias.mock.lastCall?.[0].busca).toBeUndefined();
   });
 
   it("mostra o total das retiradas do sócio", async () => {

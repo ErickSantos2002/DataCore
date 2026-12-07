@@ -47,6 +47,8 @@ export interface ResumoConciliacao {
   } | null;
   pendencias: Record<TipoPendencia, QuantidadeEValor> & {
     faturado_nao_recebido_vencido: QuantidadeEValor;
+    /** Informativo: NFS-e sem nº do RPS, fora da lista de nota sem título. */
+    nfse_sem_rps: QuantidadeEValor;
   };
 }
 
@@ -59,6 +61,8 @@ export interface TituloDaPendencia {
   vencimento: string | null;
   valor: number;
   situacao: string | null;
+  /** Só no "baixado sem movimento" (é por ela que `de`/`ate` filtram). */
+  liquidacao?: string | null;
 }
 
 export interface MovimentoDaPendencia {
