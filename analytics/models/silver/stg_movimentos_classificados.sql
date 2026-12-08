@@ -9,6 +9,10 @@
   antigo pode mudar entre builds. O valor não muda.
 #}
 
+{# Tabela, não view: o mês, a semana e os testes leem daqui, e a classificação (laterais
+   do histórico) custa minutos se recalculada a cada leitura. #}
+{{ config(materialized = 'table') }}
+
 with
 
 universo as (

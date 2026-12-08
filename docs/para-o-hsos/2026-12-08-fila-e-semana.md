@@ -21,8 +21,10 @@ empresas, cada uma uma vez, nesta ordem:
 | `virou_inadimplente` | passou de 30 dias de atraso desde o último dia útil (seg–sex) |
 | `sem_contato` | inadimplente e sem contato há mais de 7 dias (ou nunca), pelos maiores valores |
 
-Empresa em `promessa` (futura), `negociacao`, `contestado`, `juridico` ou `perda` só entra
-pelos motivos de promessa. Resposta: `dia`, `total_candidatos` (quantas cairiam sem o
+`sem_contato` não vale para empresa em `promessa` (futura), `negociacao`, `contestado`,
+`juridico` ou `perda`; `virou_inadimplente` não vale para `contestado`, `juridico` ou
+`perda` (em negociação, título novo que vira inadimplente entra). Promessa vencida conta
+como quebrada mesmo antes do sistema mudar o status. Resposta: `dia`, `total_candidatos` (quantas cairiam sem o
 limite) e `itens[]` com `empresa`, `nome`, `documento`, `motivo`, **`explicacao`** (frase
 pronta), `valor_vencido`, `valor_inadimplente`, `titulos`, `maior_atraso`, `status`,
 `promessa_data`, `ultimo_contato`, `fone`, `email`.
@@ -46,7 +48,8 @@ Uma linha por semana (segunda a domingo): 12 fechadas + a corrente.
 - `pct_saida_classificada_pelo_tiny`: a confiança da classificação — dizer junto.
 - `saldo_fim` / `saldo_dia`: disponível no fim da semana. **Nulo antes de 07/12/2026**
   (não havia foto) — dizer "sem saldo registrado", nunca estimar.
-- `pago_sem_tiny` (+ `_valor`): saídas da semana sem conta no Tiny.
+- `pago_sem_tiny` (+ `_valor`): saídas da semana sem conta no Tiny (fora as posteriores à
+  última conciliação, que ainda não tiveram chance).
 - `recebido_ainda_sem_baixa` (+ `_valor`): entradas da semana que pagaram título que o Tiny
   ainda tem em aberto hoje — o Financeiro precisa baixar.
 - `alertas_novos` / `alertas_altos`: alertas de saída da semana (detalhe em

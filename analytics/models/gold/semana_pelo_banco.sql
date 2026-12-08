@@ -109,7 +109,9 @@ saldo as (
     from semanas s
     left join fotos f
       on f.dia = case when s.semana = date_trunc('week', (select d from hoje))::date
-                      then (select max(dia) from fotos)
+                      -- o último dia com foto de TODAS as contas (foto de hoje pode estar parcial)
+                      then (select max(dia) from fotos
+                             where contas_com_foto = (select count(*) from contas))
                       else s.semana + 6 end
 
 ),
@@ -119,22 +121,26 @@ pago_sem_tiny as (
 
     select date_trunc('week', data)::date as semana, count(*) as n, sum(valor) as valor
     from {{ ref('banco_sem_tiny') }}
+    where lado = 'pagar'          -- o banco_sem_tiny tem os dois lados
+      and not ainda_nao_conciliado -- movimento depois da última rodada ainda não teve chance
     group by 1
 
 ),
 
 recebido_sem_baixa as (
 
-    select date_trunc('week', m.data)::date as semana, count(*) as n, sum(m.valor) as valor
-    from {{ ref('stg_movimentos_banco') }} m
-    where m.lado = 'receber'
+    -- pelo silver de movimentos (tabela) e não pelo stg_movimentos_banco (view cara)
+    select m.semana, count(distinct m.transacao_id) as n, sum(m.valor) as valor
+    from r m
+    where m.lado = 'entrada'
       and exists (
           select 1
           from {{ source('operacao', 'conciliacao_casamentos') }} cc
           join {{ source('tiny', 'contas_receber') }} cr on cr.id = cc.titulo_id
           where cc.transacao_id = m.transacao_id and cc.forca = 'forte' and cc.lado = 'receber'
             and cr.excluida_na_origem_em is null
-            and lower(coalesce(cr.situacao, '')) in ('aberto', 'pendente'))
+            -- mesma régua da Inadimplência: aberto = nem quitado nem cancelado (parcial conta)
+            and lower(coalesce(cr.situacao, '')) not in ('recebido', 'pago', 'cancelada', 'cancelado'))
     group by 1
 
 ),

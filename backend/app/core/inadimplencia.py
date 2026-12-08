@@ -947,7 +947,8 @@ motivados AS (
     SELECT *,
            CASE
              WHEN status = 'promessa' AND promessa_data = CAST(:hoje AS date) THEN 'promessa_hoje'
-             WHEN status = 'quebrada'
+             -- `promessa` vencida também: o job que a vira `quebrada` pode não ter rodado hoje
+             WHEN status IN ('promessa', 'quebrada') AND promessa_data < CAST(:hoje AS date)
                   AND promessa_data >= CAST(:hoje AS date) - CAST(:dias_sem AS int) THEN 'promessa_quebrada'
              WHEN virou_com IS NOT NULL
                   AND COALESCE(status, '') <> ALL(CAST(:fora_virou AS text[])) THEN 'virou_inadimplente'
@@ -984,7 +985,7 @@ def _explicacao(l) -> str:
     if l["motivo"] == "virou_inadimplente":
         return (f"passou de {CARENCIA_DIAS} dias de atraso desde o último dia útil; "
                 f"{_reais(float(l['valor_vencido']))} vencidos em {titulos}, o mais velho com {l['maior_atraso']} dias")
-    quando = (f"último contato em {l['ultimo_contato']:%d/%m}" if l["ultimo_contato"]
+    quando = (f"último contato em {l['ultimo_contato'].astimezone(FUSO_DA_EMPRESA):%d/%m}" if l["ultimo_contato"]
               else "nunca foi contatada")
     return (f"{_reais(float(l['valor_inadimplente']))} inadimplentes em {titulos}, "
             f"{l['maior_atraso']} dias no mais velho; {quando}")

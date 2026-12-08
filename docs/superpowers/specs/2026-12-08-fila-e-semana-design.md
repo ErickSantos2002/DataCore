@@ -75,8 +75,10 @@ Tela, envio do resumo (é do HS.OS), escrita no ciclo de cobrança.
    semana passada completa. Exigir sync depois de domingo 23h59 adiaria tudo uma semana.
 2. **Status que tiram da fila**: `sem_contato` só vale para empresa sem ciclo ou com
    status `sem_contato`, `em_contato`, `respondeu` ou `quebrada`; `virou_inadimplente`
-   não vale para `juridico`, `perda`, `contestado`. Quem está em `promessa`,
-   `negociacao`, `contestado`, `juridico` ou `perda` só entra pelos motivos de promessa.
+   não vale para `juridico`, `perda`, `contestado` (em `negociacao` ou `promessa`, título
+   novo que vira inadimplente entra). Promessa com data vencida nos últimos 7 dias conta
+   como quebrada mesmo com status ainda `promessa` (o job que muda o status pode não ter
+   rodado). (Revisão final.)
 3. **`promessa_quebrada`** só com `promessa_data` nos últimos 7 dias; quebrada mais velha
    cai no motivo `sem_contato` (já sem contato há mais de 7 dias, em geral).
 4. **Alertas da semana**: só os alertas de movimento (com `transacao_id`), pela data do

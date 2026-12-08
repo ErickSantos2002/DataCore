@@ -139,3 +139,10 @@ def test_pago_no_banco_sai_da_fila(db, contas, engine):
     tid = contas(nome="Pagou", doc="11.111.111/0001-11", venceu_ha=60, valor=100, hoje=QUARTA)
     pagar_no_banco(engine, tid, QUARTA - timedelta(days=2))
     assert _fila(db).itens == []
+
+
+def test_promessa_de_ontem_antes_do_sincronizar_e_quebrada(db, contas, engine):
+    # o job que vira `promessa` em `quebrada` ainda não rodou hoje: não pode sumir da fila
+    contas(nome="Prometeu ontem", doc="11.111.111/0001-11", venceu_ha=60, valor=100, hoje=QUARTA)
+    ciclo(engine, "11111111", "promessa", promessa=QUARTA - timedelta(days=1), contato_ha=3)
+    assert _motivos(_fila(db)) == {"11111111": "promessa_quebrada"}
