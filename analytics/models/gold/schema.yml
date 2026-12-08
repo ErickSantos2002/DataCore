@@ -812,3 +812,18 @@ models:
       - name: ainda_nao_conciliado
         description: Movimento de depois do dia da rodada — ainda não passou pela conciliação.
 
+  - name: banco_sem_tiny_mensal
+    description: >
+      Por mês do movimento, lado e natureza (6 meses completos + o corrente): tudo que
+      passou pelo banco, o que segue sem conta no Tiny e o que foi lançado depois, com a
+      mediana de dias até lançar (fora os lotes de carga de set/2026). Mede se o atraso de
+      lançamento está caindo.
+    columns:
+      - name: mes
+        data_tests: [not_null]
+      - name: valor_sem_tiny
+        description: Sem casamento forte hoje; fecha com o `banco_sem_tiny` nos meses inteiros da janela.
+        data_tests: [not_null]
+      - name: mediana_dias_ate_lancar
+        description: Dias entre o movimento e a criação da conta no Tiny, nas lançadas depois.
+
