@@ -30,6 +30,7 @@ def migration_018(engine):
         conn.execute(text(f"DROP TABLE IF EXISTS operacao.{TODAS} CASCADE"))
     _aplicar(engine, "017_open_finance_pluggy.sql")
     _aplicar(engine, "018_base_bancaria.sql")
+    _aplicar(engine, "020_caixa_saldo_disponivel.sql")  # o DROP ... CASCADE acima leva a view
 
 
 @pytest.fixture
@@ -50,7 +51,7 @@ def test_018_cria_tabelas_e_colunas(engine, migration_018):
             "cheque_especial_usado", "cartao_limite", "cartao_disponivel",
             "cartao_pagamento_minimo", "cartao_vencimento"} <= colunas(engine, "pluggy_contas")
     assert colunas(engine, "pluggy_saldos_diarios") == {
-        "conta_id", "dia", "saldo", "aplicacao_automatica", "lido_em"}
+        "conta_id", "dia", "saldo", "aplicacao_automatica", "lido_em", "disponivel"}
     assert colunas(engine, "pluggy_transacoes") == {
         "transacao_id", "conta_id", "item_id", "data", "valor", "valor_caixa", "tipo",
         "descricao", "descricao_bruta", "categoria", "tipo_operacao", "metodo", "status",
@@ -190,6 +191,47 @@ def test_foto_do_dia_sobrescreve_no_mesmo_dia(falsa, sincronizar):
     assert len(linhas) == 1
     assert linhas[0].dia == date(2026, 12, 7) and float(linhas[0].saldo) == 120
     assert float(linhas[0].aplicacao_automatica) == 50
+
+
+@pytest.mark.parametrize("numero, disponivel", [
+    ("033/0001/1234", 150),   # Santander: saldo + aplicação automática
+    ("341/0001/1234", 100),   # Itaú: só o saldo
+    ("999/0001/1234", None),  # banco sem regra: desconhecido
+])
+def test_foto_grava_disponivel_pela_regra_do_banco(falsa, sincronizar, numero, disponivel):
+    falsa.contas[0]["bankData"]["transferNumber"] = numero
+    sincronizar()
+    fotos = dict(sincronizar.consultar(
+        "SELECT conta_id, disponivel FROM operacao.pluggy_saldos_diarios"))
+    assert (None if fotos["cc1"] is None else float(fotos["cc1"])) == disponivel
+    assert fotos["cart1"] is None  # cartão nunca entra no disponível
+
+
+def test_020_view_tem_um_item_por_banco(engine, base_limpa):
+    from uuid import uuid4
+
+    with engine.begin() as c:
+        ids = {}
+        for nome, banco, removido, com_conta, quando in [
+            ("velho", "Santander", False, True, "2026-12-01"),
+            ("novo", "Santander", False, True, "2026-12-05"),
+            ("removido", "Santander", True, True, "2026-12-07"),
+            ("sem_conta", "Santander", False, False, "2026-12-08"),
+            ("itau", "Itaú", False, True, "2026-12-03"),
+        ]:
+            ids[nome] = str(uuid4())
+            c.execute(text(
+                "INSERT INTO operacao.pluggy_itens (item_id, banco, status, removido_em,"
+                " atualizado_na_pluggy) VALUES (:i, :b, 'UPDATED',"
+                " CASE WHEN :r THEN now() END, CAST(:q AS timestamptz))"),
+                {"i": ids[nome], "b": banco, "r": removido, "q": quando})
+            if com_conta:
+                c.execute(text("INSERT INTO operacao.pluggy_contas (conta_id, item_id, nome,"
+                               " tipo, saldo) VALUES (:c, :i, 'Conta', 'BANK', 0)"),
+                          {"c": "c-" + nome, "i": ids[nome]})
+        linhas = dict(c.execute(text(
+            "SELECT banco, item_id::text FROM operacao.itens_escolhidos")).all())
+    assert linhas == {"Santander": ids["novo"], "Itaú": ids["itau"]}
 
 
 def test_extrato_grava_derivados(falsa, sincronizar):

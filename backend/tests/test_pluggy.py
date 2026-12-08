@@ -168,12 +168,15 @@ def migration_017(engine):
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
         conn.execute(text(
             "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        # a view da 020 depende de pluggy_itens/contas: sai antes, volta no fim
+        conn.execute(text("DROP VIEW IF EXISTS operacao.itens_escolhidos"))
         conn.execute(text(
             "DROP TABLE IF EXISTS operacao.pluggy_emprestimos, operacao.pluggy_investimentos,"
             " operacao.pluggy_transacoes, operacao.pluggy_saldos_diarios,"
             " operacao.pluggy_contas, operacao.pluggy_itens,"
             " operacao.pluggy_eventos"))
-    for arquivo in ("017_open_finance_pluggy.sql", "018_base_bancaria.sql"):
+    for arquivo in ("017_open_finance_pluggy.sql", "018_base_bancaria.sql",
+                    "020_caixa_saldo_disponivel.sql"):
         sql = (RAIZ / "migrations" / arquivo).read_text()
         raw = engine.raw_connection()
         try:

@@ -117,18 +117,22 @@ def _gravar_conta(db: Session, item_id: str, banco: str | None, c: dict) -> None
     )
 
 
-def _gravar_foto_do_dia(db: Session, c: dict, dia: date) -> None:
+def _gravar_foto_do_dia(db: Session, c: dict, dia: date, banco: str | None) -> None:
+    saldo = c.get("balance")
+    aplicacao = (c.get("bankData") or {}).get("automaticallyInvestedBalance")
+    # o disponível sai da mesma regra da aba Bancos; cartão nunca entra (migration 020)
+    disponivel = bancos.disponivel(banco, saldo, aplicacao) if c.get("type") == "BANK" else None
     db.execute(
         text(
             "INSERT INTO operacao.pluggy_saldos_diarios"
-            " (conta_id, dia, saldo, aplicacao_automatica)"
-            " VALUES (:conta, :dia, :saldo, :aplicacao)"
+            " (conta_id, dia, saldo, aplicacao_automatica, disponivel)"
+            " VALUES (:conta, :dia, :saldo, :aplicacao, :disponivel)"
             " ON CONFLICT (conta_id, dia) DO UPDATE SET"
             "  saldo = EXCLUDED.saldo, aplicacao_automatica = EXCLUDED.aplicacao_automatica,"
-            "  lido_em = now()"
+            "  disponivel = EXCLUDED.disponivel, lido_em = now()"
         ),
-        {"conta": c["id"], "dia": dia, "saldo": c.get("balance"),
-         "aplicacao": (c.get("bankData") or {}).get("automaticallyInvestedBalance")},
+        {"conta": c["id"], "dia": dia, "saldo": saldo, "aplicacao": aplicacao,
+         "disponivel": disponivel},
     )
 
 
@@ -245,7 +249,7 @@ def sincronizar_item(db: Session, item_id: str) -> None:
     gravar_item(db, item, banco=banco)
     for c in contas:
         _gravar_conta(db, item_id, banco, c)
-        _gravar_foto_do_dia(db, c, dia)
+        _gravar_foto_do_dia(db, c, dia, banco)
     for c in contas:
         _gravar_extrato(db, item_id, c)
     for i in investimentos:
