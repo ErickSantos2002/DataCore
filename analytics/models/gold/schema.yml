@@ -773,3 +773,42 @@ models:
         description: (receita com custo − cmv) ÷ receita com custo. Nulo no serviço.
       - name: cobertura_custo_pct
         description: Receita com custo ÷ receita. 0 no serviço.
+
+  - name: banco_sem_tiny
+    description: >
+      O que passou pelo banco nos últimos 180 dias e NÃO tem conta no Tiny (sem casamento
+      forte na conciliação), um por movimento, nos dois lados, com palpites para o Midas:
+      natureza (com a regra), categoria sugerida pelo histórico da contraparte no Tiny (com o
+      peso), recorrência, casamento provável e prioridade. Método no cabeçalho.
+    columns:
+      - name: transacao_id
+        data_tests: [unique, not_null]
+      - name: lado
+        description: pagar (saiu do banco) ou receber (entrou).
+        data_tests: [not_null]
+      - name: valor
+        description: Valor do movimento, sempre positivo.
+        data_tests: [not_null]
+      - name: natureza
+        description: Palpite (seed `natureza_movimento`); `natureza_regra` diz qual regra bateu.
+        data_tests: [not_null]
+      - name: categoria_sugerida
+        description: >
+          A categoria do Tiny que a contraparte mais usou no mesmo lado em 12 meses (empate:
+          maior valor). Peso em `categoria_sugerida_peso` (% das contas dela). Nula sem histórico.
+      - name: recorrente
+        description: A contraparte teve movimento sem Tiny em 3 ou mais dos últimos 6 meses.
+      - name: casamento_provavel_titulo_id
+        description: Título com casamento provável — a conta talvez já esteja no Tiny.
+      - name: prioridade
+        description: "alta: ≥ R$ 10 mil, ou ≥ R$ 1 mil há mais de 45 dias; media: ≥ R$ 1 mil; baixa."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['alta', 'media', 'baixa']
+      - name: conciliacao_rodada_em
+        description: Quando rodou a conciliação cujos casamentos valem aqui.
+      - name: ainda_nao_conciliado
+        description: Movimento de depois do dia da rodada — ainda não passou pela conciliação.
+
