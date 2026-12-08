@@ -72,6 +72,7 @@ por_categoria as (
         row_number() over (partition by lado, chave_doc
                            order by count(*) desc, sum(valor) desc)    as ordem
     from titulos
+    where categoria is not null
     group by lado, chave_doc, categoria
 
 ),
@@ -84,6 +85,7 @@ historico as (
         max(t.data_emissao)                                             as ultima_conta_no_tiny,
         max(pc.categoria)                                               as categoria_sugerida,
         max(pc.grupo_dre)                                               as grupo_dre_sugerido,
+        -- % das contas da contraparte (inclusive as sem categoria) na categoria sugerida
         round(100.0 * max(pc.contas) / count(*), 0)                     as categoria_sugerida_peso
     from titulos t
     left join por_categoria pc

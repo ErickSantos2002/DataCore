@@ -8,8 +8,10 @@
   - Universo e natureza: `stg_movimentos_banco` (o da conciliação).
   - Sem Tiny = sem casamento forte hoje (a mesma regra do `banco_sem_tiny`).
   - Lançado depois = casamento forte cuja conta foi criada no Tiny depois do movimento.
-    ⚠️ Fora as contas dos lotes de carga (05–06/09/2026 e 29/09/2026): o `created_at`
-    delas é da carga, não do lançamento — a mesma exceção do macro `caixa_projetado`.
+    ⚠️ Só para movimentos de out/2026 em diante (antes, nulo):
+    a conta lançada em dia antes disso tem o `created_at` dos lotes de carga (05–06/09 e
+    29/09/2026) e não serve; sobrariam só as lançadas com atraso, e a mediana daqueles
+    meses pareceria pior do que foi (revisão de 08/12/2026).
   - 6 meses completos + o corrente. O mês corrente ainda está aberto.
 #}
 
@@ -34,8 +36,7 @@ movimentos as (
         m.valor,
         m.forte_titulo_id is null                                       as sem_tiny,
         case
-            when t.criada_em > m.data
-             and t.criada_em not in (date '2026-09-05', date '2026-09-06', date '2026-09-29')
+            when t.criada_em > m.data and m.data >= date '2026-10-01'
                 then t.criada_em - m.data
         end                                                             as dias_ate_lancar
     from {{ ref('stg_movimentos_banco') }} m
@@ -52,8 +53,9 @@ select
     round(sum(valor), 2)                                                as valor_total,
     count(*) filter (where sem_tiny)                                    as movimentos_sem_tiny,
     round(coalesce(sum(valor) filter (where sem_tiny), 0), 2)           as valor_sem_tiny,
-    round(coalesce(sum(valor) filter (where dias_ate_lancar is not null), 0), 2)
-                                                                        as valor_lancado_depois,
+    case when mes >= date '2026-10-01' then
+        round(coalesce(sum(valor) filter (where dias_ate_lancar is not null), 0), 2)
+    end                                                                 as valor_lancado_depois,
     percentile_cont(0.5) within group (order by dias_ate_lancar)
         filter (where dias_ate_lancar is not null)                      as mediana_dias_ate_lancar,
     round(100 * coalesce(sum(valor) filter (where sem_tiny), 0) / nullif(sum(valor), 0), 1)

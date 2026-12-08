@@ -825,5 +825,8 @@ models:
         description: Sem casamento forte hoje; fecha com o `banco_sem_tiny` nos meses inteiros da janela.
         data_tests: [not_null]
       - name: mediana_dias_ate_lancar
-        description: Dias entre o movimento e a criação da conta no Tiny, nas lançadas depois.
+        description: >
+          Dias entre o movimento e a criação da conta no Tiny, nas lançadas depois. Nula antes
+          de out/2026 (como `valor_lancado_depois`): os lotes de carga de set/2026 escondem
+          as contas lançadas em dia.
 

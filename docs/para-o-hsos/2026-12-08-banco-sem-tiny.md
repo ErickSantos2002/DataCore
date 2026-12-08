@@ -34,7 +34,9 @@ quem pedir** — "quanto mais dados melhor".
 
 `movimentos`, `valor_total` (tudo que passou pelo banco), `movimentos_sem_tiny`,
 `valor_sem_tiny`, `pct_sem_tiny`, `valor_lancado_depois`, `mediana_dias_ate_lancar`
-(dias entre o movimento e a criação da conta no Tiny; fora os lotes de carga de set/2026).
+(dias entre o movimento e a criação da conta no Tiny). ⚠️ Os dois últimos são nulos antes
+de out/2026: as cargas em lote de set/2026 apagaram a data real de lançamento. A tendência
+do atraso começa em out/2026.
 
 ## O que a skill deve fazer
 
@@ -108,4 +110,4 @@ mediana exata de um grupo, filtrar `natureza` e ler a coluna direto.
   cartão R$ 176 mil, outros R$ 197 mil. R$ 3,38 mi é prioridade alta.
 - A maior pendência de fornecedor é um pagamento de logística de importação de nov, com
   sugestão 6.8 Serviços Aduaneiros (100% do histórico dele) — rodar a Consulta 1.
-- Mediana de dias até lançar (fornecedor): 21–35 dias por mês.
+- Mediana de dias até lançar: só mensurável de out/2026 em diante (ver acima).
