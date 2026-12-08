@@ -608,6 +608,25 @@ models:
           mês e por grupo em `dre_mensal_reconcilia_com_o_balancete`.
         data_tests: [not_null]
 
+  - name: caixa_saldo_inicial
+    description: >
+      Uma linha: o saldo disponível de hoje nos bancos (Open Finance), de quando é, o piso
+      de caixa sugerido pelo histórico do extrato e o dia em que a projeção começa. NULO
+      quando algum banco está parado há mais de 3 dias — nunca total parcial. Método no
+      cabeçalho do modelo.
+    columns:
+      - name: saldo_inicial
+        description: Soma do disponível dos bancos escolhidos; nulo se algum está parado (ver `saldo_motivo`).
+      - name: saldo_lido_em
+        description: O `atualizado_na_pluggy` mais antigo entre os bancos somados.
+      - name: saldo_motivo
+        description: Por que o saldo é nulo ("Itaú sem atualização desde 03/12"); nulo quando o saldo vale.
+      - name: inicio_projecao
+        description: Dia seguinte ao do saldo (fuso de São Paulo), nunca antes de hoje; sem saldo, hoje.
+        data_tests: [not_null]
+      - name: piso_sugerido
+        description: Mediana da saída do banco em 4 semanas seguidas, nas últimas 26; nulo com menos de 8 semanas de extrato.
+
   - name: caixa_semanal
     description: >
       Caixa projetado das próximas 13 semanas (a corrente e mais 12), uma linha por semana,

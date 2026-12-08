@@ -334,3 +334,29 @@ sources:
         columns:
           - name: id
             data_tests: [unique, not_null]
+
+      # ---- Open Finance (Pluggy) e conciliação — lidas pelo caixa com saldo real
+      # (spec 2026-12-08-caixa-com-saldo-real-design.md). Gravadas pelo backend.
+      - name: itens_escolhidos
+        description: >
+          View (migration 020): um item da Pluggy por banco — o mais recente não removido e
+          com conta. É a MESMA definição que a conciliação usa; não reescrever em SQL aqui.
+      - name: pluggy_contas
+        description: Contas de cada item; `tipo` = BANK (corrente) ou CREDIT (cartão).
+      - name: pluggy_saldos_diarios
+        description: >
+          Foto diária do saldo por conta. `disponivel` vem calculado pelo backend com a regra
+          da aba Bancos (nulo em cartão e nas fotos de antes de 08/12/2026). ⚠️ A foto é
+          regravada a cada sincronização, mesmo com o item em erro: frescor se mede por
+          `itens_escolhidos.atualizado_na_pluggy`, não por `dia`/`lido_em`.
+      - name: pluggy_transacoes
+        description: >
+          Extrato. `valor_caixa`: entrada positiva, saída negativa. `classe`: externo,
+          interno (entre contas nossas), aplicacao, fatura_cartao, socio.
+      - name: conciliacao_rodadas
+        description: Uma linha por execução do job `conciliar_bancos`.
+      - name: conciliacao_casamentos
+        description: >
+          Pares extrato × título da ÚLTIMA rodada (regravada inteira a cada execução).
+          `lado` receber/pagar; `titulo_id` = id de tiny.contas_receber/contas_pagar;
+          `forca` forte/provavel.
