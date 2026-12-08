@@ -877,3 +877,133 @@ def indicadores(db: Session, hoje: date, *, mes_inicio: Optional[str] = None, me
         media_12_meses=(sum(m.inadimplente for m in ultimos) / soma_v) if soma_v else None,
         opcoes=opcoes_dos_filtros(db),
     )
+
+
+# ─────────────────────────────────────────────────────────────── fila do dia
+# Quem cobrar hoje, por quê. Spec: docs/superpowers/specs/2026-12-08-fila-e-semana-design.md
+
+#: Quantas empresas a fila devolve.
+TAMANHO_DA_FILA = 15
+#: Sem contato há mais que isto entra no motivo `sem_contato`; quebrada mais velha que isto
+#: deixa de ser prioridade (cai no `sem_contato`).
+DIAS_SEM_CONTATO = 7
+#: Status que só entram na fila pelos motivos de promessa.
+STATUS_FORA_DO_SEM_CONTATO = ("promessa", "negociacao", "contestado", "juridico", "perda")
+#: Status em que "virou inadimplente" não é novidade a cobrar.
+STATUS_FORA_DO_VIROU = ("contestado", "juridico", "perda")
+
+MOTIVOS_DA_FILA = ("promessa_hoje", "promessa_quebrada", "virou_inadimplente", "sem_contato")
+
+
+def ultimo_dia_util(hoje: date) -> date:
+    """O dia útil anterior a `hoje` (seg–sex; feriado não conta — decisão de 08/12/2026)."""
+    from datetime import timedelta
+
+    d = hoje - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+class ItemDaFila(BaseModel):
+    empresa: str
+    nome: str
+    documento: Optional[str]
+    motivo: str
+    explicacao: str
+    valor_vencido: float
+    valor_inadimplente: float
+    titulos: int
+    maior_atraso: int
+    status: Optional[str]
+    promessa_data: Optional[date]
+    ultimo_contato: Optional[datetime]
+    fone: Optional[str]
+    email: Optional[str]
+
+
+class FilaDoDia(BaseModel):
+    dia: date
+    itens: List[ItemDaFila]
+    total_candidatos: int
+
+
+SQL_FILA = f"""
+, candidatos AS (
+    SELECT e.*,
+           {STATUS_DA_EMPRESA} AS status,
+           c.promessa_data, c.ultimo_contato_em AS ultimo_contato,
+           (SELECT max(t.atraso) FROM t WHERE t.empresa = e.empresa AND t.em_aberto
+               AND t.atraso > CAST(:carencia AS int)
+               AND t.atraso - (CAST(:hoje AS date) - CAST(:ultimo_util AS date)) <= CAST(:carencia AS int))
+               AS virou_com,
+           (SELECT array[t.cliente_fone, t.cliente_email] FROM t
+             WHERE t.empresa = e.empresa AND t.em_aberto
+             ORDER BY t.emissao DESC, t.id DESC LIMIT 1) AS contato
+    FROM empresas e
+    LEFT JOIN tiny.cobranca_ciclos c ON c.empresa = e.empresa AND c.encerrado_em IS NULL
+),
+motivados AS (
+    SELECT *,
+           CASE
+             WHEN status = 'promessa' AND promessa_data = CAST(:hoje AS date) THEN 'promessa_hoje'
+             WHEN status = 'quebrada'
+                  AND promessa_data >= CAST(:hoje AS date) - CAST(:dias_sem AS int) THEN 'promessa_quebrada'
+             WHEN virou_com IS NOT NULL
+                  AND COALESCE(status, '') <> ALL(CAST(:fora_virou AS text[])) THEN 'virou_inadimplente'
+             WHEN valor_inadimplente > 0
+                  AND COALESCE(status, '') <> ALL(CAST(:fora_sem AS text[]))
+                  AND (ultimo_contato IS NULL
+                       OR CAST((ultimo_contato AT TIME ZONE 'America/Sao_Paulo') AS date)
+                          < CAST(:hoje AS date) - CAST(:dias_sem AS int)) THEN 'sem_contato'
+           END AS motivo
+    FROM candidatos
+)
+SELECT *, count(*) OVER () AS total
+FROM motivados
+WHERE motivo IS NOT NULL
+ORDER BY CASE motivo WHEN 'promessa_hoje' THEN 1 WHEN 'promessa_quebrada' THEN 2
+                     WHEN 'virou_inadimplente' THEN 3 ELSE 4 END,
+         CASE WHEN motivo = 'sem_contato' THEN valor_inadimplente ELSE valor_vencido END DESC,
+         empresa
+LIMIT CAST(:tamanho AS int)
+"""
+
+
+def _reais(v: float) -> str:
+    return "R$ " + f"{v:,.0f}".replace(",", ".")
+
+
+def _explicacao(l) -> str:
+    titulos = f"{l['titulos']} título{'s' if l['titulos'] != 1 else ''}"
+    if l["motivo"] == "promessa_hoje":
+        return f"prometeu pagar hoje; {_reais(float(l['valor_vencido']))} vencidos em {titulos}"
+    if l["motivo"] == "promessa_quebrada":
+        return (f"promessa para {l['promessa_data']:%d/%m} venceu sem pagamento; "
+                f"{_reais(float(l['valor_vencido']))} vencidos em {titulos}")
+    if l["motivo"] == "virou_inadimplente":
+        return (f"passou de {CARENCIA_DIAS} dias de atraso desde o último dia útil; "
+                f"{_reais(float(l['valor_vencido']))} vencidos em {titulos}, o mais velho com {l['maior_atraso']} dias")
+    quando = (f"último contato em {l['ultimo_contato']:%d/%m}" if l["ultimo_contato"]
+              else "nunca foi contatada")
+    return (f"{_reais(float(l['valor_inadimplente']))} inadimplentes em {titulos}, "
+            f"{l['maior_atraso']} dias no mais velho; {quando}")
+
+
+def fila_do_dia(db: Session, hoje: date) -> FilaDoDia:
+    p = {**params_base(hoje), "ultimo_util": ultimo_dia_util(hoje), "dias_sem": DIAS_SEM_CONTATO,
+         "fora_sem": list(STATUS_FORA_DO_SEM_CONTATO), "fora_virou": list(STATUS_FORA_DO_VIROU),
+         "tamanho": TAMANHO_DA_FILA}
+    linhas = db.execute(text(SQL_BASE + SQL_FILA), p).mappings().all()
+    itens = []
+    for l in linhas:
+        contato = l["contato"] or [None, None]
+        itens.append(ItemDaFila(
+            empresa=l["empresa"], nome=l["nome"] or "",
+            documento=documento_exibido(l["empresa"], l["filiais"], l["cnpj_unico"]),
+            motivo=l["motivo"], explicacao=_explicacao(l),
+            valor_vencido=float(l["valor_vencido"]), valor_inadimplente=float(l["valor_inadimplente"]),
+            titulos=l["titulos"], maior_atraso=l["maior_atraso"], status=l["status"],
+            promessa_data=l["promessa_data"], ultimo_contato=l["ultimo_contato"],
+            fone=contato[0], email=contato[1]))
+    return FilaDoDia(dia=hoje, itens=itens, total_candidatos=linhas[0]["total"] if linhas else 0)

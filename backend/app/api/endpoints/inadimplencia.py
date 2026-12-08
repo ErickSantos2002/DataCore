@@ -119,6 +119,13 @@ def pagos_no_banco(usuario: Usuario = Depends(FINANCEIRO), db: Session = Depends
     return consultas.pagos_no_banco(db, hoje_na_empresa(), diretoria=usuario.id in DIRETORIA_IDS)
 
 
+@router.get("/fila-do-dia", response_model=consultas.FilaDoDia)
+def fila_do_dia(_u: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
+    """Quem cobrar hoje e por quê: até 15 empresas (promessa de hoje ou quebrada, virou
+    inadimplente desde o último dia útil, maior valor sem contato há mais de 7 dias)."""
+    return consultas.fila_do_dia(db, hoje_na_empresa())
+
+
 @router.get("/indicadores", response_model=consultas.Indicadores)
 def indicadores(
     mes_inicio: Optional[str] = Query(None, description="AAAA-MM: vencimento a partir do 1º dia deste mês."),
