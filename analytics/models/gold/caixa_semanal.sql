@@ -8,7 +8,8 @@
   3 dias, o saldo é NULO (`saldo_motivo` diz qual) e a skill volta a pedir o saldo.
 
   **Começa depois do saldo.** A data de referência é `caixa_saldo_inicial.inicio_projecao`
-  — o dia seguinte ao do saldo (que já tem o movimento do dia), nunca antes de hoje.
+  — o dia do saldo (lido às 12h30, sem a tarde) ou o seguinte se lido depois das 18h;
+  nunca antes de hoje.
 
   **Sem contar duas vezes.** Título com casamento forte na conciliação bancária (rodada de
   até 3 dias) já está no saldo: sai do a receber e do a pagar conhecidos, e aparece em

@@ -9,9 +9,9 @@ mudança na skill `backend/skills/caixa-projetado/SKILL.md`. Spec completa no Da
 O saldo dos bancos chega agora pelo Open Finance (Pluggy). A tabela continua com uma linha
 por semana (0 a 12) e **nenhuma coluna antiga mudou de nome ou de sentido**. Mudou:
 
-1. **`data_referencia`** é o dia seguinte ao do saldo, nunca antes de hoje. O saldo já
-   contém o movimento do dia dele; a projeção começa depois. No build da tarde (14h45 de
-   Brasília) costuma ser amanhã.
+1. **`data_referencia`** é o dia do saldo (a Pluggy lê às 12h30, sem a tarde), ou o
+   seguinte se lido depois das 18h; nunca antes de hoje. Na prática, hoje. A manhã pode
+   contar duas vezes — erro no lado pessimista, de propósito.
 2. **Já resolvido no banco sai das contas.** Título aberto no Tiny que a conciliação casou
    com o extrato (casamento forte) já está no saldo: saiu do a receber e do a pagar.
    Por isso a entrada vencida esperada caiu (hoje ~R$ 165 mil a menos no acumulado): era
@@ -20,7 +20,7 @@ por semana (0 a 12) e **nenhuma coluna antiga mudou de nome ou de sentido**. Mud
 
 | Coluna | O que é |
 |---|---|
-| `saldo_inicial` | Disponível somado dos bancos (Santander com a aplicação automática). **Nulo** se algum banco não atualiza há mais de 3 dias — nunca soma parcial. |
+| `saldo_inicial` | Disponível somado dos bancos (Santander com a aplicação automática). **Nulo** se algum banco ou a conciliação não atualiza há mais de 3 dias — nunca soma parcial nem dinheiro contado duas vezes. |
 | `saldo_lido_em` | Quando o banco mais atrasado atualizou. |
 | `saldo_motivo` | Por que o saldo é nulo (ex.: "Itaú sem atualização desde 03/12"). Nulo quando vale. |
 | `saldo_projetado` | `saldo_inicial` + `fluxo_acumulado`: saldo no fim da semana. |

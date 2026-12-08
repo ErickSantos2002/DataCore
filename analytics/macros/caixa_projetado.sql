@@ -386,8 +386,14 @@ saida_estimada as (
         sum(r.valor)                                                         as ritmo,
         sum(greatest(r.valor - coalesce(a.valor, 0), 0))                     as valor
     from ritmo_saida_chave r
-    left join saida_aberta a
-      on a.semana = r.semana and a.chave_ritmo = r.chave_ritmo and a.tipo_saida = 'recorrente'
+    -- agregado antes do join: com a conciliação, a mesma chave e semana pode ter duas
+    -- linhas (paga no banco e não) e o join direto duplicaria o ritmo
+    left join (
+        select semana, chave_ritmo, sum(valor) as valor
+        from saida_aberta
+        where tipo_saida = 'recorrente'
+        group by 1, 2
+    ) a on a.semana = r.semana and a.chave_ritmo = r.chave_ritmo
     group by 1
 
 ),

@@ -612,7 +612,7 @@ models:
     description: >
       Uma linha: o saldo disponível de hoje nos bancos (Open Finance), de quando é, o piso
       de caixa sugerido pelo histórico do extrato e o dia em que a projeção começa. NULO
-      quando algum banco está parado há mais de 3 dias — nunca total parcial. Método no
+      quando algum banco ou a conciliação está parado há mais de 3 dias — nunca total parcial. Método no
       cabeçalho do modelo.
     columns:
       - name: saldo_inicial
@@ -622,7 +622,7 @@ models:
       - name: saldo_motivo
         description: Por que o saldo é nulo ("Itaú sem atualização desde 03/12"); nulo quando o saldo vale.
       - name: inicio_projecao
-        description: Dia seguinte ao do saldo (fuso de São Paulo), nunca antes de hoje; sem saldo, hoje.
+        description: O dia do saldo (fuso de São Paulo), ou o seguinte se lido depois das 18h; nunca antes de hoje; sem saldo, hoje.
         data_tests: [not_null]
       - name: piso_sugerido
         description: Mediana da saída do banco em 4 semanas seguidas, nas últimas 26; nulo com menos de 8 semanas de extrato.

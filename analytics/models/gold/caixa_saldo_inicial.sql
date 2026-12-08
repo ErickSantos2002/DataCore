@@ -18,9 +18,15 @@
 
   ## Início da projeção
 
-  O saldo já contém o que entrou e saiu no dia dele: a projeção começa no dia SEGUINTE ao
-  do saldo (no fuso de São Paulo). Build das 05:00 UTC (saldo de ontem) → começa hoje;
-  build da tarde (saldo de hoje) → começa amanhã. Sem saldo, `current_date`, como antes.
+  A Pluggy sincroniza às 12h30 (São Paulo): o saldo tem a manhã, não a tarde. Lido antes
+  das 18h, a projeção começa no PRÓPRIO dia do saldo — a manhã conta de novo (pessimista;
+  o que a conciliação casou já sai); lido depois das 18h, começa no dia seguinte. Nunca
+  antes de hoje. Sem saldo, `current_date`, como antes. (Revisão de 08/12/2026: começar no
+  dia seguinte perdia a tarde inteira, no lado otimista.)
+
+  **Conciliação parada também anula o saldo.** Se a última rodada da conciliação tem mais
+  de 3 dias, nada sai da projeção por "já pago no banco" e o saldo contaria esse dinheiro
+  duas vezes: `saldo_inicial` nulo, com motivo.
 
   ## Piso sugerido
 
@@ -96,6 +102,15 @@ saldo as (
 
 ),
 
+-- a conciliação tira da projeção o que já está no saldo; sem rodada recente, o saldo
+-- contaria de novo o que ainda está aberto no Tiny — então ele não vale
+conciliacao as (
+
+    select max(iniciada_em) as ultima_rodada
+    from {{ source('operacao', 'conciliacao_rodadas') }}
+
+),
+
 saidas_semanais as (
 
     select date_trunc('week', t.data)::date as semana, -sum(t.valor_caixa) as saida
@@ -135,21 +150,33 @@ piso as (
 )
 
 select
-    case when s.fresco and s.bancos_n > 0 then s.soma end               as saldo_inicial,
+    case when s.fresco and s.bancos_n > 0 and k.conciliada then s.soma end as saldo_inicial,
     s.lido_em                                                           as saldo_lido_em,
     case
         when s.bancos_n = 0 or s.bancos_n is null then 'nenhum banco conectado'
         when not s.fresco then s.motivo
+        when not k.conciliada then 'conciliação sem rodada desde '
+             || coalesce(to_char(k.ultima_rodada at time zone 'America/Sao_Paulo', 'DD/MM'), 'nunca')
     end                                                                 as saldo_motivo,
     s.bancos                                                            as bancos_somados,
     case
-        when s.fresco and s.bancos_n > 0
-            -- saldo de 2-3 dias atrás (ainda fresco) não volta a projeção para o passado:
-            -- o macro trata `data_ref` como "hoje" (vencido, ritmo)
-            then greatest((s.lido_em at time zone 'America/Sao_Paulo')::date + 1, current_date)
+        when s.fresco and s.bancos_n > 0 and k.conciliada
+            -- saldo lido antes das 18h (a sincronização é às 12h30) não tem a tarde: a
+            -- projeção começa no próprio dia — o erro fica no lado pessimista. Saldo de
+            -- 2-3 dias atrás não volta a projeção para o passado.
+            then greatest(
+                     (s.lido_em at time zone 'America/Sao_Paulo')::date
+                     + case when extract(hour from s.lido_em at time zone 'America/Sao_Paulo') >= 18
+                            then 1 else 0 end,
+                     current_date)
         else current_date
     end                                                                 as inicio_projecao,
     case when p.semanas_de_extrato >= 8 then round(p.mediana::numeric, 2) end as piso_sugerido,
     p.semanas_de_extrato
 from saldo s
 cross join piso p
+cross join (
+    select ultima_rodada,
+           coalesce(ultima_rodada >= now() - interval '{{ frescor_dias }} days', false) as conciliada
+    from conciliacao
+) k
