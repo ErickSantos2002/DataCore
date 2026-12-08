@@ -889,3 +889,27 @@ models:
       - name: fora_dos_baldes
         description: Dinheiro com lado trocado (estorno de fornecedor, devolução a cliente) que não cai em par nenhum.
 
+  - name: saidas_fora_do_padrao
+    description: >
+      Alertas sobre as saídas do banco (últimos 90 dias), um por linha: duplicidade,
+      contraparte nova, acima do normal da contraparte, pessoa física com valor alto,
+      recorrente que faltou e natureza fora da curva no mês. Cada um com o normal, o desvio
+      e uma frase pronta. Não afirma erro — é "olhe isto". Regras no cabeçalho.
+    columns:
+      - name: alerta_id
+        data_tests: [unique, not_null]
+      - name: tipo
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['duplicidade', 'contraparte_nova', 'acima_do_normal', 'pessoa_fisica_alta',
+                         'recorrente_faltou', 'natureza_fora_da_curva']
+      - name: gravidade
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['alta', 'media']
+      - name: explicacao
+        description: Frase pronta para o Midas citar.
+        data_tests: [not_null]
+

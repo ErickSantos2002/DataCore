@@ -1,0 +1,15 @@
+-- Coerência dos alertas: duplicidade sempre aponta a saída anterior; alerta de mês nunca
+-- tem movimento; alerta de movimento sempre tem.
+{{ config(severity = 'error') }}
+
+select alerta_id, tipo, 'duplicidade sem relacionado' as problema
+from {{ ref('saidas_fora_do_padrao') }}
+where tipo = 'duplicidade' and relacionado_transacao_id is null
+union all
+select alerta_id, tipo, 'alerta de mês com movimento'
+from {{ ref('saidas_fora_do_padrao') }}
+where tipo in ('recorrente_faltou', 'natureza_fora_da_curva') and transacao_id is not null
+union all
+select alerta_id, tipo, 'alerta de movimento sem movimento'
+from {{ ref('saidas_fora_do_padrao') }}
+where tipo not in ('recorrente_faltou', 'natureza_fora_da_curva') and transacao_id is null
