@@ -856,3 +856,21 @@ models:
               arguments:
                 values: ['tiny', 'categoria_sugerida', 'natureza', 'sem_classificacao', 'classe']
 
+  - name: caixa_x_competencia_mensal
+    description: >
+      Um mês por linha: banco (`caixa_mensal_realizado`) × papel (`dre_mensal`) em pares que
+      medem a mesma coisa, com a diferença (banco − papel). Resultado comparado SEM o CMV
+      (não passa no banco); importação em par próprio. Só comparar mês com `mes_completo`, e
+      ler junto os `pct_saida_*` (o lado banco é em boa parte palpite).
+    columns:
+      - name: mes
+        data_tests: [not_null]
+      - name: mes_completo
+        description: Mês terminado e com todos os bancos cobertos pelo extrato.
+      - name: resultado_caixa
+        description: entradas de clientes − saídas operacionais − impostos − tarifas, pelo banco.
+      - name: resultado_papel_sem_cmv
+        description: "`resultado + cmv` do `dre_mensal`: o resultado do papel comparável ao do banco."
+      - name: variacao_saldo
+        description: Tudo que entrou menos tudo que saiu das contas correntes no mês (fora transferência entre contas nossas).
+
