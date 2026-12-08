@@ -830,3 +830,29 @@ models:
           de out/2026 (como `valor_lancado_depois`): os lotes de carga de set/2026 escondem
           as contas lançadas em dia.
 
+  - name: caixa_mensal_realizado
+    description: >
+      O mês pelo banco (regime de caixa): entradas e saídas das contas correntes por linha
+      do DRE e origem da classificação (tiny, categoria_sugerida, natureza,
+      sem_classificacao, classe). Fecha com o extrato. `mes_completo` = mês terminado com
+      todos os bancos cobertos. Método no cabeçalho.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "mes || '|' || lado || '|' || linha_dre || '|' || origem"
+    columns:
+      - name: mes
+        data_tests: [not_null]
+      - name: lado
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['entrada', 'saida']
+      - name: linha_dre
+        data_tests: [not_null]
+      - name: origem
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['tiny', 'categoria_sugerida', 'natureza', 'sem_classificacao', 'classe']
+
