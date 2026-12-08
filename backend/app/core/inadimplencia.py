@@ -636,14 +636,26 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
     )
 
 
-def titulos_da_empresa(db: Session, hoje: date, empresa: str) -> List[ContaDaTela]:
-    """Os títulos em aberto da empresa, vencidos e a vencer, no formato da tela de Contas."""
+class TituloDaCobranca(ContaDaTela):
+    """Título do modal: o da tela de Contas mais o que a conciliação sabe dele."""
+    #: pago no banco (casamento forte), ainda sem baixa no Tiny — a tela mostra riscado
+    pago_no_banco_em: Optional[date] = None
+    #: casamento provável: segue cobrado, com o aviso "possível pagamento em DD/MM"
+    possivel_pagamento_em: Optional[date] = None
+
+
+def titulos_da_empresa(db: Session, hoje: date, empresa: str) -> List[TituloDaCobranca]:
+    """Os títulos em aberto da empresa, vencidos e a vencer, no formato da tela de Contas,
+    mais os pagos no banco sem baixa no Tiny (marcados)."""
     p = {**params_base(hoje), "empresa": empresa, "nao_vencem": SITUACOES_QUE_NAO_VENCEM}
-    sql = (SQL_BASE + "SELECT " + COLUNAS_DA_TELA.format(campo_emissao="data")
-           + ", forma_pagamento, portador FROM tiny.contas_receber"
-           " WHERE id IN (SELECT id FROM t WHERE empresa = :empresa AND em_aberto)"
+    sql = (SQL_BASE + ", banco_da_empresa AS (SELECT id AS b_id, pago_banco_em, possivel_pagamento_em"
+           " FROM t WHERE empresa = :empresa AND (em_aberto OR pago_no_banco))"
+           " SELECT " + COLUNAS_DA_TELA.format(campo_emissao="data")
+           + ", forma_pagamento, portador, bde.pago_banco_em AS pago_no_banco_em,"
+           " bde.possivel_pagamento_em FROM tiny.contas_receber"
+           " JOIN banco_da_empresa bde ON bde.b_id = contas_receber.id"
            " ORDER BY vencimento, id")
-    return [ContaDaTela(**dict(l)) for l in db.execute(text(sql), p).mappings()]
+    return [TituloDaCobranca(**dict(l)) for l in db.execute(text(sql), p).mappings()]
 
 
 # ─────────────────────────────────────────────────────────────── indicadores

@@ -113,8 +113,12 @@ def sincronizar(db: Session, hoje: date) -> dict:
                 valor=n["valor_inadimplente"])
         contagem["abertos"] += 1
 
+    # `pelo_banco`: o que zerou o vencido foi pagamento no banco ainda sem baixa no Tiny.
     quitados = db.execute(text(SQL_BASE + """
-        SELECT c.id, c.status FROM tiny.cobranca_ciclos c
+        SELECT c.id, c.status,
+               EXISTS (SELECT 1 FROM t WHERE t.empresa = c.empresa AND t.pago_no_banco
+                          AND t.vencimento < CAST(:hoje AS date)) AS pelo_banco
+        FROM tiny.cobranca_ciclos c
         WHERE c.encerrado_em IS NULL
           AND NOT EXISTS (SELECT 1 FROM empresas e WHERE e.empresa = c.empresa)
     """), p).mappings().all()
@@ -126,7 +130,9 @@ def sincronizar(db: Session, hoje: date) -> dict:
         if fechado is None:
             continue
         _evento(db, c["id"], por=SISTEMA, tipo="sistema", status_anterior=c["status"],
-                status_novo="pago", anotacao="Sem títulos vencidos no Tiny.", valor=0)
+                status_novo="pago", valor=0,
+                anotacao=("Pago no banco (falta baixa no Tiny)." if c["pelo_banco"]
+                          else "Sem títulos vencidos no Tiny."))
         contagem["pagos"] += 1
 
     quebradas = db.execute(text("""
@@ -145,7 +151,7 @@ def sincronizar(db: Session, hoje: date) -> dict:
         _evento(db, c["id"], por=SISTEMA, tipo="sistema", status_anterior="promessa",
                 status_novo="quebrada", promessa_data=c["promessa_data"],
                 promessa_valor=c["promessa_valor"],
-                anotacao=f"Promessa para {c['promessa_data']:%d/%m/%Y} venceu sem pagamento no Tiny.",
+                anotacao=f"Promessa para {c['promessa_data']:%d/%m/%Y} venceu sem pagamento no Tiny nem no banco.",
                 valor=valores.get("valor_inadimplente"))
         contagem["quebradas"] += 1
     return contagem

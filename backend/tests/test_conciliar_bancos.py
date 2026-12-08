@@ -187,3 +187,61 @@ def test_job_espera_a_trava_de_outra_rodada(engine, extrato, titulos):
         outra.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": TRAVA})
         fio.join(10)
     assert not fio.is_alive() and len(resultado) == 1
+
+
+# ─────────────────────────────────────────────── cobrança depois da rodada (entrega 3)
+
+def _main_com(monkeypatch, sincronizar):
+    import contextlib
+    import types
+
+    from app.jobs import conciliar_bancos
+    from app.services import cobranca
+
+    registro = types.SimpleNamespace(contagens=None, falhou=False, erros=None, detalhe=None)
+
+    @contextlib.contextmanager
+    def registrar(*_a, **_k):
+        yield registro
+
+    class SessaoFalsa:
+        commits = rollbacks = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def commit(self):
+            SessaoFalsa.commits += 1
+
+        def rollback(self):
+            SessaoFalsa.rollbacks += 1
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(conciliar_bancos, "registrar_execucao", registrar)
+    monkeypatch.setattr(conciliar_bancos, "SessionLocal", SessaoFalsa)
+    monkeypatch.setattr(conciliar_bancos, "conciliar_agora", lambda db: 7)
+    monkeypatch.setattr(cobranca, "sincronizar", sincronizar)
+    return conciliar_bancos.main([]), registro, SessaoFalsa
+
+
+def test_conciliar_bancos_sincroniza_cobranca(monkeypatch):
+    codigo, registro, sessao = _main_com(
+        monkeypatch, lambda db, hoje: {"abertos": 0, "pagos": 3, "quebradas": 0})
+    assert codigo == 0 and sessao.commits == 1
+    assert registro.contagens == {"rodada": 7, "cobrança: abertos": 0, "cobrança: pagos": 3,
+                                  "cobrança: quebradas": 0}
+
+
+def test_conciliar_bancos_segue_se_a_cobranca_falha(monkeypatch):
+    def quebra(db, hoje):
+        raise RuntimeError("banco fora")
+
+    codigo, registro, sessao = _main_com(monkeypatch, quebra)
+    assert codigo == 0 and sessao.rollbacks == 1 and not registro.falhou
+    assert registro.contagens["cobrança: falhou"] == 1
+    assert "banco fora" in registro.detalhe

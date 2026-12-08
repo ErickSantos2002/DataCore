@@ -3,7 +3,7 @@
 Spec: docs/superpowers/specs/2026-12-08-cobranca-pela-conciliacao-design.md
 Dados fictícios — repo público.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import text
@@ -43,6 +43,7 @@ def limpa(engine):
 def db(engine):
     with Session(engine) as sessao:
         yield sessao
+        sessao.rollback()
 
 
 def _pagina(db):
@@ -128,3 +129,87 @@ def test_safra_usa_data_do_banco(db, contas, engine, dias_depois, conta):
     tid = contas(nome="Beta", doc=DOC, venceu_ha=200, valor=500)
     pagar_no_banco(engine, tid, HOJE - timedelta(days=200 - dias_depois))
     assert (float(_safra(db)["safra_inadimplente"]) == 500) is conta
+
+
+# ─────────────────────────────────────────────── ciclo de cobrança e modal (Task 2)
+
+def _anotacoes(db):
+    return [a for (a,) in db.execute(text(
+        "SELECT anotacao FROM tiny.cobranca_eventos ORDER BY id")).all()]
+
+
+def _ciclos(db):
+    return db.execute(text("SELECT status, encerrado_em IS NOT NULL FROM tiny.cobranca_ciclos"
+                           " ORDER BY id")).all()
+
+
+def test_ciclo_fecha_com_anotacao_do_banco(db, contas, engine):
+    from app.services.cobranca import sincronizar
+
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    sincronizar(db, HOJE)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=2))
+    assert sincronizar(db, HOJE)["pagos"] == 1
+    assert _ciclos(db) == [("pago", True)]
+    assert _anotacoes(db)[-1] == "Pago no banco (falta baixa no Tiny)."
+
+
+def test_ciclo_fecha_pelo_tiny_mantem_anotacao_antiga(db, contas, engine):
+    from app.services.cobranca import sincronizar
+
+    contas(doc=DOC, venceu_ha=40, valor=500)
+    sincronizar(db, HOJE)
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET situacao = 'pago', saldo = 0,"
+                       " liquidacao = CURRENT_DATE"))
+    sincronizar(db, HOJE)
+    assert _anotacoes(db)[-1] == "Sem títulos vencidos no Tiny."
+
+
+def test_quebra_diz_tiny_nem_banco(db, contas):
+    from app.services.cobranca import NovoEvento, Promessa, registrar_evento, sincronizar
+
+    contas(doc=DOC, venceu_ha=40, valor=500)
+    sincronizar(db, HOJE)
+    registrar_evento(db, HOJE, "22222222", NovoEvento(
+        ocorrido_em=datetime.now(timezone.utc), canal="telefone", status_novo="promessa",
+        promessa=Promessa(data=HOJE)), "erick")
+    sincronizar(db, HOJE + timedelta(days=1))
+    assert _anotacoes(db)[-1] == (
+        f"Promessa para {HOJE:%d/%m/%Y} venceu sem pagamento no Tiny nem no banco.")
+
+
+def test_titulo_perde_casamento_reabre(db, contas, engine):
+    from app.services.cobranca import sincronizar
+
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    sincronizar(db, HOJE)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=2))
+    sincronizar(db, HOJE)
+    db.commit()  # o TRUNCATE espera os locks de leitura da sessão
+    limpar_conciliacao(engine)
+    assert sincronizar(db, HOJE)["abertos"] == 1
+    assert _ciclos(db) == [("pago", True), ("sem_contato", False)]
+
+
+def test_empresa_mista(db, contas, engine):
+    from app.core.inadimplencia import titulos_da_empresa, valores_da_empresa
+
+    a = contas(doc=DOC, venceu_ha=50, valor=500)
+    b = contas(doc=DOC, venceu_ha=40, valor=300)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=45))
+    assert float(valores_da_empresa(db, HOJE, "22222222")["valor_inadimplente"]) == 300
+    titulos = {t.id: t for t in titulos_da_empresa(db, HOJE, "22222222")}
+    assert set(titulos) == {a, b}
+    assert titulos[a].pago_no_banco_em == HOJE - timedelta(days=45)
+    assert titulos[b].pago_no_banco_em is None
+
+
+def test_titulo_provavel_vem_com_aviso(db, contas, engine):
+    from app.core.inadimplencia import titulos_da_empresa
+
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
+    [t] = titulos_da_empresa(db, HOJE, "22222222")
+    assert t.possivel_pagamento_em == HOJE - timedelta(days=3)
+    assert t.pago_no_banco_em is None

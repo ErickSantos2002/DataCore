@@ -131,6 +131,29 @@ def conciliar_agora(db) -> int:
     return rodada
 
 
+def _sincronizar_cobranca(registro) -> dict:
+    """Acerta os ciclos da Inadimplência com a rodada nova: quem pagou no banco fecha no
+    mesmo dia, sem esperar a próxima carga de contas. Falha aqui NÃO derruba a rodada (já
+    gravada); fica no detalhe da execução, como no `extrair_contas`."""
+    try:
+        # importado aqui dentro: erro de import da cobrança nunca derruba a conciliação
+        from app.core.inadimplencia import hoje_na_empresa
+        from app.services import cobranca
+
+        with SessionLocal() as db:
+            try:
+                mudancas = cobranca.sincronizar(db, hoje_na_empresa())
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+        return {f"cobrança: {acao}": n for acao, n in mudancas.items()}
+    except Exception as erro:                                  # noqa: BLE001
+        logger.exception("sincronização da cobrança falhou")
+        registro.detalhe = f"Sincronização da cobrança falhou: {erro}"
+        return {"cobrança: falhou": 1}
+
+
 def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s",
                         datefmt="%H:%M:%S", stream=sys.stdout)
@@ -138,7 +161,7 @@ def main(argv=None) -> int:
         try:
             with SessionLocal() as db:
                 rodada = conciliar_agora(db)
-            registro.contagens = {"rodada": rodada}
+            registro.contagens = {"rodada": rodada, **_sincronizar_cobranca(registro)}
             return 0
         except Exception as erro:                              # noqa: BLE001
             logger.error("conciliação falhou: %s", erro)

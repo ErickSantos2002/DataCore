@@ -17,7 +17,6 @@ from starlette.exceptions import HTTPException as ErroDoStarlette
 
 from app.core import inadimplencia as consultas
 from app.core.inadimplencia import hoje_na_empresa
-from app.core.contas_agregado import ContaDaTela
 from app.core.paginacao import limite_query, offset_query
 from app.core.security import PAPEIS_FINANCEIRO, exigir_papeis
 from app.models.database import SessionLocal
@@ -108,7 +107,7 @@ def detalhe(empresa: str, _u: Usuario = Depends(FINANCEIRO), db: Session = Depen
     return _detalhe_ou_404(db, empresa)
 
 
-@router.get("/empresas/{empresa}/titulos", response_model=List[ContaDaTela])
+@router.get("/empresas/{empresa}/titulos", response_model=List[consultas.TituloDaCobranca])
 def titulos(empresa: str, _u: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
     return consultas.titulos_da_empresa(db, hoje_na_empresa(), empresa)
 
