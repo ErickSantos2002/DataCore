@@ -17,6 +17,8 @@ from app.core.config import settings
 from app.core.security import ROTAS_DO_AGENTE
 from tests.semente_contas import contas, tabela_contas  # noqa: F401
 from tests.test_inadimplencia_api import ROTAS_GET, _contato, limpa, tabelas  # noqa: F401
+from tests.semente_conciliacao import conciliacao_pronta  # noqa: F401
+from tests.test_pluggy_sincronizacao import migration_018  # noqa: F401
 
 CHAVE = Ed25519PrivateKey.generate()
 PEM_PUBLICO = CHAVE.public_key().public_bytes(

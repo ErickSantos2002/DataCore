@@ -7,13 +7,15 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from tests.semente_contas import contas, tabela_contas  # noqa: F401
+from tests.semente_conciliacao import conciliacao_pronta  # noqa: F401
+from tests.test_pluggy_sincronizacao import migration_018  # noqa: F401
 from tests.test_inadimplencia_migracao import rodar_migracao
 
 HOJE = date.today()
 
 
 @pytest.fixture(scope="module", autouse=True)
-def tabelas_de_cobranca(engine):
+def tabelas_de_cobranca(engine, conciliacao_pronta):  # noqa: F811 — o SQL_BASE lê a conciliação
     # As consultas fazem LEFT JOIN nas tabelas da cobrança: o módulo não pode depender
     # da ordem em que o pytest roda os arquivos.
     with engine.begin() as conn:

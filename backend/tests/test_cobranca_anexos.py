@@ -11,6 +11,8 @@ import pytest
 from sqlalchemy import text
 
 from tests.semente_contas import contas, tabela_contas  # noqa: F401
+from tests.semente_conciliacao import conciliacao_pronta  # noqa: F401
+from tests.test_pluggy_sincronizacao import migration_018  # noqa: F401
 from tests.test_inadimplencia_migracao import rodar_migracao
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -21,7 +23,7 @@ MB = 1024 * 1024
 
 
 @pytest.fixture(scope="module", autouse=True)
-def tabelas(engine):
+def tabelas(engine, conciliacao_pronta):  # noqa: F811 — o SQL_BASE lê a conciliação
     with engine.begin() as conn:
         conn.execute(text(
             "CREATE TABLE IF NOT EXISTS tiny.configuracoes ("

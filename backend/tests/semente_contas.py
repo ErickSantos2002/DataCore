@@ -49,7 +49,7 @@ def tabela_contas(engine):
 
 @pytest.fixture
 def contas(tabela_contas):
-    """`contas(...)` insere um título; os dias são relativos a HOJE."""
+    """`contas(...)` insere um título e devolve o id; os dias são relativos a HOJE."""
     with tabela_contas.begin() as conn:
         conn.execute(text("TRUNCATE tiny.contas_receber RESTART IDENTITY"))
 
@@ -67,15 +67,15 @@ def contas(tabela_contas):
             saldo = 0 if situacao == "pago" else valor
         i = next(_ids)
         with tabela_contas.begin() as conn:
-            conn.execute(text(
+            return conn.execute(text(
                 "INSERT INTO tiny.contas_receber (id_tiny, data, vencimento, valor, saldo, situacao,"
                 " liquidacao, cliente_nome, cliente_cpf_cnpj, cliente_fone, cliente_email,"
                 " excluida_na_origem_em, categoria, forma_pagamento, cliente_uf)"
                 " VALUES (:i, :e, :v, :valor, :saldo, :s, :l, :n, :d, '(11) 0000-0000',"
-                " 'financeiro@exemplo.com', :x, :cat, :forma, :uf)"
+                " 'financeiro@exemplo.com', :x, :cat, :forma, :uf) RETURNING id"
             ), {"i": 100000 + i, "e": vencimento - timedelta(days=emissao_ha or 10),
                 "v": vencimento, "valor": valor, "saldo": saldo, "s": situacao,
                 "l": liquidacao, "n": nome, "d": doc,
                 "x": date.today() if excluida else None,
-                "cat": categoria, "forma": forma_pagamento, "uf": uf})
+                "cat": categoria, "forma": forma_pagamento, "uf": uf}).scalar_one()
     return _inserir

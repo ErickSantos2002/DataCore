@@ -26,6 +26,10 @@ from app.core.contas_agregado import (
 #: Até aqui é atraso; depois, inadimplência. Decisão do Erick (padrão de mercado).
 CARENCIA_DIAS = 30
 
+#: Rodada da conciliação mais velha que isto não tira título da cobrança (Pluggy fora do ar,
+#: banco desconectado): tudo volta a contar como aberto. Decisão de 08/12/2026.
+FRESCOR_DA_CONCILIACAO_DIAS = 3
+
 #: As faixas de atraso, em dias, inclusivas. `None` é sem teto.
 FAIXAS = {"atraso": (1, 30), "31_60": (31, 60), "61_90": (61, 90), "90_mais": (91, None)}
 
@@ -59,6 +63,7 @@ def params_base(hoje: date) -> dict:
         "quitadas": QUITADAS_A_RECEBER,
         "canceladas": SITUACOES_CANCELADAS,
         "carencia": CARENCIA_DIAS,
+        "frescor": FRESCOR_DA_CONCILIACAO_DIAS,
         # sem recorte de títulos: tudo nulo
         "tit_campo": "vencimento", "tit_ini": None, "tit_fim": None,
         "tit_categorias": None, "tit_formas": None, "tit_ufs": None, "tit_nome": None, "tit_doc": None,
@@ -138,14 +143,26 @@ def params_do_recorte(hoje: date, *, status: Optional[List[str]] = None, faixa: 
 # A chave da empresa: raiz do CNPJ (8 dígitos), CPF inteiro, ou o nome normalizado.
 # `CAST` e nunca o cast com dois-pontos — ver o aviso em `contas_agregado._clausulas`.
 SQL_BASE = """
-WITH titulos AS (
+WITH banco AS (
+    -- Casamentos da conciliação (entrega 3 do Open Finance): só da rodada com até
+    -- `:frescor` dias e com o movimento ainda no extrato (a data dele é a do pagamento).
+    SELECT cas.titulo_id, cas.forca, cas.transacao_id, mov.data AS data_banco
+      FROM operacao.conciliacao_casamentos cas
+      JOIN operacao.conciliacao_rodadas rod ON rod.id = cas.rodada_id
+           AND rod.iniciada_em >= now() - make_interval(days => CAST(:frescor AS int))
+      JOIN operacao.pluggy_transacoes mov ON mov.transacao_id = cas.transacao_id
+     WHERE cas.lado = 'receber'
+),
+crus AS (
     SELECT id, data AS emissao, vencimento, liquidacao, situacao,
            cliente_nome, cliente_cpf_cnpj, cliente_fone, cliente_email,
            COALESCE(valor, 0) AS valor,
            COALESCE(saldo, 0) AS saldo,
            regexp_replace(COALESCE(cliente_cpf_cnpj, ''), '[^0-9]', '', 'g') AS doc,
-           lower(COALESCE(situacao, '')) = ANY(CAST(:quitadas AS text[])) AS quitada
+           lower(COALESCE(situacao, '')) = ANY(CAST(:quitadas AS text[])) AS quitada_no_tiny,
+           b.forca, b.transacao_id, b.data_banco
     FROM tiny.contas_receber
+    LEFT JOIN banco b ON b.titulo_id = contas_receber.id
     WHERE excluida_na_origem_em IS NULL
       AND lower(COALESCE(situacao, '')) <> ALL(CAST(:canceladas AS text[]))
       -- recorte opcional de títulos por vencimento ou emissão (`:tit_campo` vem de lista fechada)
@@ -168,6 +185,26 @@ WITH titulos AS (
            OR (CAST(:tit_doc AS text) IS NOT NULL
                AND regexp_replace(COALESCE(cliente_cpf_cnpj, ''), '[^0-9]', '', 'g')
                    LIKE CAST(:tit_doc AS text) || '%'))
+),
+-- Pago no banco: casamento forte e o Tiny ainda sem baixa. Conta como quitado em tudo
+-- (total, vencido, faixas, safra, ciclo), com a data do movimento como liquidação. O
+-- provável não quita: só vira aviso. Spec: 2026-12-08-cobranca-pela-conciliacao-design.md
+marcados AS (
+    SELECT *, COALESCE(forca = 'forte' AND NOT quitada_no_tiny, false) AS pago_no_banco
+    FROM crus
+),
+titulos AS (
+    SELECT id, emissao, vencimento,
+           COALESCE(liquidacao, CASE WHEN pago_no_banco THEN data_banco END) AS liquidacao,
+           situacao, cliente_nome, cliente_cpf_cnpj, cliente_fone, cliente_email,
+           valor, saldo, doc,
+           quitada_no_tiny OR pago_no_banco AS quitada,
+           pago_no_banco,
+           CASE WHEN pago_no_banco THEN data_banco END AS pago_banco_em,
+           CASE WHEN forca = 'provavel' AND NOT quitada_no_tiny THEN data_banco END
+               AS possivel_pagamento_em,
+           transacao_id
+    FROM marcados
 ),
 t AS (
     SELECT *,
