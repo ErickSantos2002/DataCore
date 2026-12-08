@@ -146,6 +146,134 @@ por_movimento as (
 
 ),
 
+-- ------------------------------------------------------------- recorrente que faltou
+recorrentes as (
+
+    select
+        chave,
+        max(contraparte_nome)                                           as contraparte_nome,
+        max(contraparte_documento)                                      as contraparte_documento,
+        max(natureza)                                                   as natureza,
+        max(banco)                                                      as banco,
+        max(descricao)                                                  as descricao,
+        count(distinct date_trunc('month', data))                       as meses,
+        percentile_cont(0.5) within group (order by extract(day from data)) as dia_costume,
+        percentile_cont(0.5) within group (order by valor)              as valor_mediano
+    from por_contraparte
+    where data >= date_trunc('month', current_date) - interval '4 months'
+      and data <  date_trunc('month', current_date)
+    group by chave
+
+),
+
+recorrente_faltou as (
+
+    select r.*,
+           extract(day from current_date) - r.dia_costume               as dias_atraso
+    from recorrentes r
+    where r.meses >= 3
+      and extract(day from current_date) > r.dia_costume + 7
+      and not exists (select 1 from por_contraparte p
+                       where p.chave = r.chave
+                         and p.data >= date_trunc('month', current_date))
+
+),
+
+-- ------------------------------------------------------------- natureza fora da curva
+meses as (
+
+    select generate_series(
+               (select date_trunc('month', min(data)) from saidas),
+               date_trunc('month', current_date),
+               interval '1 month')::date                                as mes
+
+),
+
+naturezas as (
+
+    select distinct natureza from saidas
+
+),
+
+soma_mes as (
+
+    select m.mes, n.natureza, coalesce(sum(s.valor), 0)                 as valor
+    from meses m
+    cross join naturezas n
+    left join saidas s
+      on date_trunc('month', s.data)::date = m.mes and s.natureza = n.natureza
+    group by 1, 2
+
+),
+
+curva as (
+
+    select
+        a.mes, a.natureza, a.valor,
+        (select percentile_cont(0.5) within group (order by b.valor)
+           from soma_mes b
+          where b.natureza = a.natureza
+            and b.mes <  a.mes and b.mes >= a.mes - interval '6 months')  as mediana,
+        (select count(*) from soma_mes b
+          where b.natureza = a.natureza
+            and b.mes <  a.mes and b.mes >= a.mes - interval '6 months')  as meses_base
+    from soma_mes a
+    where (a.mes <  date_trunc('month', current_date)
+           and a.mes >= date_trunc('month', current_date) - interval '3 months')
+       or (a.mes = date_trunc('month', current_date) and extract(day from current_date) > 20)
+
+),
+
+natureza_fora as (
+
+    select * from curva
+    where meses_base = 6
+      and mediana > 0
+      and valor >= 1.5 * mediana
+      and valor - mediana >= 5000
+
+),
+
+por_mes as (
+
+    select 'recorrente_faltou' as tipo, chave, date_trunc('month', current_date)::date as data,
+           round(valor_mediano::numeric, 2) as valor, contraparte_nome, contraparte_documento,
+           natureza, banco, descricao, round(valor_mediano::numeric, 2) as normal,
+           dias_atraso::numeric as desvio,
+           'pagou em ' || meses || ' dos 4 meses anteriores, por volta do dia '
+             || round(dia_costume::numeric) || ', e ainda não pagou este mês ('
+             || dias_atraso || ' dias depois do costume)'                as detalhe
+    from recorrente_faltou
+    union all
+    select 'natureza_fora_da_curva', natureza, mes, round(valor, 2), null, null, natureza,
+           null, null, round(mediana::numeric, 2), round((valor / mediana)::numeric, 1),
+           'saídas de ' || natureza || ' em ' || to_char(mes, 'MM/YYYY') || ': R$ '
+             || replace(to_char(round(valor), 'FM999,999,990'), ',', '.') || ', '
+             || round((valor / mediana)::numeric, 1) || '× a mediana dos 6 meses anteriores (R$ '
+             || replace(to_char(round(mediana::numeric), 'FM999,999,990'), ',', '.') || ')'
+    from natureza_fora
+
+),
+
+alertas_de_mes as (
+
+    select
+        tipo || ':' || chave || ':' || to_char(data, 'YYYY-MM')          as alerta_id,
+        tipo,
+        'media'                                                         as gravidade,
+        data,
+        null::text                                                      as transacao_id,
+        null::text                                                      as relacionado_transacao_id,
+        valor, contraparte_nome, contraparte_documento, natureza, banco, descricao,
+        normal, desvio,
+        case when tipo = 'recorrente_faltou'
+             then coalesce(contraparte_nome, descricao) || ': ' || detalhe
+             else detalhe end                                           as explicacao,
+        null::boolean                                                   as tem_conta_no_tiny
+    from por_mes
+
+),
+
 alertas as (
 
     select
@@ -168,3 +296,5 @@ alertas as (
 )
 
 select * from alertas
+union all
+select * from alertas_de_mes
