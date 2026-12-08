@@ -34,7 +34,8 @@ def financeiro(criar_usuario, login):
 
 
 ROTAS_GET = ["/inadimplencia/resumo", "/inadimplencia/empresas", "/inadimplencia/indicadores",
-             "/inadimplencia/empresas/11111111", "/inadimplencia/empresas/11111111/titulos"]
+             "/inadimplencia/empresas/11111111", "/inadimplencia/empresas/11111111/titulos",
+             "/inadimplencia/pagos-no-banco"]
 
 
 @pytest.mark.parametrize("rota", ROTAS_GET)

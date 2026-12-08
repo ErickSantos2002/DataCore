@@ -162,6 +162,7 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     "/inadimplencia/empresas/{empresa}": PAPEIS_FINANCEIRO,
     "/inadimplencia/empresas/{empresa}/titulos": PAPEIS_FINANCEIRO,
     "/inadimplencia/indicadores": PAPEIS_FINANCEIRO,
+    "/inadimplencia/pagos-no-banco": PAPEIS_FINANCEIRO,
     "/centro_custo/resumo_produto/": DIRETORIA_IDS,
     "/notas_entrada/resumo": DIRETORIA_IDS, "/notas_entrada/pagina": DIRETORIA_IDS,
     "/notas_entrada/{id_nota}/itens": DIRETORIA_IDS,

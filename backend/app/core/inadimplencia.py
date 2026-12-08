@@ -658,6 +658,74 @@ def titulos_da_empresa(db: Session, hoje: date, empresa: str) -> List[TituloDaCo
     return [TituloDaCobranca(**dict(l)) for l in db.execute(text(sql), p).mappings()]
 
 
+# ─────────────────────────────────────────────────────────────── pagos no banco
+
+class TituloPagoNoBanco(BaseModel):
+    id: int
+    cliente: str
+    numero: Optional[str]
+    vencimento: date
+    valor: float
+    pago_em: date
+    banco: Optional[str]
+    # Só a diretoria recebe (gestão financeira); para o financeiro vão nulos.
+    criterio: Optional[str] = None
+    contraparte: Optional[str] = None
+    descricao: Optional[str] = None
+    valor_movimento: Optional[float] = None
+
+
+class EstadoDaConciliacao(BaseModel):
+    atualizada: bool
+    rodada_em: Optional[datetime] = None   # só diretoria
+
+
+class PagosNoBanco(BaseModel):
+    titulos: List[TituloPagoNoBanco]
+    quantidade: int
+    valor: float
+    conciliacao: EstadoDaConciliacao
+
+
+# Todos os pagos no banco sem baixa no Tiny, vencidos ou não: é a lista de baixas do
+# financeiro, não a de inadimplência — por isso não segue os filtros da aba.
+SQL_PAGOS_NO_BANCO = """
+SELECT t.id, t.cliente_nome AS cliente, r.nro_documento AS numero, t.vencimento, t.valor,
+       t.pago_banco_em AS pago_em, i.banco, cas.criterio, mov.contraparte_nome AS contraparte,
+       mov.descricao, cas.valor_movimento
+  FROM t
+  JOIN tiny.contas_receber r ON r.id = t.id
+  JOIN operacao.conciliacao_casamentos cas ON cas.lado = 'receber' AND cas.titulo_id = t.id
+  JOIN operacao.pluggy_transacoes mov ON mov.transacao_id = cas.transacao_id
+  LEFT JOIN operacao.pluggy_itens i ON i.item_id = mov.item_id
+ WHERE t.pago_no_banco
+ ORDER BY t.pago_banco_em DESC, t.id
+"""
+
+_CAMPOS_DA_GESTAO = ("criterio", "contraparte", "descricao", "valor_movimento")
+
+
+def pagos_no_banco(db: Session, hoje: date, *, diretoria: bool) -> PagosNoBanco:
+    """O card "Pago no banco, falta baixar no Tiny". O corte por papel é aqui, não na rota:
+    o financeiro (operacional) só recebe o que usa para dar a baixa. Decisão de 08/12/2026."""
+    linhas = db.execute(text(SQL_BASE + SQL_PAGOS_NO_BANCO), params_base(hoje)).mappings().all()
+    titulos = []
+    for l in linhas:
+        d = dict(l)
+        if not diretoria:
+            d.update({c: None for c in _CAMPOS_DA_GESTAO})
+        titulos.append(TituloPagoNoBanco(**d))
+    rodada_em = db.execute(text(
+        "SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas")).scalar()
+    atualizada = bool(db.execute(text(
+        "SELECT CAST(:r AS timestamptz) >= now() - make_interval(days => CAST(:f AS int))"),
+        {"r": rodada_em, "f": FRESCOR_DA_CONCILIACAO_DIAS}).scalar()) if rodada_em else False
+    return PagosNoBanco(
+        titulos=titulos, quantidade=len(titulos), valor=sum(t.valor for t in titulos),
+        conciliacao=EstadoDaConciliacao(atualizada=atualizada,
+                                        rodada_em=rodada_em if diretoria else None))
+
+
 # ─────────────────────────────────────────────────────────────── indicadores
 
 class PontoDeTaxa(BaseModel):

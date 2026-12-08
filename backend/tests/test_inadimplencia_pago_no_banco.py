@@ -213,3 +213,78 @@ def test_titulo_provavel_vem_com_aviso(db, contas, engine):
     [t] = titulos_da_empresa(db, HOJE, "22222222")
     assert t.possivel_pagamento_em == HOJE - timedelta(days=3)
     assert t.pago_no_banco_em is None
+
+
+# ─────────────────────────────────────────────── rota do card (Task 3)
+
+URL = "/inadimplencia/pagos-no-banco"
+GESTAO = ("criterio", "contraparte", "descricao", "valor_movimento")
+
+
+@pytest.fixture
+def diretoria(criar_usuario, login):
+    criar_usuario("dono", papel="admin")  # id 1
+    return login("dono")
+
+
+@pytest.fixture
+def financeiro_operacional(diretoria, criar_usuario, login):
+    """Financeiro fora da diretoria: id 2 (DIRETORIA_IDS = 1, 3, 4)."""
+    criar_usuario("ana", papel="financeiro")
+    return login("ana")
+
+
+def test_pagos_no_banco_financeiro_nao_recebe_campos_da_gestao(client, financeiro_operacional,
+                                                                contas, engine):
+    tid = contas(nome="Beta", doc=DOC, venceu_ha=40, valor=500)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35), banco="Santander")
+    r = client.get(URL, headers=financeiro_operacional)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["quantidade"] == 1 and j["valor"] == 500
+    [t] = j["titulos"]
+    assert t["id"] == tid and t["cliente"] == "Beta" and t["banco"] == "Santander"
+    assert t["pago_em"] == str(HOJE - timedelta(days=35))
+    assert all(t[c] is None for c in GESTAO)
+    assert j["conciliacao"] == {"atualizada": True, "rodada_em": None}
+
+
+def test_pagos_no_banco_diretoria_recebe_tudo(client, diretoria, contas, engine):
+    tid = contas(nome="Beta", doc=DOC, venceu_ha=40, valor=500)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    j = client.get(URL, headers=diretoria).json()
+    [t] = j["titulos"]
+    assert t["criterio"] == "R1" and t["contraparte"] == "CLIENTE FICTICIO"
+    assert t["descricao"] == "TED RECEBIDA" and t["valor_movimento"] == 500
+    assert j["conciliacao"]["rodada_em"] is not None
+
+
+def test_card_ignora_quem_ja_foi_baixado(client, diretoria, contas, engine):
+    tid = contas(doc=DOC, venceu_ha=40, valor=500, pago_dias_depois=5)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    assert client.get(URL, headers=diretoria).json()["quantidade"] == 0
+
+
+def test_card_inclui_a_vencer_e_ignora_provavel(client, diretoria, contas, engine):
+    a = contas(doc=DOC, venceu_ha=-10, valor=500)
+    b = contas(doc=DOC, venceu_ha=40, valor=300)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=1))
+    pagar_no_banco(engine, b, HOJE - timedelta(days=2), forca="provavel", criterio="R3")
+    j = client.get(URL, headers=diretoria).json()
+    assert [t["id"] for t in j["titulos"]] == [a]
+
+
+def test_rodada_velha_marca_desatualizada(client, diretoria, financeiro_operacional, contas, engine):
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35), rodada_ha_dias=4)
+    j = client.get(URL, headers=diretoria).json()
+    assert j["quantidade"] == 0 and j["conciliacao"]["atualizada"] is False
+    assert j["conciliacao"]["rodada_em"] is not None
+    jf = client.get(URL, headers=financeiro_operacional).json()
+    assert jf["conciliacao"] == {"atualizada": False, "rodada_em": None}
+
+
+def test_sem_rodada_nenhuma_e_desatualizada(client, diretoria):
+    j = client.get(URL, headers=diretoria).json()
+    assert j == {"titulos": [], "quantidade": 0, "valor": 0,
+                 "conciliacao": {"atualizada": False, "rodada_em": None}}

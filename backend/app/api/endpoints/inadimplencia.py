@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as ErroDoStarlette
 from app.core import inadimplencia as consultas
 from app.core.inadimplencia import hoje_na_empresa
 from app.core.paginacao import limite_query, offset_query
-from app.core.security import PAPEIS_FINANCEIRO, exigir_papeis
+from app.core.security import DIRETORIA_IDS, PAPEIS_FINANCEIRO, exigir_papeis
 from app.models.database import SessionLocal
 from app.models.usuario import Usuario
 from app.services import anexos, cobranca
@@ -110,6 +110,13 @@ def detalhe(empresa: str, _u: Usuario = Depends(FINANCEIRO), db: Session = Depen
 @router.get("/empresas/{empresa}/titulos", response_model=List[consultas.TituloDaCobranca])
 def titulos(empresa: str, _u: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
     return consultas.titulos_da_empresa(db, hoje_na_empresa(), empresa)
+
+
+@router.get("/pagos-no-banco", response_model=consultas.PagosNoBanco)
+def pagos_no_banco(usuario: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
+    """Títulos pagos no banco e ainda abertos no Tiny (a lista de baixas). Os campos de
+    gestão (critério, extrato, rodada) só vão para a diretoria."""
+    return consultas.pagos_no_banco(db, hoje_na_empresa(), diretoria=usuario.id in DIRETORIA_IDS)
 
 
 @router.get("/indicadores", response_model=consultas.Indicadores)
