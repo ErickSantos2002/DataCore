@@ -195,7 +195,8 @@ marcados AS (
 ),
 titulos AS (
     SELECT id, emissao, vencimento,
-           COALESCE(liquidacao, CASE WHEN pago_no_banco THEN data_banco END) AS liquidacao,
+           -- pago no banco: vale a data do extrato, mesmo com liquidação parcial no Tiny
+           CASE WHEN pago_no_banco THEN data_banco ELSE liquidacao END AS liquidacao,
            situacao, cliente_nome, cliente_cpf_cnpj, cliente_fone, cliente_email,
            valor, saldo, doc,
            quitada_no_tiny OR pago_no_banco AS quitada,

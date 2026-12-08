@@ -101,6 +101,7 @@ export function AbaCobranca() {
           </div>
 
           {pagos.dado ? <PagosNoBanco dados={pagos.dado} /> : null}
+          {pagos.erro ? <Alert variant="warning">{pagos.erro}</Alert> : null}
 
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {([

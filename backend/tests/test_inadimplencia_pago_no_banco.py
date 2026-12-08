@@ -288,3 +288,15 @@ def test_sem_rodada_nenhuma_e_desatualizada(client, diretoria):
     j = client.get(URL, headers=diretoria).json()
     assert j == {"titulos": [], "quantidade": 0, "valor": 0,
                  "conciliacao": {"atualizada": False, "rodada_em": None}}
+
+
+def test_parcial_com_liquidacao_usa_a_data_do_banco_na_safra(db, contas, engine):
+    # pago em parte dentro da carência (liquidacao no Tiny), quitado no banco 60 dias depois:
+    # a data de pagamento é a do extrato, então conta como safra inadimplente
+    tid = contas(doc=DOC, venceu_ha=200, valor=500, saldo=200, situacao="parcial")
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET liquidacao = vencimento + 5 WHERE id = :i"),
+                  {"i": tid})
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=140))
+    assert _t(db, tid)["liquidacao"] == HOJE - timedelta(days=140)
+    assert float(_safra(db)["safra_inadimplente"]) == 500

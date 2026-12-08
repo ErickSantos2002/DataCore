@@ -13,6 +13,7 @@ export function criarServidorDeInadimplencia() {
     detalhes: {} as Record<string, DetalheDaEmpresa>,
     titulos: {} as Record<string, ContaDaTela[]>,
     indicadores: null as Indicadores | null,
+    pagosFalham: false,
     pagos: { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null } } as PagosNoBanco,
     pedidos: [] as FiltrosDeEmpresas[],
     pedidosResumo: [] as FiltrosDoResumo[],
@@ -51,7 +52,7 @@ export function criarServidorDeInadimplencia() {
     }),
     fetchDetalhe: (e: string) => responder(() => estado.detalhes[e]),
     fetchTitulos: (e: string) => responder(() => estado.titulos[e] ?? []),
-    fetchPagosNoBanco: () => responder(() => estado.pagos),
+    fetchPagosNoBanco: () => estado.pagosFalham ? Promise.reject(new Error("500")) : responder(() => estado.pagos),
     fetchIndicadores: (f: FiltrosDeIndicadores = {}) => responder(() => {
       estado.pedidosIndicadores.push(f);
       return estado.indicadores!;

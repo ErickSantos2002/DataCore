@@ -89,7 +89,7 @@ async function montar() {
 
 beforeEach(() => {
   const e = falso.atual!.estado;
-  Object.assign(e, { modo: "ok", resumo: RESUMO, empresas: EMPRESAS, pedidos: [], eventos: [], pagos: PAGOS_VAZIO,
+  Object.assign(e, { modo: "ok", resumo: RESUMO, empresas: EMPRESAS, pedidos: [], eventos: [], pagos: PAGOS_VAZIO, pagosFalham: false,
                      observacoes: [], erroDeGravacao: null, pedidosResumo: [], pedidosIndicadores: [],
                      anexosEnviados: [], anexosApagados: [], anexosBaixados: [], erroDeAnexo: null });
 });
@@ -137,6 +137,13 @@ describe("Inadimplência — pagos no banco", () => {
     falso.atual!.estado.pagos = { ...PAGOS_VAZIO, conciliacao: { atualizada: false, rodada_em: "2026-12-01T16:15:00Z" } };
     await montar();
     expect(screen.getByText("Conciliação desatualizada desde 01/12")).toBeInTheDocument();
+  });
+
+  it("falha da rota avisa no lugar do card, sem derrubar o resto da aba", async () => {
+    falso.atual!.estado.pagosFalham = true;
+    await montar();
+    expect(screen.getByText("Não foi possível carregar os pagos no banco.")).toBeInTheDocument();
+    expect(screen.getByText("Inadimplente (mais de 30 dias)")).toBeInTheDocument();
   });
 
   it("conciliação em dia não avisa nada", async () => {
