@@ -2,8 +2,22 @@
   `caixa_semanal` — o caixa projetado das próximas 13 semanas (a corrente e mais 12), uma
   linha por semana. É o que a skill `caixa-projetado` do Midas (agente CFO do HS.OS) lê.
 
-  **Entrega o FLUXO, não o saldo.** O saldo bancário não chega ao DataCore; quem soma o
-  saldo inicial ao `fluxo_acumulado` é a skill, quando alguém o informar.
+  **Fluxo e saldo.** Desde 08/12/2026 o saldo dos bancos chega pelo Open Finance:
+  `saldo_projetado` = `saldo_inicial` (de `caixa_saldo_inicial`) + `fluxo_acumulado`, e o
+  pessimista com o `fluxo_acumulado_conservador`. Quando algum banco está parado há mais de
+  3 dias, o saldo é NULO (`saldo_motivo` diz qual) e a skill volta a pedir o saldo.
+
+  **Começa depois do saldo.** A data de referência é `caixa_saldo_inicial.inicio_projecao`
+  — o dia seguinte ao do saldo (que já tem o movimento do dia), nunca antes de hoje.
+
+  **Sem contar duas vezes.** Título com casamento forte na conciliação bancária (rodada de
+  até 3 dias) já está no saldo: sai do a receber e do a pagar conhecidos, e aparece em
+  `entrada_ja_recebida_no_banco` / `saida_ja_paga_no_banco` para conferência. O pago no
+  banco continua descontando o ritmo de pagamento — senão o ritmo devolveria a saída.
+
+  **Piso.** `piso_sugerido` (mediana da saída de 4 semanas do extrato) e
+  `semana_abaixo_do_piso`: a primeira semana em que o saldo pessimista fica abaixo dele.
+  Spec: docs/superpowers/specs/2026-12-08-caixa-com-saldo-real-design.md
 
   A conta inteira está no macro `caixa_projetado`, para o `caixa_semanal_backtest` rodar
   exatamente a mesma conta em datas passadas.
@@ -123,7 +137,7 @@
 
 with projecao as (
 
-    {{ caixa_projetado('current_date') }}
+    {{ caixa_projetado('(select inicio_projecao from ' ~ ref('caixa_saldo_inicial') ~ ')', pela_conciliacao=true) }}
 
 ),
 
@@ -165,7 +179,9 @@ conservador as (
         round(100 * v.saida, 1)                                     as vies_backtest_saida_pct
     from projecao p cross join vies v
 
-)
+),
+
+montada as (
 
 select
     p.*,
@@ -193,3 +209,19 @@ select
 from projecao p
 left join erro_tipico e on e.semana = p.semana
 left join conservador c on c.semana = p.semana
+
+)
+
+select
+    m.*,
+    si.saldo_inicial,
+    si.saldo_lido_em,
+    si.saldo_motivo,
+    si.saldo_inicial + m.fluxo_acumulado                            as saldo_projetado,
+    si.saldo_inicial + m.fluxo_acumulado_conservador                as saldo_projetado_conservador,
+    si.piso_sugerido,
+    min(m.semana) filter (
+        where si.saldo_inicial + m.fluxo_acumulado_conservador < si.piso_sugerido
+    ) over ()                                                       as semana_abaixo_do_piso
+from montada m
+cross join {{ ref('caixa_saldo_inicial') }} si

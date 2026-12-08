@@ -5,20 +5,26 @@
   dias de atraso e mais de 7. Liquidado hoje conta pelo valor, como no macro.
 
   E as semanas 1 a 12 não carregam vencido nenhum.
+
+  Desde 08/12/2026 a data é a de referência da projeção (`caixa_saldo_inicial.inicio_projecao`)
+  e o título já pago no banco (casamento forte) sai dos dois lados, como no macro.
 #}
 
 {{ config(severity = 'error') }}
 
+{% set ref_data = '(select inicio_projecao from ' ~ ref('caixa_saldo_inicial') ~ ')' %}
+
 with titulos as (
 
     select
-        current_date - p.vencimento > 7                                   as antigo,
+        {{ ref_data }} - p.vencimento > 7                                   as antigo,
         case when p.liquidacao is not null then p.valor else p.saldo end as valor
     from {{ source('tiny', 'contas_pagar') }} p
     where (lower(p.situacao) in ('aberto', 'pendente', 'parcial') and p.liquidacao is null
-           or p.liquidacao >= current_date and lower(p.situacao) <> 'cancelada')
+           or p.liquidacao >= {{ ref_data }} and lower(p.situacao) <> 'cancelada')
       and p.excluida_na_origem_em is null
-      and p.vencimento < current_date
+      and p.id not in ({{ titulos_pagos_no_banco('pagar') }})
+      and p.vencimento < {{ ref_data }}
       and p.id not in (select sk_conta from {{ ref('fato_contas_pagar') }} where natureza = 'desconsiderada')
 
 ),

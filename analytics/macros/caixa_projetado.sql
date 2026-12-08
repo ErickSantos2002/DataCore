@@ -20,7 +20,7 @@
     não está guardado em lugar nenhum).
 #}
 
-{% macro caixa_projetado(data_ref, semanas_entrada=26, semanas_saida=26, atraso_saida=63, carencia_vencido=7) %}
+{% macro caixa_projetado(data_ref, semanas_entrada=26, semanas_saida=26, atraso_saida=63, carencia_vencido=7, pela_conciliacao=false) %}
 
 with parametros as (
 
@@ -119,6 +119,11 @@ abertos as (
       on c.data_emissao <= da.d
      and (c.excluida_na_origem_em is null or c.excluida_na_origem_em::date > da.d)
      and (c.liquidacao >= da.d or (c.liquidacao is null and c.situacao in ('aberto', 'pendente')))
+    {%- if pela_conciliacao %}
+     -- pago no banco e ainda aberto no Tiny: o saldo inicial já tem esse dinheiro (só na
+     -- data de referência; a calibração olha o passado e não conhece a conciliação)
+     and not (da.e_referencia and c.id in ({{ titulos_pagos_no_banco('receber') }}))
+    {%- endif %}
     left join calendario cal on cal.data = c.vencimento
 
 ),
@@ -199,6 +204,27 @@ entrada_a_vencer as (
     group by 1
 
 ),
+{%- if pela_conciliacao %}
+
+-- o que saiu do a receber por já estar no banco, pelo valor de face: a vencer na semana
+-- do vencimento; vencido na semana 0. Só informativo — não entra em fluxo nenhum.
+recebido_no_banco as (
+
+    select
+        case when c.vencimento < p.r then 0 else s.semana end      as semana,
+        sum(c.saldo)                                               as valor
+    from receber c
+    cross join parametros p
+    left join calendario cal on cal.data = c.vencimento
+    left join semanas s on coalesce(cal.dia_caixa, c.vencimento) between s.inicio_projecao and s.fim_semana
+    where c.id in ({{ titulos_pagos_no_banco('receber') }})
+      and c.liquidacao is null and c.situacao in ('aberto', 'pendente')
+      and c.data_emissao <= p.r
+      and (c.excluida_na_origem_em is null or c.excluida_na_origem_em::date > p.r)
+    group by 1
+
+),
+{%- endif %}
 
 -- ---------------------------------------------- ritmo de recebimento
 -- Média por DIA DO MÊS nas 26 semanas (e não média semanal): recebimento e pagamento se
@@ -270,6 +296,9 @@ pagar_aberto as (
         case when a.data_vencimento < p.r then p.r - a.data_vencimento end as dias_vencido,
         a.data_vencimento < p.r - {{ carencia_vencido }}           as vencido_antigo,
         case when a.data_liquidacao is not null then a.valor else a.saldo end as valor_aberto
+        {%- if pela_conciliacao %},
+        a.sk_conta in ({{ titulos_pagos_no_banco('pagar') }})       as pago_no_banco
+        {%- endif %}
     from pagar a, parametros p
     where a.visivel_desde <= p.r
       and (   (a.data_liquidacao is null and a.em_aberto)
@@ -279,12 +308,14 @@ pagar_aberto as (
 
 saida_aberta as (
 
-    select s.semana, a.tipo_saida, a.chave_ritmo, sum(a.valor_aberto) as valor, count(*) as titulos
+    select s.semana, a.tipo_saida, a.chave_ritmo,
+           {%- if pela_conciliacao %} a.pago_no_banco,{% endif %}
+           sum(a.valor_aberto) as valor, count(*) as titulos
     from pagar_aberto a
     join calendario c on c.data = a.data_prevista
     join semanas s on c.dia_caixa between s.inicio_projecao and s.fim_semana
     where not a.vencido_antigo
-    group by 1, 2, 3
+    group by 1, 2, 3{% if pela_conciliacao %}, 4{% endif %}
 
 ),
 
@@ -303,6 +334,7 @@ vencido_aberto as (
         sum(valor_aberto) filter (where vencido_antigo and tipo_saida = 'parcela') as valor_antigo_parcelas
     from pagar_aberto
     where dias_vencido > 0
+    {%- if pela_conciliacao %} and not pago_no_banco{% endif %}
 
 ),
 
@@ -368,7 +400,27 @@ saida_conhecida as (
         sum(valor) filter (where tipo_saida = 'recorrente')  as a_pagar,
         sum(valor) filter (where tipo_saida = 'importacao')  as importacao
     from saida_aberta
+    -- a conta já paga no banco sai do conhecido, mas segue descontando o ritmo em
+    -- `saida_estimada`: senão o ritmo "devolveria" a mesma saída
+    {%- if pela_conciliacao %}
+    where not pago_no_banco
+    {%- endif %}
     group by 1
+{%- if pela_conciliacao %}
+
+),
+
+-- o que saiu do a pagar por já ter saído do banco, pelo valor de face: na semana em que
+-- sairia (o vencido, inclusive o antigo, na semana 0). Só informativo.
+pago_no_banco as (
+
+    select coalesce(s.semana, 0) as semana, sum(a.valor_aberto) as valor
+    from pagar_aberto a
+    left join calendario c on c.data = a.data_prevista
+    left join semanas s on c.dia_caixa between s.inicio_projecao and s.fim_semana
+    where a.pago_no_banco and (a.vencido_antigo or s.semana is not null)
+    group by 1
+{%- endif %}
 
 ),
 
@@ -406,6 +458,10 @@ montado as (
         coalesce(va.valor_antigo, 0)                               as saida_vencida_antiga,
         coalesce(va.titulos_antigo, 0)                             as titulos_vencidos_antigos,
         coalesce(va.valor_antigo_parcelas, 0)                      as saida_vencida_antiga_parcelas
+        {%- if pela_conciliacao %},
+        coalesce(rb.valor, 0)                                      as entrada_ja_recebida_no_banco,
+        coalesce(pb.valor, 0)                                      as saida_ja_paga_no_banco
+        {%- endif %}
 
     from semanas s
     cross join parametros p
@@ -416,6 +472,10 @@ montado as (
     left join saida_conhecida  sc on sc.semana = s.semana
     left join saida_estimada   se on se.semana = s.semana
     left join vencido_aberto   va on va.semana = s.semana
+    {%- if pela_conciliacao %}
+    left join recebido_no_banco rb on rb.semana = s.semana
+    left join pago_no_banco    pb on pb.semana = s.semana
+    {%- endif %}
 
 ),
 
@@ -468,6 +528,13 @@ select
     saida_vencida_antiga,
     titulos_vencidos_antigos,
     saida_vencida_antiga_parcelas,
+    {%- if pela_conciliacao %}
+
+    -- já resolvido no banco, ainda aberto no Tiny: fora das colunas acima (o saldo inicial
+    -- já tem esse dinheiro). Valor de face, só para conferência.
+    entrada_ja_recebida_no_banco,
+    saida_ja_paga_no_banco,
+    {%- endif %}
 
     -- fluxo
     (entrada_conhecida + entrada_estimada)
@@ -502,4 +569,19 @@ from com_totais
         when {{ dias }} <= 365 then '91-365'
         else '366+'
     end
+{% endmacro %}
+
+
+{#
+  Ids dos títulos (`lado` = 'receber' ou 'pagar') com casamento FORTE na conciliação
+  bancária, se a última rodada tem até 3 dias. Rodada velha = nada casado: a projeção volta
+  a ser só pelo Tiny (o mesmo frescor da tela de Inadimplência). É uma subconsulta: usar
+  como `id in ({{ titulos_pagos_no_banco('receber') }})`.
+#}
+{% macro titulos_pagos_no_banco(lado) %}
+    select cc.titulo_id
+    from {{ source('operacao', 'conciliacao_casamentos') }} cc
+    join {{ source('operacao', 'conciliacao_rodadas') }} rod on rod.id = cc.rodada_id
+    where cc.lado = '{{ lado }}' and cc.forca = 'forte'
+      and rod.iniciada_em >= now() - interval '3 days'
 {% endmacro %}

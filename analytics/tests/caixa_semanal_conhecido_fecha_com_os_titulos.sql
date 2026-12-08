@@ -11,9 +11,14 @@
 
   Liquidado hoje conta como em aberto pelo valor, como no macro: a semana corrente começa
   hoje. Título fora do horizonte (além da semana 12) não entra em nenhum dos dois lados.
+
+  Desde 08/12/2026 a data é a de referência da projeção (`caixa_saldo_inicial.inicio_projecao`)
+  e o título já pago no banco (casamento forte) sai dos dois lados, como no macro.
 #}
 
 {{ config(severity = 'error') }}
+
+{% set ref_data = '(select inicio_projecao from ' ~ ref('caixa_saldo_inicial') ~ ')' %}
 
 with semanas as (
 
@@ -25,7 +30,7 @@ proximo_dia_util as (
 
     select t.data, (select min(u.data) from {{ ref('dim_tempo') }} u where u.data >= t.data and u.dia_util) as dia
     from {{ ref('dim_tempo') }} t
-    where t.data between current_date - 3 and current_date + 100
+    where t.data between {{ ref_data }} - 3 and {{ ref_data }} + 100
 
 ),
 
@@ -36,9 +41,10 @@ receber as (
     join proximo_dia_util d on d.data = r.vencimento
     join semanas s on d.dia between s.inicio_projecao and s.fim_semana
     where (lower(r.situacao) in ('aberto', 'pendente') and r.liquidacao is null
-           or r.liquidacao >= current_date and lower(r.situacao) <> 'cancelada')
+           or r.liquidacao >= {{ ref_data }} and lower(r.situacao) <> 'cancelada')
       and r.excluida_na_origem_em is null
-      and r.vencimento >= current_date
+      and r.id not in ({{ titulos_pagos_no_banco('receber') }})
+      and r.vencimento >= {{ ref_data }}
     group by 1
 
 ),
@@ -47,11 +53,12 @@ pagar as (
 
     select s.semana, sum(case when p.liquidacao is not null then p.valor else p.saldo end) as valor
     from {{ source('tiny', 'contas_pagar') }} p
-    join proximo_dia_util d on d.data = greatest(p.vencimento, current_date)
+    join proximo_dia_util d on d.data = greatest(p.vencimento, {{ ref_data }})
     join semanas s on d.dia between s.inicio_projecao and s.fim_semana
     where (lower(p.situacao) in ('aberto', 'pendente', 'parcial') and p.liquidacao is null
-           or p.liquidacao >= current_date and lower(p.situacao) <> 'cancelada')
+           or p.liquidacao >= {{ ref_data }} and lower(p.situacao) <> 'cancelada')
       and p.excluida_na_origem_em is null
+      and p.id not in ({{ titulos_pagos_no_banco('pagar') }})
       and p.id not in (select sk_conta from {{ ref('fato_contas_pagar') }} where natureza = 'desconsiderada')
     group by 1
 

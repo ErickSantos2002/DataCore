@@ -630,7 +630,8 @@ models:
   - name: caixa_semanal
     description: >
       Caixa projetado das próximas 13 semanas (a corrente e mais 12), uma linha por semana,
-      para a skill `caixa-projetado` do Midas. Entrega o FLUXO; o saldo inicial é da skill.
+      para a skill `caixa-projetado` do Midas. Entrega o fluxo e, com o Open Finance, o
+      saldo projetado (nulo quando algum banco está parado — aí o saldo é da skill).
       Conhecido (títulos lançados, com a pontualidade e a recuperação medidas) e estimado
       (ritmo) sempre em colunas separadas. ⚠️ O a pagar é lançado depois de pago: a saída é
       quase toda ritmo. ⚠️ Importação só entra se lançada. ⚠️ Depende de `current_date`:
@@ -704,6 +705,33 @@ models:
           sem baixa no Tiny. Contagem em `titulos_vencidos_antigos`; a parte de parcelas
           (débito automático, nunca recebem baixa) em `saida_vencida_antiga_parcelas`.
         data_tests: [not_null]
+      - name: entrada_ja_recebida_no_banco
+        description: >
+          A receber aberto no Tiny com casamento forte no extrato (rodada de até 3 dias), pelo
+          valor de face: FORA das entradas (o saldo inicial já tem). A vencer na semana do
+          vencimento; vencido na semana 0. Só conferência.
+        data_tests: [not_null]
+      - name: saida_ja_paga_no_banco
+        description: >
+          A pagar aberto no Tiny com casamento forte no extrato: FORA da saída conhecida e do
+          vencido, mas segue descontando o ritmo. Valor de face; só conferência.
+        data_tests: [not_null]
+      - name: saldo_inicial
+        description: "Repete `caixa_saldo_inicial.saldo_inicial` em toda linha; nulo se algum banco está parado."
+      - name: saldo_lido_em
+        description: Quando o banco mais atrasado entre os somados atualizou na Pluggy.
+      - name: saldo_motivo
+        description: Por que o saldo é nulo; nulo quando vale.
+      - name: saldo_projetado
+        description: "`saldo_inicial` + `fluxo_acumulado`: o saldo no fim da semana."
+      - name: saldo_projetado_conservador
+        description: "`saldo_inicial` + `fluxo_acumulado_conservador`: o pessimista. É o que se compara com o piso."
+      - name: piso_sugerido
+        description: Mediana da saída do banco em 4 semanas (ver `caixa_saldo_inicial`).
+      - name: semana_abaixo_do_piso
+        description: >
+          A primeira semana em que o `saldo_projetado_conservador` fica abaixo do
+          `piso_sugerido`, repetida em toda linha; nula se nenhuma (ou sem saldo/piso).
 
   - name: caixa_semanal_backtest
     description: >
