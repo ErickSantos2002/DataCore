@@ -52,8 +52,14 @@ passa é a importação, em par próprio.
 
 ## O que a skill deve fazer
 
-- **Só comparar mês com `mes_completo = true`.** O mês corrente e o primeiro mês de extrato
-  de cada banco são parciais.
+- **Só comparar mês com `mes_completo = true`.** O mês corrente, o primeiro mês de extrato
+  de cada banco e mês com algum banco parado na Pluggy são parciais.
+- **`papel_provisorio = true` (mês corrente e o anterior):** o papel ainda cresce — o a
+  pagar entra no Tiny ~35 dias depois de pago. Diferença de despesa grande nesses meses é
+  atraso de lançamento, não gasto a mais. Dizer isso.
+- `fora_dos_baldes`: dinheiro com lado trocado (estorno de cartão, devolução) — pequeno,
+  só citar se for relevante. Mês sem DRE (antes da janela do `dre_mensal`): papel nulo.
+- Os `pct_saida_*` não somam 100: o resto é saída por classe (cartão, retirada de sócio).
 - **Dizer a confiança junto do número.** Hoje só 1 a 56% da saída de cada mês está casada
   com o Tiny; o resto é palpite. "Pelo banco, saíram R$ X em despesa operacional (Y% pelo
   Tiny, o resto estimado)".
@@ -75,7 +81,8 @@ SELECT to_char(mes, 'MM/YYYY') AS mes,
        round(impostos) AS impostos_pagos, round(impostos_papel) AS impostos_apurados,
        round(resultado_caixa) AS resultado_caixa, round(resultado_papel_sem_cmv) AS resultado_papel_sem_cmv,
        round(variacao_saldo) AS variacao_saldo, round(aplicacao_financeira_liquida) AS aplicacao_liquida,
-       pct_saida_classificada_pelo_tiny AS pct_tiny, pct_saida_sem_classificacao AS pct_sem_classificacao
+       pct_saida_classificada_pelo_tiny AS pct_tiny, pct_saida_sem_classificacao AS pct_sem_classificacao,
+       papel_provisorio
   FROM gold.caixa_x_competencia_mensal
  WHERE mes_completo
  ORDER BY mes DESC

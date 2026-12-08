@@ -839,7 +839,7 @@ models:
     data_tests:
       - unique:
           arguments:
-            column_name: "mes || '|' || lado || '|' || linha_dre || '|' || origem"
+            column_name: "mes || '|' || lado || '|' || linha_dre || '|' || natureza_dre || '|' || origem"
     columns:
       - name: mes
         data_tests: [not_null]
@@ -855,6 +855,15 @@ models:
           - accepted_values:
               arguments:
                 values: ['tiny', 'categoria_sugerida', 'natureza', 'sem_classificacao', 'classe']
+      - name: natureza_dre
+        description: Natureza da linha, carregada da origem; o comparativo separa os baldes por ela.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['operacional', 'imposto_venda', 'imposto_lucro', 'imposto', 'financeiro',
+                         'divida', 'importacao', 'investimento', 'dividendo', 'aporte', 'aplicacao',
+                         'entrada_cliente', 'rendimento', 'estorno', 'outras', 'sem_classificacao']
 
   - name: caixa_x_competencia_mensal
     description: >
@@ -873,4 +882,10 @@ models:
         description: "`resultado + cmv` do `dre_mensal`: o resultado do papel comparável ao do banco."
       - name: variacao_saldo
         description: Tudo que entrou menos tudo que saiu das contas correntes no mês (fora transferência entre contas nossas).
+      - name: papel_provisorio
+        description: >
+          Mês corrente ou anterior: o papel ainda cresce com lançamento retroativo (o a pagar
+          entra no Tiny ~35 dias depois de pago). Diferença de despesa aqui é sobretudo atraso.
+      - name: fora_dos_baldes
+        description: Dinheiro com lado trocado (estorno de fornecedor, devolução a cliente) que não cai em par nenhum.
 

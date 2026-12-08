@@ -16,17 +16,10 @@
 
 with
 
-linhas as (
-
-    select distinct linha_dre, natureza from {{ ref('categoria_dre') }}
-
-),
-
 r as (
 
-    select r.*, l.natureza as natureza_linha
+    select r.*, r.natureza_dre as natureza_linha
     from {{ ref('caixa_mensal_realizado') }} r
-    left join linhas l on l.linha_dre = r.linha_dre
 
 ),
 
@@ -35,24 +28,33 @@ banco as (
     select
         mes,
         bool_and(mes_completo)                                                    as mes_completo,
-        sum(valor) filter (where lado = 'entrada' and linha_dre = 'recebimento_de_clientes') as entradas_clientes,
+        sum(valor) filter (where lado = 'entrada' and natureza_linha = 'entrada_cliente')   as entradas_clientes,
         sum(valor) filter (where lado = 'saida' and natureza_linha = 'operacional')         as saidas_operacionais,
-        sum(valor) filter (where lado = 'saida' and (linha_dre = 'impostos'
-                                   or natureza_linha in ('imposto_venda', 'imposto_lucro')))  as impostos,
-        sum(valor) filter (where lado = 'saida' and linha_dre = 'tarifas_bancarias')        as tarifas_bancarias,
-        sum(valor) filter (where lado = 'saida' and linha_dre = 'importacao')               as importacao,
-        sum(valor) filter (where lado = 'saida' and linha_dre = 'amortizacao_de_divida')    as amortizacao_de_divida,
-        sum(valor) filter (where lado = 'saida' and linha_dre = 'dividendos')               as dividendos,
+        sum(valor) filter (where lado = 'saida'
+                             and natureza_linha in ('imposto', 'imposto_venda', 'imposto_lucro')) as impostos,
+        sum(valor) filter (where lado = 'saida' and natureza_linha = 'financeiro')          as tarifas_bancarias,
+        sum(valor) filter (where lado = 'saida' and natureza_linha = 'importacao')          as importacao,
+        sum(valor) filter (where lado = 'saida' and natureza_linha = 'divida')              as amortizacao_de_divida,
+        sum(valor) filter (where lado = 'saida' and natureza_linha = 'dividendo')           as dividendos,
         sum(valor) filter (where lado = 'saida' and natureza_linha = 'investimento')        as investimento,
-        sum(valor) filter (where lado = 'entrada' and linha_dre = 'aporte_socio')           as aporte_socio,
-        sum(valor) filter (where lado = 'entrada' and linha_dre = 'rendimento')             as rendimento,
-        sum(valor) filter (where linha_dre = 'estorno')                                     as estorno,
+        sum(valor) filter (where lado = 'entrada' and natureza_linha = 'aporte')            as aporte_socio,
+        sum(valor) filter (where lado = 'entrada' and natureza_linha = 'rendimento')        as rendimento,
         sum(case lado when 'entrada' then valor else -valor end)
-            filter (where linha_dre = 'aplicacao_financeira')                               as aplicacao_financeira_liquida,
-        sum(valor) filter (where lado = 'entrada' and linha_dre = 'sem_classificacao')      as sem_classificacao_entrada,
-        sum(valor) filter (where lado = 'saida' and linha_dre = 'sem_classificacao')        as sem_classificacao_saida,
+            filter (where natureza_linha = 'estorno')                                       as estorno,
         sum(case lado when 'entrada' then valor else -valor end)
-            filter (where linha_dre = 'outras')                                             as outras,
+            filter (where natureza_linha = 'aplicacao')                                     as aplicacao_financeira_liquida,
+        sum(valor) filter (where lado = 'entrada' and natureza_linha = 'sem_classificacao') as sem_classificacao_entrada,
+        sum(valor) filter (where lado = 'saida' and natureza_linha = 'sem_classificacao')   as sem_classificacao_saida,
+        sum(case lado when 'entrada' then valor else -valor end)
+            filter (where natureza_linha = 'outras')                                        as outras,
+        -- o que não caiu em balde nenhum (lado trocado: estorno de fornecedor, devolução
+        -- a cliente…); testado para ser pequeno, nunca escondido
+        sum(case lado when 'entrada' then valor else -valor end)
+            filter (where (lado = 'entrada' and natureza_linha not in
+                               ('entrada_cliente', 'aporte', 'rendimento', 'estorno',
+                                'aplicacao', 'sem_classificacao', 'outras'))
+                       or (lado = 'saida' and natureza_linha in ('entrada_cliente', 'aporte',
+                               'rendimento')))                                    as fora_dos_baldes,
         sum(case lado when 'entrada' then valor else -valor end)                            as variacao_saldo,
         sum(valor) filter (where lado = 'saida' and linha_dre <> 'aplicacao_financeira')    as saida_total,
         sum(valor) filter (where lado = 'saida' and origem = 'tiny')                        as saida_tiny,
@@ -111,7 +113,12 @@ select
     round(coalesce(b.sem_classificacao_entrada, 0), 2)                 as sem_classificacao_entrada,
     round(coalesce(b.sem_classificacao_saida, 0), 2)                   as sem_classificacao_saida,
     round(coalesce(b.outras, 0), 2)                                    as outras,
+    round(coalesce(b.fora_dos_baldes, 0), 2)                           as fora_dos_baldes,
     round(b.variacao_saldo, 2)                                         as variacao_saldo,
+    -- o papel dos 2 últimos meses ainda cresce com lançamento retroativo (o a pagar entra
+    -- no Tiny ~35 dias depois de pago): diferença de despesa grande aqui é atraso
+    b.mes >= (date_trunc('month', (now() at time zone 'America/Sao_Paulo'))
+              - interval '1 month')::date                              as papel_provisorio,
 
     -- confiança do lado banco (saídas, sem aplicação)
     round(100 * coalesce(b.saida_tiny, 0) / nullif(b.saida_total, 0), 1)              as pct_saida_classificada_pelo_tiny,

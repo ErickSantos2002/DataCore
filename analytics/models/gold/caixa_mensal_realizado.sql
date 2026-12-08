@@ -18,8 +18,13 @@
   3. `natureza` — o palpite do movimento (seed `natureza_movimento`).
   4. `sem_classificacao`.
 
-  `mes_completo`: o mês acabou E todo banco já tinha movimento num mês anterior (o
-  primeiro mês de cada banco é parcial). Conservador de propósito.
+  `mes_completo`: o mês acabou (fuso de São Paulo), todo banco já tinha movimento num mês
+  anterior (o primeiro mês de cada banco é parcial) e todo banco atualizou na Pluggy depois
+  do fim do mês. Conservador de propósito.
+  `natureza_dre`: a natureza da linha (operacional, imposto, financeiro, divida,
+  importacao, investimento, dividendo, aporte, aplicacao, entrada_cliente, rendimento,
+  estorno, outras, sem_classificacao), carregada da origem — é por ela que o comparativo
+  separa os baldes.
   ⚠️ A sugestão usa o histórico de 12 meses a partir de HOJE: o mix de origem de um mês
   antigo pode mudar entre builds. O total não muda.
 #}
@@ -55,6 +60,12 @@ por_classe as (
             when classe = 'socio'                            then 'aporte_socio'
             when classe = 'aplicacao'                        then 'aplicacao_financeira'
         end                                                             as linha_dre,
+        case
+            when classe = 'fatura_cartao'                    then 'operacional'
+            when classe = 'socio' and lado = 'saida'         then 'dividendo'
+            when classe = 'socio'                            then 'aporte'
+            when classe = 'aplicacao'                        then 'aplicacao'
+        end                                                             as natureza_dre,
         'classe'                                                        as origem,
         transacao_id, valor
     from universo
@@ -84,6 +95,13 @@ pelo_tiny as (
             when fp.natureza = 'desconsiderada'            then 'outras'
             else coalesce(fp.linha_dre, 'sem_categoria')
         end                                                             as linha_dre,
+        -- a natureza vem da própria conta (inclui as linhas de exceção, p.ex.
+        -- encargos_da_folha, que não estão no seed `categoria_dre`)
+        case
+            when f.lado_titulo = 'receber'                 then 'entrada_cliente'
+            when fp.natureza = 'desconsiderada'            then 'outras'
+            else coalesce(fp.natureza, 'operacional')
+        end                                                             as natureza_dre,
         'tiny'                                                          as origem,
         u.transacao_id,
         -- repartido pelo valor de cada conta; sem valor, em partes iguais
@@ -104,7 +122,8 @@ sem_forte as (
         u.mes, u.lado, u.transacao_id, u.valor,
         m.natureza,
         h.contas_no_tiny_12m,
-        cd.linha_dre                                                    as linha_sugerida
+        cd.linha_dre                                                    as linha_sugerida,
+        cd.natureza                                                     as natureza_sugerida
     from universo u
     join {{ ref('stg_movimentos_banco') }} m on m.transacao_id = u.transacao_id
     left join {{ ref('stg_contraparte_categoria') }} h
@@ -141,18 +160,31 @@ por_palpite as (
             when natureza in ('folha', 'imposto', 'divida', 'tarifa', 'cartao', 'importacao',
                               'cobranca_boleto', 'rendimento', 'estorno') then 'natureza'
             else 'sem_classificacao'
-        end                                                             as origem
+        end                                                             as origem,
+        case
+            when lado = 'saida' and linha_sugerida is not null      then natureza_sugerida
+            when lado = 'entrada' and contas_no_tiny_12m > 0        then 'entrada_cliente'
+            when natureza = 'folha'                                 then 'operacional'
+            when natureza = 'imposto'                               then 'imposto'
+            when natureza = 'divida'                                then 'divida'
+            when natureza = 'tarifa'                                then 'financeiro'
+            when natureza = 'cartao'                                then 'operacional'
+            when natureza = 'importacao'                            then 'importacao'
+            when natureza = 'cobranca_boleto'                       then 'entrada_cliente'
+            when natureza in ('rendimento', 'estorno')              then natureza
+            else 'sem_classificacao'
+        end                                                             as natureza_dre
     from sem_forte
 
 ),
 
 tudo as (
 
-    select mes, lado, linha_dre, origem, transacao_id, valor from por_classe
+    select mes, lado, linha_dre, natureza_dre, origem, transacao_id, valor from por_classe
     union all
-    select mes, lado, linha_dre, origem, transacao_id, valor from pelo_tiny
+    select mes, lado, linha_dre, natureza_dre, origem, transacao_id, valor from pelo_tiny
     union all
-    select mes, lado, linha_dre, origem, transacao_id, valor from por_palpite
+    select mes, lado, linha_dre, natureza_dre, origem, transacao_id, valor from por_palpite
 
 ),
 
@@ -165,7 +197,7 @@ inicio_por_banco as (
 
 bancos_escolhidos as (
 
-    select e.banco, i.primeiro_mes
+    select e.banco, i.primeiro_mes, e.atualizado_na_pluggy
     from {{ source('operacao', 'itens_escolhidos') }} e
     left join inicio_por_banco i on i.banco = e.banco
 
@@ -175,12 +207,18 @@ select
     t.mes,
     t.lado,
     t.linha_dre,
+    t.natureza_dre,
     t.origem,
     count(distinct t.transacao_id)                                      as movimentos,
     round(sum(t.valor), 2)                                              as valor,
-    t.mes < date_trunc('month', current_date)::date
+    -- o mês acabou (no fuso de São Paulo), todo banco tem extrato desde antes dele e todo
+    -- banco atualizou na Pluggy depois do fim dele (banco parado não fecha o mês)
+    t.mes < date_trunc('month', (now() at time zone 'America/Sao_Paulo'))::date
       and not exists (select 1 from bancos_escolhidos b
-                       where b.primeiro_mes is null or b.primeiro_mes >= t.mes)
+                       where b.primeiro_mes is null or b.primeiro_mes >= t.mes
+                          or b.atualizado_na_pluggy is null
+                          or (b.atualizado_na_pluggy at time zone 'America/Sao_Paulo')::date
+                             < (t.mes + interval '1 month')::date)
                                                                         as mes_completo
 from tudo t
-group by t.mes, t.lado, t.linha_dre, t.origem
+group by t.mes, t.lado, t.linha_dre, t.natureza_dre, t.origem

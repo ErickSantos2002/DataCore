@@ -13,6 +13,15 @@ from {{ ref('caixa_mensal_realizado') }}
 where mes_completo
   and (mes >= date_trunc('month', current_date)::date or mes in (select mes from primeiro))
 union all
+-- banco que não atualizou na Pluggy depois do fim do mês não fecha o mês
+select r.mes, 'banco parado marcado completo'
+from {{ ref('caixa_mensal_realizado') }} r
+where r.mes_completo
+  and exists (select 1 from {{ source('operacao', 'itens_escolhidos') }} e
+               where e.atualizado_na_pluggy is null
+                  or (e.atualizado_na_pluggy at time zone 'America/Sao_Paulo')::date
+                     < (r.mes + interval '1 month')::date)
+union all
 select mes, 'mes_completo diverge no mes'
 from {{ ref('caixa_mensal_realizado') }}
 group by mes
