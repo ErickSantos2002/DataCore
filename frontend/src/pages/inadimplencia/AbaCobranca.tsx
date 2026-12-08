@@ -12,7 +12,7 @@ import {
 import { FAIXAS, formatarPercentual, linhasDaPlanilhaDeEmpresas } from "./inadimplencia";
 import { FiltrosDeCobranca } from "./FiltrosDeCobranca";
 import { ModalDaEmpresa } from "./ModalDaEmpresa";
-import { PagosNoBanco } from "./PagosNoBanco";
+import { AvisoDaConciliacao, CardPagosNoBanco, ListaPagosNoBanco } from "./PagosNoBanco";
 import { TabelaDeEmpresas } from "./TabelaDeEmpresas";
 import { todasAsEmpresas, useEmpresas, usePagosNoBanco, useResumo } from "./useInadimplencia";
 
@@ -31,6 +31,7 @@ export function AbaCobranca() {
   const [aberta, setAberta] = useState<string | null>(null);
   const hoje = useMemo(() => new Date(), []);
   const pagos = usePagosNoBanco();
+  const [verPagos, setVerPagos] = useState(false);
 
   /** O recorte que a lista e os cards compartilham; a busca por nome só mexe na lista. */
   const recorte = useMemo<FiltrosDoResumo>(() => ({
@@ -92,16 +93,20 @@ export function AbaCobranca() {
 
       {r ? (
         <>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-4">
+          {pagos.dado ? <AvisoDaConciliacao dados={pagos.dado} /> : null}
+          {pagos.erro ? <Alert variant="warning">{pagos.erro}</Alert> : null}
+          {/* 6 cards: 2, 3 ou 6 por linha — nunca um sozinho embaixo */}
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
             <KpiCard label="Total vencido não pago" value={formatarMoeda(r.total_vencido)} tone="acao" note={`${r.titulos_vencidos} títulos`} />
             <KpiCard label="Em atraso (até 30 dias)" value={formatarMoeda(r.em_atraso)} tone="alerta" />
             <KpiCard label="Inadimplente (mais de 30 dias)" value={formatarMoeda(r.inadimplente)} tone="perigo" note={`${r.titulos_inadimplentes} títulos · ${r.empresas_inadimplentes} empresas`} />
             <KpiCard label="Inadimplência da carteira" value={formatarPercentual(r.inadimplencia_carteira)} tone="perigo" note={`do total a receber (${formatarMoeda(r.total_a_receber)})`} />
             <KpiCard label="Recuperado depois do atraso" value={formatarPercentual(r.recuperado)} tone="positivo" note={dataInicio || dataFim ? "do que passou de 30 dias, quanto entrou depois · histórico todo, não segue o filtro" : "do que passou de 30 dias, quanto entrou depois"} />
+            {pagos.dado ? (
+              <CardPagosNoBanco dados={pagos.dado} aberto={verPagos} onAlternar={() => setVerPagos((v) => !v)} />
+            ) : null}
           </div>
-
-          {pagos.dado ? <PagosNoBanco dados={pagos.dado} /> : null}
-          {pagos.erro ? <Alert variant="warning">{pagos.erro}</Alert> : null}
+          {pagos.dado && verPagos ? <ListaPagosNoBanco dados={pagos.dado} /> : null}
 
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {([

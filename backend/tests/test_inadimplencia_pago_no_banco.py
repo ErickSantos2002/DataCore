@@ -300,3 +300,32 @@ def test_parcial_com_liquidacao_usa_a_data_do_banco_na_safra(db, contas, engine)
     pagar_no_banco(engine, tid, HOJE - timedelta(days=140))
     assert _t(db, tid)["liquidacao"] == HOJE - timedelta(days=140)
     assert float(_safra(db)["safra_inadimplente"]) == 500
+
+
+# ─────────────────────────────────────────────── nota e CNPJ na lista de baixas
+
+@pytest.mark.parametrize("historico, nota", [
+    ("Ref. a NF nº 7751, Cliente Ficticio - Filial", "NF 7751"),
+    ("Cobrança de serviço ref. RPS nº 003913", "RPS 3913"),
+    ("Cobrança de serviço ref. RPS nº 004089 - Referente a NF 384", "NFS-e 384"),
+    ("Referente a NF 1385.", "NF 1385"),
+    ("Referente NF452\nPedido 4500000000", "NF 452"),
+    ("Processo de compra 1251655 / 7 / 2017", None),
+    (None, None),
+])
+def test_nota_do_historico(historico, nota):
+    from app.core.inadimplencia import nota_do_historico
+
+    assert nota_do_historico(historico) == nota
+
+
+def test_lista_de_baixas_traz_cnpj_historico_e_nota(client, financeiro_operacional, contas, engine):
+    tid = contas(nome="Beta", doc=DOC, venceu_ha=40, valor=500)
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET historico = 'Ref. a NF nº 7751, Beta'"
+                       " WHERE id = :i"), {"i": tid})
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    [t] = client.get(URL, headers=financeiro_operacional).json()["titulos"]
+    assert t["documento"] == DOC
+    assert t["historico"] == "Ref. a NF nº 7751, Beta"
+    assert t["nota"] == "NF 7751"

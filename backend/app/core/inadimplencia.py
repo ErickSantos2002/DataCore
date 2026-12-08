@@ -661,10 +661,33 @@ def titulos_da_empresa(db: Session, hoje: date, empresa: str) -> List[TituloDaCo
 
 # ─────────────────────────────────────────────────────────────── pagos no banco
 
+_RPS_COM_NFSE = re.compile(r"RPS\s*n[ºo°]?\s*\d+.*?\bNF\s*n?[ºo°]?\s*(\d+)", re.I | re.S)
+_NF = re.compile(r"\bNF\s*n?[ºo°]?\s*(\d+)", re.I)
+_RPS = re.compile(r"\bRPS\s*n?[ºo°]?\s*(\d+)", re.I)
+
+
+def nota_do_historico(historico: Optional[str]) -> Optional[str]:
+    """O número da nota que o financeiro escreve no histórico do título.
+
+    "RPS nº 004089 - Referente a NF 384" → "NFS-e 384" (o RPS virou a NFS-e 384);
+    "Ref. a NF nº 7751" e "Referente NF452" → "NF 7751"/"NF 452"; só RPS → "RPS 3913".
+    """
+    if not historico:
+        return None
+    for padrao, rotulo in ((_RPS_COM_NFSE, "NFS-e"), (_NF, "NF"), (_RPS, "RPS")):
+        achou = padrao.search(historico)
+        if achou:
+            return f"{rotulo} {achou.group(1).lstrip('0') or '0'}"
+    return None
+
+
 class TituloPagoNoBanco(BaseModel):
     id: int
     cliente: str
+    documento: Optional[str]
     numero: Optional[str]
+    historico: Optional[str]
+    nota: Optional[str]
     vencimento: date
     valor: float
     pago_em: date
@@ -691,7 +714,8 @@ class PagosNoBanco(BaseModel):
 # Todos os pagos no banco sem baixa no Tiny, vencidos ou não: é a lista de baixas do
 # financeiro, não a de inadimplência — por isso não segue os filtros da aba.
 SQL_PAGOS_NO_BANCO = """
-SELECT t.id, t.cliente_nome AS cliente, r.nro_documento AS numero, t.vencimento, t.valor,
+SELECT t.id, t.cliente_nome AS cliente, t.cliente_cpf_cnpj AS documento,
+       r.nro_documento AS numero, r.historico, t.vencimento, t.valor,
        t.pago_banco_em AS pago_em, i.banco, cas.criterio, mov.contraparte_nome AS contraparte,
        mov.descricao, cas.valor_movimento
   FROM t
@@ -713,6 +737,7 @@ def pagos_no_banco(db: Session, hoje: date, *, diretoria: bool) -> PagosNoBanco:
     titulos = []
     for l in linhas:
         d = dict(l)
+        d["nota"] = nota_do_historico(d["historico"])
         if not diretoria:
             d.update({c: None for c in _CAMPOS_DA_GESTAO})
         titulos.append(TituloPagoNoBanco(**d))

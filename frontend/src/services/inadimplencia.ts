@@ -181,7 +181,12 @@ export interface TituloDaCobranca extends ContaDaTela {
 export interface TituloPagoNoBanco {
   id: number;
   cliente: string;
+  /** CNPJ/CPF como está no Tiny. */
+  documento: string | null;
   numero: string | null;
+  historico: string | null;
+  /** O número da nota tirado do histórico: "NF 7751", "NFS-e 384" ou "RPS 3913". */
+  nota: string | null;
   vencimento: string;
   valor: number;
   pago_em: string;

@@ -97,7 +97,8 @@ beforeEach(() => {
 const PAGOS_VAZIO: PagosNoBanco = { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null } };
 
 function pago(c: Partial<TituloPagoNoBanco> & { id: number }): TituloPagoNoBanco {
-  return { cliente: "Gama Ltda", numero: "008900/01", vencimento: "2026-11-20", valor: 9800,
+  return { cliente: "Gama Ltda", documento: "33.333.333/0001-33", numero: "008900/01",
+           historico: "Ref. a NF nº 8900, Gama Ltda - Filial", nota: "NF 8900", vencimento: "2026-11-20", valor: 9800,
            pago_em: "2026-11-30", banco: "Itaú", criterio: null, contraparte: null, descricao: null,
            valor_movimento: null, ...c };
 }
@@ -116,6 +117,18 @@ describe("Inadimplência — pagos no banco", () => {
       expect(within(lista).getByText(texto)).toBeInTheDocument();
     }
     expect(within(lista).queryByText("Critério")).toBeNull();
+  });
+
+  it("a lista mostra CNPJ, nota e histórico; o card fica na mesma linha dos outros cards", async () => {
+    falso.atual!.estado.pagos = { ...PAGOS_VAZIO, titulos: [pago({ id: 7 })], quantidade: 1, valor: 9800 };
+    await montar();
+    const card = screen.getByRole("button", { name: "Ver: Pago no banco, falta baixar no Tiny" });
+    expect(card.parentElement).toBe(screen.getByText("Total vencido não pago").closest(".grid"));
+    fireEvent.click(card);
+    const lista = screen.getByRole("region", { name: "Pago no banco, falta baixar no Tiny" });
+    for (const texto of ["33.333.333/0001-33", "NF 8900", "Ref. a NF nº 8900, Gama Ltda - Filial"]) {
+      expect(within(lista).getByText(texto)).toBeInTheDocument();
+    }
   });
 
   it("diretoria vê critério e contraparte quando a API manda", async () => {
