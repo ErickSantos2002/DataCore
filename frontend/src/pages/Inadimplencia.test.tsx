@@ -6,7 +6,7 @@ import Inadimplencia from "./Inadimplencia";
 import { textoDoTooltip } from "./inadimplencia/AbaIndicadores";
 import { AuthContext } from "../context/AuthContext";
 import { diaLocal } from "../lib/datas";
-import type { DetalheDaEmpresa, EmpresaDaLista, Indicadores, PagosNoBanco, ResumoDeInadimplencia, TituloPagoNoBanco } from "../services/inadimplencia";
+import type { DetalheDaEmpresa, EmpresaDaLista, FilaDoDia, Indicadores, ItemDaFila, PagosNoBanco, ResumoDeInadimplencia, TituloPagoNoBanco } from "../services/inadimplencia";
 import type { ContaDaTela } from "../services/notasapi";
 
 const falso = vi.hoisted(() => ({ atual: null as null | ReturnType<typeof import("./inadimplencia/servidorFalso").criarServidorDeInadimplencia> }));
@@ -90,6 +90,7 @@ async function montar() {
 beforeEach(() => {
   const e = falso.atual!.estado;
   Object.assign(e, { modo: "ok", resumo: RESUMO, empresas: EMPRESAS, pedidos: [], eventos: [], pagos: PAGOS_VAZIO, pagosFalham: false,
+                     fila: FILA_VAZIA, filaFalha: false, pedidosFila: 0,
                      observacoes: [], erroDeGravacao: null, pedidosResumo: [], pedidosIndicadores: [],
                      anexosEnviados: [], anexosApagados: [], anexosBaixados: [], erroDeAnexo: null });
 });
@@ -102,6 +103,65 @@ function pago(c: Partial<TituloPagoNoBanco> & { id: number }): TituloPagoNoBanco
            pago_em: "2026-11-30", banco: "Itaú", criterio: null, contraparte: null, descricao: null,
            valor_movimento: null, ...c };
 }
+
+const FILA_VAZIA: FilaDoDia = { dia: "2026-12-09", itens: [], total_candidatos: 0 };
+
+function naFila(c: Partial<ItemDaFila> & { empresa: string; nome: string }): ItemDaFila {
+  return { documento: "11.111.111/0001-11", motivo: "sem_contato", explicacao: "R$ 8.200 inadimplentes em 2 títulos",
+           valor_vencido: 8200, valor_inadimplente: 8200, titulos: 2, maior_atraso: 60, status: "sem_contato",
+           promessa_data: null, ultimo_contato: null, fone: "(11) 0000-0000", email: "financeiro@exemplo.com", ...c };
+}
+
+describe("Inadimplência — fila de cobrança do dia", () => {
+  const FILA: FilaDoDia = { dia: "2026-12-09", total_candidatos: 148, itens: [
+    naFila({ empresa: "11111111", nome: "Alfa Ltda", motivo: "promessa_quebrada",
+             explicacao: "promessa para 05/12 venceu sem pagamento; R$ 2.000 vencidos em 1 título" }),
+    naFila({ empresa: "22222222", nome: "Beta SA", documento: "22.222.222 · 3 filiais", fone: null, email: null }),
+  ] };
+
+  it("é o primeiro bloco da aba: motivo, frase, contagem e contato clicável", async () => {
+    falso.atual!.estado.fila = FILA;
+    await montar();
+    const fila = screen.getByRole("region", { name: "Cobrar hoje" });
+    expect(fila.compareDocumentPosition(screen.getByText("Total vencido não pago")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(fila).getByText("2 de 148")).toBeInTheDocument();
+    expect(within(fila).getByText("Promessa quebrada")).toBeInTheDocument();
+    expect(within(fila).getByText("Sem contato")).toBeInTheDocument();
+    expect(within(fila).getByText(/promessa para 05\/12 venceu/)).toBeInTheDocument();
+    expect(within(fila).getByRole("link", { name: "(11) 0000-0000" })).toHaveAttribute("href", "tel:1100000000");
+    expect(within(fila).getByRole("link", { name: "financeiro@exemplo.com" })).toHaveAttribute("href", "mailto:financeiro@exemplo.com");
+    expect(within(fila).getByText("22.222.222 · 3 filiais")).toBeInTheDocument();
+  });
+
+  it("registrar contato abre a empresa; gravar recarrega a fila", async () => {
+    falso.atual!.estado.fila = FILA;
+    falso.atual!.estado.detalhes = { "11111111": DETALHE };
+    await montar();
+    const antes = falso.atual!.estado.pedidosFila;
+    fireEvent.click(screen.getByRole("button", { name: "Registrar contato com Alfa Ltda" }));
+    await assentar(); await assentar();
+    const modal = screen.getByRole("dialog");
+    fireEvent.click(within(modal).getByRole("button", { name: "Registrar contato" }));
+    fireEvent.change(within(modal).getByLabelText("Canal"), { target: { value: "telefone" } });
+    fireEvent.change(within(modal).getByLabelText("Anotação"), { target: { value: "Pagam sexta" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Gravar" }));
+    await assentar(); await assentar();
+    expect(falso.atual!.estado.eventos[0].empresa).toBe("11111111");
+    expect(falso.atual!.estado.pedidosFila).toBeGreaterThan(antes);
+  });
+
+  it("fila vazia diz que não há ninguém para cobrar hoje", async () => {
+    await montar();
+    expect(within(screen.getByRole("region", { name: "Cobrar hoje" })).getByText("Ninguém para cobrar hoje.")).toBeInTheDocument();
+  });
+
+  it("falha da fila avisa sem derrubar o resto da aba", async () => {
+    falso.atual!.estado.filaFalha = true;
+    await montar();
+    expect(screen.getByText("Não foi possível carregar a fila de cobrança.")).toBeInTheDocument();
+    expect(screen.getByText("Total vencido não pago")).toBeInTheDocument();
+  });
+});
 
 describe("Inadimplência — pagos no banco", () => {
   it("card mostra quantidade e valor; clicar abre a lista de baixas", async () => {

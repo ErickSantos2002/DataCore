@@ -1,5 +1,5 @@
 import type {
-  AnexoDoEvento, DetalheDaEmpresa, EmpresaDaLista, FiltrosDeEmpresas, FiltrosDoResumo, FiltrosDeIndicadores, Indicadores, NovoEvento,
+  AnexoDoEvento, DetalheDaEmpresa, FilaDoDia, EmpresaDaLista, FiltrosDeEmpresas, FiltrosDoResumo, FiltrosDeIndicadores, Indicadores, NovoEvento,
   PagosNoBanco, ResumoDeInadimplencia,
 } from "../../services/inadimplencia";
 import type { ContaDaTela } from "../../services/notasapi";
@@ -14,6 +14,9 @@ export function criarServidorDeInadimplencia() {
     titulos: {} as Record<string, ContaDaTela[]>,
     indicadores: null as Indicadores | null,
     pagosFalham: false,
+    fila: { dia: "2026-12-09", itens: [], total_candidatos: 0 } as FilaDoDia,
+    filaFalha: false,
+    pedidosFila: 0,
     pagos: { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null } } as PagosNoBanco,
     pedidos: [] as FiltrosDeEmpresas[],
     pedidosResumo: [] as FiltrosDoResumo[],
@@ -52,6 +55,10 @@ export function criarServidorDeInadimplencia() {
     }),
     fetchDetalhe: (e: string) => responder(() => estado.detalhes[e]),
     fetchTitulos: (e: string) => responder(() => estado.titulos[e] ?? []),
+    fetchFilaDoDia: () => {
+      estado.pedidosFila += 1;
+      return estado.filaFalha ? Promise.reject(new Error("500")) : responder(() => estado.fila);
+    },
     fetchPagosNoBanco: () => estado.pagosFalham ? Promise.reject(new Error("500")) : responder(() => estado.pagos),
     fetchIndicadores: (f: FiltrosDeIndicadores = {}) => responder(() => {
       estado.pedidosIndicadores.push(f);

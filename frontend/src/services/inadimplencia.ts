@@ -205,6 +205,34 @@ export interface PagosNoBanco {
   conciliacao: { atualizada: boolean; rodada_em: string | null };
 }
 
+/** Fila de cobrança do dia (`GET /inadimplencia/fila-do-dia`). */
+export type MotivoDaFila = "promessa_hoje" | "promessa_quebrada" | "virou_inadimplente" | "sem_contato";
+
+export interface ItemDaFila {
+  empresa: string;
+  nome: string;
+  documento: string | null;
+  motivo: MotivoDaFila;
+  /** Frase pronta da API. */
+  explicacao: string;
+  valor_vencido: number;
+  valor_inadimplente: number;
+  titulos: number;
+  maior_atraso: number;
+  status: CodigoDeStatus | null;
+  promessa_data: string | null;
+  ultimo_contato: string | null;
+  fone: string | null;
+  email: string | null;
+}
+
+export interface FilaDoDia {
+  dia: string;
+  itens: ItemDaFila[];
+  /** Quantas empresas cairiam na fila sem o limite de 15. */
+  total_candidatos: number;
+}
+
 export interface NovoEvento {
   ocorrido_em: string;
   canal?: string | null;
@@ -224,6 +252,8 @@ export const fetchDetalhe = async (empresa: string) =>
   (await api.get<DetalheDaEmpresa>(url(empresa))).data;
 export const fetchTitulos = async (empresa: string) =>
   (await api.get<TituloDaCobranca[]>(`${url(empresa)}/titulos`)).data;
+export const fetchFilaDoDia = async () =>
+  (await api.get<FilaDoDia>("/inadimplencia/fila-do-dia")).data;
 export const fetchPagosNoBanco = async () =>
   (await api.get<PagosNoBanco>("/inadimplencia/pagos-no-banco")).data;
 export const fetchIndicadores = async (params: FiltrosDeIndicadores = {}) =>

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  fetchDetalhe, fetchEmpresas, fetchIndicadores, fetchPagosNoBanco, fetchResumo, fetchTitulos,
-  type DetalheDaEmpresa, type FiltrosDeEmpresas, type FiltrosDeIndicadores, type FiltrosDoResumo,
+  fetchDetalhe, fetchEmpresas, fetchFilaDoDia, fetchIndicadores, fetchPagosNoBanco, fetchResumo, fetchTitulos,
+  type DetalheDaEmpresa, type FilaDoDia, type FiltrosDeEmpresas, type FiltrosDeIndicadores, type FiltrosDoResumo,
   type Indicadores, type PagosNoBanco, type PaginaDeEmpresas, type ResumoDeInadimplencia, type TituloDaCobranca,
 } from "../../services/inadimplencia";
 
@@ -55,6 +55,11 @@ export function useDetalhe(empresa: string | null) {
 
 export function useTitulos(empresa: string | null) {
   return useBusca<TituloDaCobranca[]>(empresa, () => fetchTitulos(empresa!), "Não foi possível carregar os títulos.");
+}
+
+/** A fila de cobrança do dia: não segue os filtros da aba; recarrega depois de gravar contato. */
+export function useFilaDoDia() {
+  return useBusca<FilaDoDia>("fila", fetchFilaDoDia, "Não foi possível carregar a fila de cobrança.", true);
 }
 
 /** O card de baixas pendentes: não segue os filtros da aba, carrega uma vez. */

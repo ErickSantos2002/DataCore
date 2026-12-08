@@ -10,11 +10,12 @@ import {
   ITENS_POR_PAGINA, formatarMoeda, nomeDoArquivo, proximaOrdenacao, type Ordenacao,
 } from "../contas/contas";
 import { FAIXAS, formatarPercentual, linhasDaPlanilhaDeEmpresas } from "./inadimplencia";
+import { FilaDeCobranca } from "./FilaDoDia";
 import { FiltrosDeCobranca } from "./FiltrosDeCobranca";
 import { ModalDaEmpresa } from "./ModalDaEmpresa";
 import { AvisoDaConciliacao, CardPagosNoBanco, ListaPagosNoBanco } from "./PagosNoBanco";
 import { TabelaDeEmpresas } from "./TabelaDeEmpresas";
-import { todasAsEmpresas, useEmpresas, usePagosNoBanco, useResumo } from "./useInadimplencia";
+import { todasAsEmpresas, useEmpresas, useFilaDoDia, usePagosNoBanco, useResumo } from "./useInadimplencia";
 
 const ORDENACAO_INICIAL: Ordenacao = { campo: "valor", direcao: "desc" };
 
@@ -31,6 +32,7 @@ export function AbaCobranca() {
   const [aberta, setAberta] = useState<string | null>(null);
   const hoje = useMemo(() => new Date(), []);
   const pagos = usePagosNoBanco();
+  const fila = useFilaDoDia();
   const [verPagos, setVerPagos] = useState(false);
 
   /** O recorte que a lista e os cards compartilham; a busca por nome só mexe na lista. */
@@ -90,6 +92,9 @@ export function AbaCobranca() {
   return (
     <div className="flex flex-col gap-6">
       {erro ? <Alert variant="danger">{erro}</Alert> : null}
+
+      {/* com a aba toda fora do ar, o aviso geral basta */}
+      <FilaDeCobranca dados={fila.dado} erro={erro ? null : fila.erro} onRegistrar={setAberta} />
 
       {r ? (
         <>
@@ -154,7 +159,7 @@ export function AbaCobranca() {
         carregando={lista.carregando}
       />
 
-      <ModalDaEmpresa empresa={aberta} onFechar={() => setAberta(null)} onGravou={() => { resumo.recarregar(); lista.recarregar(); }} />
+      <ModalDaEmpresa empresa={aberta} onFechar={() => setAberta(null)} onGravou={() => { resumo.recarregar(); lista.recarregar(); fila.recarregar(); }} />
     </div>
   );
 }
