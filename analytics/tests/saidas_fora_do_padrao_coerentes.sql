@@ -13,3 +13,7 @@ union all
 select alerta_id, tipo, 'alerta de movimento sem movimento'
 from {{ ref('saidas_fora_do_padrao') }}
 where tipo not in ('recorrente_faltou', 'natureza_fora_da_curva') and transacao_id is null
+union all
+select alerta_id, tipo, 'duplicidade sem a flag do Tiny da perna anterior'
+from {{ ref('saidas_fora_do_padrao') }}
+where tipo = 'duplicidade' and relacionado_tem_conta_no_tiny is null

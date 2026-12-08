@@ -44,10 +44,11 @@ duplicidade as (
     select
         s.*,
         ant.transacao_id                                                as relacionado,
-        s.data - ant.data                                               as dias
+        s.data - ant.data                                               as dias,
+        ant.tem_conta_no_tiny                                           as relacionado_tem_conta
     from por_contraparte s
     cross join lateral (
-        select a.transacao_id, a.data
+        select a.transacao_id, a.data, a.tem_conta_no_tiny
         from por_contraparte a
         where a.chave = s.chave and a.valor = s.valor
           and a.transacao_id <> s.transacao_id
@@ -123,24 +124,24 @@ por_movimento as (
 
     select 'duplicidade' as tipo, transacao_id, relacionado as relacionado_transacao_id,
            data, valor, contraparte_nome, contraparte_documento, natureza, banco, descricao,
-           tem_conta_no_tiny, valor as normal, dias::numeric as desvio,
+           tem_conta_no_tiny, relacionado_tem_conta, valor as normal, dias::numeric as desvio,
            dias || ' dia(s) depois de outra saída de mesmo valor para a mesma contraparte' as detalhe
     from duplicidade
     union all
     select 'contraparte_nova', transacao_id, null, data, valor, contraparte_nome,
-           contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null, valor,
+           contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null::boolean, null::numeric, valor,
            'primeira saída para esta contraparte, sem histórico no Tiny'
     from contraparte_nova
     union all
     select 'acima_do_normal', transacao_id, null, data, valor, contraparte_nome,
-           contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny,
+           contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null::boolean,
            round(mediana::numeric, 2), round((valor / nullif(mediana, 0))::numeric, 1),
            round((valor / nullif(mediana, 0))::numeric, 1) || '× a mediana dos '
              || pagamentos || ' pagamentos dos 6 meses anteriores'
     from acima
     union all
     select 'pessoa_fisica_alta', transacao_id, null, data, valor, contraparte_nome,
-           contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null, valor,
+           contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null::boolean, null::numeric, valor,
            'saída para pessoa física (CPF), fora da folha'
     from pessoa_fisica
 
@@ -169,10 +170,13 @@ recorrentes as (
 recorrente_faltou as (
 
     select r.*,
-           extract(day from current_date) - r.dia_costume               as dias_atraso
+           round((extract(day from current_date) - r.dia_costume)::numeric) as dias_atraso
     from recorrentes r
     where r.meses >= 3
-      and extract(day from current_date) > r.dia_costume + 7
+      -- carência de 7 dias, mas no máximo até o penúltimo dia do mês: quem paga dia 25
+      -- seria cobrado no dia 32, que não existe (o alerta some quando o mês vira)
+      and extract(day from current_date) > least(r.dia_costume + 7,
+                 extract(day from (date_trunc('month', current_date) + interval '1 month - 1 day')) - 1)
       and not exists (select 1 from por_contraparte p
                        where p.chave = r.chave
                          and p.data >= date_trunc('month', current_date))
@@ -267,9 +271,10 @@ alertas_de_mes as (
         valor, contraparte_nome, contraparte_documento, natureza, banco, descricao,
         normal, desvio,
         case when tipo = 'recorrente_faltou'
-             then coalesce(contraparte_nome, descricao) || ': ' || detalhe
+             then coalesce(contraparte_nome, descricao, 'contraparte sem nome') || ': ' || detalhe
              else detalhe end                                           as explicacao,
-        null::boolean                                                   as tem_conta_no_tiny
+        null::boolean                                                   as tem_conta_no_tiny,
+        null::boolean                                                   as relacionado_tem_conta_no_tiny
     from por_mes
 
 ),
@@ -288,9 +293,10 @@ alertas as (
         contraparte_nome, contraparte_documento, natureza, banco, descricao,
         normal, desvio,
         'R$ ' || replace(to_char(round(valor), 'FM999,999,990'), ',', '.') || ' para '
-            || coalesce(contraparte_nome, descricao) || ' em ' || to_char(data, 'DD/MM')
+            || coalesce(contraparte_nome, descricao, 'contraparte sem nome') || ' em ' || to_char(data, 'DD/MM')
             || ': ' || detalhe                                          as explicacao,
-        tem_conta_no_tiny
+        tem_conta_no_tiny,
+        relacionado_tem_conta                                           as relacionado_tem_conta_no_tiny
     from por_movimento
 
 )
