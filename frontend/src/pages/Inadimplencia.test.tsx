@@ -6,7 +6,7 @@ import Inadimplencia from "./Inadimplencia";
 import { textoDoTooltip } from "./inadimplencia/AbaIndicadores";
 import { AuthContext } from "../context/AuthContext";
 import { diaLocal } from "../lib/datas";
-import type { DetalheDaEmpresa, EmpresaDaLista, Indicadores, ResumoDeInadimplencia } from "../services/inadimplencia";
+import type { DetalheDaEmpresa, EmpresaDaLista, Indicadores, PagosNoBanco, ResumoDeInadimplencia, TituloPagoNoBanco } from "../services/inadimplencia";
 import type { ContaDaTela } from "../services/notasapi";
 
 const falso = vi.hoisted(() => ({ atual: null as null | ReturnType<typeof import("./inadimplencia/servidorFalso").criarServidorDeInadimplencia> }));
@@ -89,9 +89,60 @@ async function montar() {
 
 beforeEach(() => {
   const e = falso.atual!.estado;
-  Object.assign(e, { modo: "ok", resumo: RESUMO, empresas: EMPRESAS, pedidos: [], eventos: [],
+  Object.assign(e, { modo: "ok", resumo: RESUMO, empresas: EMPRESAS, pedidos: [], eventos: [], pagos: PAGOS_VAZIO,
                      observacoes: [], erroDeGravacao: null, pedidosResumo: [], pedidosIndicadores: [],
                      anexosEnviados: [], anexosApagados: [], anexosBaixados: [], erroDeAnexo: null });
+});
+
+const PAGOS_VAZIO: PagosNoBanco = { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null } };
+
+function pago(c: Partial<TituloPagoNoBanco> & { id: number }): TituloPagoNoBanco {
+  return { cliente: "Gama Ltda", numero: "008900/01", vencimento: "2026-11-20", valor: 9800,
+           pago_em: "2026-11-30", banco: "Itaú", criterio: null, contraparte: null, descricao: null,
+           valor_movimento: null, ...c };
+}
+
+describe("Inadimplência — pagos no banco", () => {
+  it("card mostra quantidade e valor; clicar abre a lista de baixas", async () => {
+    falso.atual!.estado.pagos = { ...PAGOS_VAZIO, titulos: [pago({ id: 7 })], quantidade: 1, valor: 9800 };
+    await montar();
+    const card = screen.getByRole("button", { name: "Ver: Pago no banco, falta baixar no Tiny" });
+    expect(card).toHaveTextContent("1 título");
+    expect(card).toHaveTextContent("9.800,00");
+    expect(screen.queryByRole("region", { name: "Pago no banco, falta baixar no Tiny" })).toBeNull();
+    fireEvent.click(card);
+    const lista = screen.getByRole("region", { name: "Pago no banco, falta baixar no Tiny" });
+    for (const texto of ["Gama Ltda", "008900/01", "20/11/2026", "30/11/2026", "Itaú"]) {
+      expect(within(lista).getByText(texto)).toBeInTheDocument();
+    }
+    expect(within(lista).queryByText("Critério")).toBeNull();
+  });
+
+  it("diretoria vê critério e contraparte quando a API manda", async () => {
+    falso.atual!.estado.pagos = { ...PAGOS_VAZIO, quantidade: 1, valor: 9800,
+      titulos: [pago({ id: 7, criterio: "R1", contraparte: "GAMA LTDA", descricao: "TED RECEBIDA", valor_movimento: 9800 })] };
+    await montar();
+    fireEvent.click(screen.getByRole("button", { name: "Ver: Pago no banco, falta baixar no Tiny" }));
+    const lista = screen.getByRole("region", { name: "Pago no banco, falta baixar no Tiny" });
+    expect(within(lista).getByText("Critério")).toBeInTheDocument();
+    expect(within(lista).getByText("R1")).toBeInTheDocument();
+    expect(within(lista).getByText("GAMA LTDA")).toBeInTheDocument();
+  });
+
+  it("conciliação desatualizada avisa: texto curto para o financeiro, com data para a diretoria", async () => {
+    falso.atual!.estado.pagos = { ...PAGOS_VAZIO, conciliacao: { atualizada: false, rodada_em: null } };
+    await montar();
+    expect(screen.getByText("Dados do banco desatualizados")).toBeInTheDocument();
+    cleanup();
+    falso.atual!.estado.pagos = { ...PAGOS_VAZIO, conciliacao: { atualizada: false, rodada_em: "2026-12-01T16:15:00Z" } };
+    await montar();
+    expect(screen.getByText("Conciliação desatualizada desde 01/12")).toBeInTheDocument();
+  });
+
+  it("conciliação em dia não avisa nada", async () => {
+    await montar();
+    expect(screen.queryByText(/desatualizad/)).toBeNull();
+  });
 });
 
 describe("Inadimplência — aba Cobrança", () => {
@@ -393,6 +444,27 @@ describe("Inadimplência — modal da empresa", () => {
     expect(grupos[0]).toMatch(/Alfa Ltda - A/);
     expect(grupos[grupos.length - 1]).toMatch(/A vencer/);
     expect(within(modal).getAllByText(/Vencida/).length).toBeGreaterThan(0);
+  });
+
+  it("título pago no banco sai do subtotal e vai riscado para o grupo próprio", async () => {
+    falso.atual!.estado.titulos = { "11111111": [
+      titulo({ id: 1 }),
+      titulo({ id: 4, valor: 700, saldo: 700, pago_no_banco_em: "2026-11-30" }),
+    ] };
+    const modal = await abrir();
+    const grupos = within(modal).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(grupos).toEqual(["Alfa Ltda - A · 11.111.111/0001-11", "Pago no banco, falta baixar no Tiny"]);
+    expect(within(modal).getAllByText("R$ 1.500,00").length).toBeGreaterThan(0);
+    const linha = within(modal).getByText("pago no banco em 30/11").closest("tr")!;
+    expect(linha.className).toContain("line-through");
+  });
+
+  it("casamento provável aparece como aviso no título, que segue cobrado", async () => {
+    falso.atual!.estado.titulos = { "11111111": [titulo({ id: 1, possivel_pagamento_em: "2026-12-02" })] };
+    const modal = await abrir();
+    expect(within(modal).getByText("possível pagamento em 02/12")).toBeInTheDocument();
+    const grupos = within(modal).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(grupos).toEqual(["Alfa Ltda - A · 11.111.111/0001-11"]);
   });
 
   it("aba Cobrança mostra a linha do tempo, do mais novo ao mais velho", async () => {

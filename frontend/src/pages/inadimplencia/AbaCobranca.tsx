@@ -12,8 +12,9 @@ import {
 import { FAIXAS, formatarPercentual, linhasDaPlanilhaDeEmpresas } from "./inadimplencia";
 import { FiltrosDeCobranca } from "./FiltrosDeCobranca";
 import { ModalDaEmpresa } from "./ModalDaEmpresa";
+import { PagosNoBanco } from "./PagosNoBanco";
 import { TabelaDeEmpresas } from "./TabelaDeEmpresas";
-import { todasAsEmpresas, useEmpresas, useResumo } from "./useInadimplencia";
+import { todasAsEmpresas, useEmpresas, usePagosNoBanco, useResumo } from "./useInadimplencia";
 
 const ORDENACAO_INICIAL: Ordenacao = { campo: "valor", direcao: "desc" };
 
@@ -29,6 +30,7 @@ export function AbaCobranca() {
   const [ordenacao, setOrdenacao] = useState(ORDENACAO_INICIAL);
   const [aberta, setAberta] = useState<string | null>(null);
   const hoje = useMemo(() => new Date(), []);
+  const pagos = usePagosNoBanco();
 
   /** O recorte que a lista e os cards compartilham; a busca por nome só mexe na lista. */
   const recorte = useMemo<FiltrosDoResumo>(() => ({
@@ -97,6 +99,8 @@ export function AbaCobranca() {
             <KpiCard label="Inadimplência da carteira" value={formatarPercentual(r.inadimplencia_carteira)} tone="perigo" note={`do total a receber (${formatarMoeda(r.total_a_receber)})`} />
             <KpiCard label="Recuperado depois do atraso" value={formatarPercentual(r.recuperado)} tone="positivo" note={dataInicio || dataFim ? "do que passou de 30 dias, quanto entrou depois · histórico todo, não segue o filtro" : "do que passou de 30 dias, quanto entrou depois"} />
           </div>
+
+          {pagos.dado ? <PagosNoBanco dados={pagos.dado} /> : null}
 
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {([

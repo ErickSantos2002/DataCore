@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  fetchDetalhe, fetchEmpresas, fetchIndicadores, fetchResumo, fetchTitulos,
+  fetchDetalhe, fetchEmpresas, fetchIndicadores, fetchPagosNoBanco, fetchResumo, fetchTitulos,
   type DetalheDaEmpresa, type FiltrosDeEmpresas, type FiltrosDeIndicadores, type FiltrosDoResumo,
-  type Indicadores, type PaginaDeEmpresas, type ResumoDeInadimplencia,
+  type Indicadores, type PagosNoBanco, type PaginaDeEmpresas, type ResumoDeInadimplencia, type TituloDaCobranca,
 } from "../../services/inadimplencia";
-import type { ContaDaTela } from "../../services/notasapi";
 
 /**
  * Busca por chave: troca a chave, busca de novo; `recarregar` força.
@@ -55,7 +54,12 @@ export function useDetalhe(empresa: string | null) {
 }
 
 export function useTitulos(empresa: string | null) {
-  return useBusca<ContaDaTela[]>(empresa, () => fetchTitulos(empresa!), "Não foi possível carregar os títulos.");
+  return useBusca<TituloDaCobranca[]>(empresa, () => fetchTitulos(empresa!), "Não foi possível carregar os títulos.");
+}
+
+/** O card de baixas pendentes: não segue os filtros da aba, carrega uma vez. */
+export function usePagosNoBanco() {
+  return useBusca<PagosNoBanco>("pagos", fetchPagosNoBanco, "Não foi possível carregar os pagos no banco.");
 }
 
 /** Só busca com a aba aberta; trocar o filtro busca de novo com os números anteriores à mostra. */

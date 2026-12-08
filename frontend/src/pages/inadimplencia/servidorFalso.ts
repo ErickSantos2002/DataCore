@@ -1,6 +1,6 @@
 import type {
   AnexoDoEvento, DetalheDaEmpresa, EmpresaDaLista, FiltrosDeEmpresas, FiltrosDoResumo, FiltrosDeIndicadores, Indicadores, NovoEvento,
-  ResumoDeInadimplencia,
+  PagosNoBanco, ResumoDeInadimplencia,
 } from "../../services/inadimplencia";
 import type { ContaDaTela } from "../../services/notasapi";
 
@@ -13,6 +13,7 @@ export function criarServidorDeInadimplencia() {
     detalhes: {} as Record<string, DetalheDaEmpresa>,
     titulos: {} as Record<string, ContaDaTela[]>,
     indicadores: null as Indicadores | null,
+    pagos: { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null } } as PagosNoBanco,
     pedidos: [] as FiltrosDeEmpresas[],
     pedidosResumo: [] as FiltrosDoResumo[],
     pedidosIndicadores: [] as FiltrosDeIndicadores[],
@@ -50,6 +51,7 @@ export function criarServidorDeInadimplencia() {
     }),
     fetchDetalhe: (e: string) => responder(() => estado.detalhes[e]),
     fetchTitulos: (e: string) => responder(() => estado.titulos[e] ?? []),
+    fetchPagosNoBanco: () => responder(() => estado.pagos),
     fetchIndicadores: (f: FiltrosDeIndicadores = {}) => responder(() => {
       estado.pedidosIndicadores.push(f);
       return estado.indicadores!;

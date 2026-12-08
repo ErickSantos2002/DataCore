@@ -169,6 +169,37 @@ export interface FiltrosDeIndicadores extends Params {
   cliente?: string;
 }
 
+/** Título do modal: o da tela de Contas mais o que a conciliação sabe dele. */
+export interface TituloDaCobranca extends ContaDaTela {
+  /** Pago no banco (casamento forte), ainda sem baixa no Tiny: fora do devido, mostrado riscado. */
+  pago_no_banco_em?: string | null;
+  /** Casamento provável: segue cobrado, com aviso. */
+  possivel_pagamento_em?: string | null;
+}
+
+/** Linha do card "Pago no banco, falta baixar no Tiny". Os quatro últimos só vêm para a diretoria. */
+export interface TituloPagoNoBanco {
+  id: number;
+  cliente: string;
+  numero: string | null;
+  vencimento: string;
+  valor: number;
+  pago_em: string;
+  banco: string | null;
+  criterio: string | null;
+  contraparte: string | null;
+  descricao: string | null;
+  valor_movimento: number | null;
+}
+
+export interface PagosNoBanco {
+  titulos: TituloPagoNoBanco[];
+  quantidade: number;
+  valor: number;
+  /** `rodada_em` só vem para a diretoria. */
+  conciliacao: { atualizada: boolean; rodada_em: string | null };
+}
+
 export interface NovoEvento {
   ocorrido_em: string;
   canal?: string | null;
@@ -187,7 +218,9 @@ export const fetchEmpresas = async (params: FiltrosDeEmpresas) =>
 export const fetchDetalhe = async (empresa: string) =>
   (await api.get<DetalheDaEmpresa>(url(empresa))).data;
 export const fetchTitulos = async (empresa: string) =>
-  (await api.get<ContaDaTela[]>(`${url(empresa)}/titulos`)).data;
+  (await api.get<TituloDaCobranca[]>(`${url(empresa)}/titulos`)).data;
+export const fetchPagosNoBanco = async () =>
+  (await api.get<PagosNoBanco>("/inadimplencia/pagos-no-banco")).data;
 export const fetchIndicadores = async (params: FiltrosDeIndicadores = {}) =>
   (await api.get<Indicadores>("/inadimplencia/indicadores", { params })).data;
 export const registrarEvento = async (empresa: string, dados: NovoEvento) =>
