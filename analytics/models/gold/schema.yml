@@ -913,3 +913,17 @@ models:
         description: Frase pronta para o Midas citar.
         data_tests: [not_null]
 
+  - name: semana_pelo_banco
+    description: >
+      A semana (segunda a domingo) pelo banco, para o resumo de segunda do Midas: entradas e
+      saídas por natureza, saldo no fim da semana, pago sem conta no Tiny, recebido ainda
+      sem baixa e alertas de saída. 12 semanas fechadas + a corrente. Regras no cabeçalho.
+    columns:
+      - name: semana
+        data_tests: [unique, not_null]
+      - name: semana_completa
+        description: O domingo passou e todo banco atualizou na Pluggy no domingo ou depois.
+        data_tests: [not_null]
+      - name: saldo_fim
+        description: Disponível no fim da semana (foto do domingo; corrente = foto mais recente). Nulo antes de 07/12/2026.
+
