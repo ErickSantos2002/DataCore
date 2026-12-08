@@ -8,7 +8,8 @@
   Tudo aqui é PALPITE com a regra ao lado:
   - `natureza` / `natureza_regra`: do seed `natureza_movimento` (ver `stg_movimentos_banco`);
   - `categoria_sugerida`: a categoria que a mesma contraparte (raiz do CNPJ; CPF inteiro)
-    mais usou no Tiny no mesmo lado em 12 meses, com o peso (% das contas dela);
+    mais usou no Tiny no mesmo lado em 12 meses, com o peso (% das contas dela) — regra em
+    `stg_contraparte_categoria`, compartilhada com o `caixa_mensal_realizado`;
   - `recorrente`: a contraparte teve movimento sem Tiny em 3+ dos últimos 6 meses.
 
   Casamento provável NÃO tira a linha: vem com o título provável — a conta talvez já
@@ -35,62 +36,6 @@ sem_tiny as (
     select * from movimentos
     where forte_titulo_id is null
       and data >= current_date - 180
-
-),
-
--- ------------------------------------------------ histórico da contraparte no Tiny
-titulos as (
-
-    select
-        'pagar'                                                         as lado,
-        case when length(documento_fornecedor) = 14 then left(documento_fornecedor, 8)
-             else documento_fornecedor end                              as chave_doc,
-        categoria, grupo_dre, data_emissao, valor
-    from {{ ref('fato_contas_pagar') }}
-    where not cancelada and documento_fornecedor is not null
-      and data_emissao >= current_date - interval '12 months'
-
-    union all
-
-    select
-        'receber',
-        case when length(documento_sacado) = 14 then left(documento_sacado, 8)
-             else documento_sacado end,
-        categoria, null, data_emissao, valor
-    from {{ ref('stg_contas_receber') }}
-    where situacao <> 'cancelada' and documento_sacado is not null
-      and not excluida_na_origem
-      and data_emissao >= current_date - interval '12 months'
-
-),
-
-por_categoria as (
-
-    select
-        lado, chave_doc, categoria, max(grupo_dre) as grupo_dre,
-        count(*) as contas, sum(valor) as valor,
-        row_number() over (partition by lado, chave_doc
-                           order by count(*) desc, sum(valor) desc)    as ordem
-    from titulos
-    where categoria is not null
-    group by lado, chave_doc, categoria
-
-),
-
-historico as (
-
-    select
-        t.lado, t.chave_doc,
-        count(*)                                                        as contas_no_tiny_12m,
-        max(t.data_emissao)                                             as ultima_conta_no_tiny,
-        max(pc.categoria)                                               as categoria_sugerida,
-        max(pc.grupo_dre)                                               as grupo_dre_sugerido,
-        -- % das contas da contraparte (inclusive as sem categoria) na categoria sugerida
-        round(100.0 * max(pc.contas) / count(*), 0)                     as categoria_sugerida_peso
-    from titulos t
-    left join por_categoria pc
-      on pc.lado = t.lado and pc.chave_doc = t.chave_doc and pc.ordem = 1
-    group by t.lado, t.chave_doc
 
 ),
 
@@ -144,5 +89,5 @@ select
     s.rodada_em                                                         as conciliacao_rodada_em,
     s.ainda_nao_conciliado
 from sem_tiny s
-left join historico h on h.lado = s.lado and h.chave_doc = s.chave_doc
+left join {{ ref('stg_contraparte_categoria') }} h on h.lado = s.lado and h.chave_doc = s.chave_doc
 left join recorrencia r on r.lado = s.lado and r.chave_recorrencia = s.chave_recorrencia

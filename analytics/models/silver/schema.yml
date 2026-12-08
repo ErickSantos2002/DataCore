@@ -331,3 +331,13 @@ models:
               arguments:
                 values: ['folha', 'imposto', 'tarifa', 'divida', 'importacao', 'cartao', 'fornecedor', 'cobranca_boleto',
                          'rendimento', 'estorno', 'cliente', 'outros']
+
+  - name: stg_contraparte_categoria
+    description: >
+      Histórico de cada contraparte no Tiny (12 meses), por lado, com a categoria que ela
+      mais usa e o peso — o palpite de onde lançar, compartilhado por `banco_sem_tiny` e
+      `caixa_mensal_realizado`.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "lado || '|' || chave_doc"
