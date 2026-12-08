@@ -1,0 +1,26 @@
+ordem,lado,campo,padrao,natureza,regra
+10,pagar,categoria,Salary,folha,categoria Pluggy Salary
+11,pagar,descricao,%PAGSAL%,folha,descricao de debito de folha (PAGSAL)
+12,pagar,descricao,%SALARIO%,folha,descricao com SALARIO
+19,pagar,descricao,%IMPOSTO DE RENDA SOBRE OPER CAMBIO%,imposto,descricao IR sobre cambio
+20,pagar,categoria,Taxes,imposto,categoria Pluggy Taxes
+21,pagar,categoria,Income taxes,imposto,categoria Pluggy Income taxes
+22,pagar,categoria,Tax on financial operations,imposto,categoria Pluggy IOF
+23,pagar,contraparte,%MINISTERIO DA FAZENDA%,imposto,contraparte Ministerio da Fazenda
+24,pagar,contraparte,%RECEITA FEDERAL%,imposto,contraparte Receita Federal
+25,pagar,contraparte,ESTADO DE %,imposto,contraparte governo estadual
+26,pagar,contraparte,MUNICIPIO DE %,imposto,contraparte prefeitura
+27,pagar,contraparte,%SECRETARIA DA FAZENDA%,imposto,contraparte Sefaz
+30,pagar,categoria,Bank fees,tarifa,categoria Pluggy Bank fees
+31,pagar,categoria,Credit card fees,tarifa,categoria Pluggy Credit card fees
+32,pagar,categoria,Interests charged,tarifa,categoria Pluggy Interests charged
+40,pagar,categoria,Loans and financing,divida,categoria Pluggy Loans and financing
+41,pagar,descricao,%PARCELA GIRO%,divida,descricao PARCELA GIRO (emprestimo capital de giro Itau)
+45,pagar,descricao,%OPERACAO DE CAMBIO%,importacao,descricao OPERACAO DE CAMBIO (pagamento de importacao)
+46,pagar,descricao,PAGAMENTO DE BOLETO%BANCO SANTANDER%,cartao,boleto ao proprio Santander = fatura do cartao (seed excecoes_contas_pagar)
+50,receber,descricao,CR COB%,cobranca_boleto,descricao de credito de cobranca (lote de boletos sem pagador)
+51,receber,categoria,Blocked balances,cobranca_boleto,categoria Pluggy Blocked balances (credito de cobranca)
+55,receber,descricao,%RECEBIMENTO FORNECEDOR%,cliente,descricao RECEBIMENTO FORNECEDOR (cliente pagando a nos como fornecedor dele)
+61,receber,descricao,%RENDIMENTO%,rendimento,descricao com RENDIMENTO
+70,receber,descricao,%ESTORNO%,estorno,descricao com ESTORNO
+71,receber,descricao,%DEVOL%,estorno,descricao com DEVOLUCAO

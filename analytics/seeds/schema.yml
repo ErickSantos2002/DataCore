@@ -176,3 +176,31 @@ seeds:
       - name: motivo
         data_tests: [not_null]
 
+
+  - name: natureza_movimento
+    description: >
+      Padrões (ILIKE) que dão o PALPITE de natureza de um movimento do banco, para o
+      `banco_sem_tiny` (frente 2 do Open Finance, 08/12/2026). A primeira linha que bate,
+      por `ordem`, vence; sem nenhuma, o modelo cai em fornecedor/cliente (com documento)
+      ou outros. Tirados dos movimentos sem conta no Tiny de jun–dez/2026.
+    config:
+      column_types:
+        ordem: integer
+        lado: varchar
+        campo: varchar
+        padrao: varchar
+        natureza: varchar
+        regra: varchar
+    columns:
+      - name: ordem
+        data_tests: [unique, not_null]
+      - name: lado
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['pagar', 'receber']
+      - name: campo
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['categoria', 'descricao', 'contraparte']
