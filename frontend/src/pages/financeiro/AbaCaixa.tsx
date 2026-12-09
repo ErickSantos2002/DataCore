@@ -4,13 +4,16 @@ import { Alert, Spinner } from "../../design-system/ui";
 import {
   fetchAlertasDeSaida,
   fetchProjecaoDoCaixa,
+  fetchMesPeloBanco,
   fetchSemanaPeloBanco,
   type AlertasDeSaida,
+  type MesesPeloBanco,
   type ProjecaoDoCaixa,
   type SemanasPeloBanco,
 } from "../../services/caixa";
 import AlertasDeSaidaBloco from "./AlertasDeSaida";
 import BlocoDoCaixa from "./BlocoDoCaixa";
+import MesPeloBancoBloco from "./MesPeloBanco";
 import SemanaPeloBancoBloco from "./SemanaPeloBanco";
 
 /**
@@ -21,10 +24,12 @@ export default function AbaCaixa() {
   const [projecao, setProjecao] = useState<ProjecaoDoCaixa | null>(null);
   const [alertas, setAlertas] = useState<AlertasDeSaida | null>(null);
   const [semanas, setSemanas] = useState<SemanasPeloBanco | null>(null);
+  const [meses, setMeses] = useState<MesesPeloBanco | null>(null);
   // Cada bloco falha sozinho: o outro continua na tela.
   const [projecaoFalhou, setProjecaoFalhou] = useState(false);
   const [alertasFalharam, setAlertasFalharam] = useState(false);
   const [semanasFalharam, setSemanasFalharam] = useState(false);
+  const [mesesFalharam, setMesesFalharam] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -37,6 +42,9 @@ export default function AbaCaixa() {
     fetchSemanaPeloBanco()
       .then((r) => vivo && setSemanas(r))
       .catch(() => vivo && setSemanasFalharam(true));
+    fetchMesPeloBanco()
+      .then((r) => vivo && setMeses(r))
+      .catch(() => vivo && setMesesFalharam(true));
     return () => {
       vivo = false;
     };
@@ -78,6 +86,22 @@ export default function AbaCaixa() {
         <SemanaPeloBancoBloco semanas={semanas.semanas} />
       ) : (
         !projecaoFalhou && projecao && !alertasFalharam && alertas && carregando
+      )}
+      {mesesFalharam ? (
+        <Alert variant="danger">
+          Não foi possível carregar o mês pelo banco. Tente de novo em
+          instantes.
+        </Alert>
+      ) : meses ? (
+        <MesPeloBancoBloco meses={meses.meses} />
+      ) : (
+        !projecaoFalhou &&
+        projecao &&
+        !alertasFalharam &&
+        alertas &&
+        !semanasFalharam &&
+        semanas &&
+        carregando
       )}
     </div>
   );

@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { SemanaDoCaixa, SemanaPeloBanco } from "../../services/caixa";
+import type {
+  MesPeloBanco,
+  SemanaDoCaixa,
+  SemanaPeloBanco,
+} from "../../services/caixa";
 import {
   comparacaoDaSemana,
   naoLidoHoje,
   pontosDoGrafico,
+  pontosDoMes,
   textoDoMinimo,
   variacaoPercentual,
 } from "./caixa";
@@ -134,5 +139,24 @@ describe("variacaoPercentual", () => {
   it("calcula e trata média zero", () => {
     expect(variacaoPercentual(110, 100)).toBe(10);
     expect(variacaoPercentual(5, 0)).toBeNull();
+  });
+});
+
+describe("pontosDoMes", () => {
+  const mes = (n: number, completo: boolean): MesPeloBanco =>
+    ({
+      mes: `${2025 + Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}-01`,
+      mes_completo: completo,
+      resultado_caixa: n * 10,
+      resultado_papel_sem_cmv: n * 5,
+    }) as MesPeloBanco;
+
+  it("so meses completos, ultimos 12, em ordem cronologica", () => {
+    // 13 meses, do mais novo (jan/2026 = n 12, incompleto) para tras
+    const meses = Array.from({ length: 13 }, (_, i) => mes(12 - i, i !== 0));
+    const pontos = pontosDoMes(meses);
+    expect(pontos).toHaveLength(12);
+    expect(pontos[0]).toEqual({ rotulo: "Jan/25", banco: 0, papel: 0 });
+    expect(pontos[11]).toEqual({ rotulo: "Dez/25", banco: 110, papel: 55 });
   });
 });

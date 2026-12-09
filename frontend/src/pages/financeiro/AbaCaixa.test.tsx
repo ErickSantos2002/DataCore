@@ -19,6 +19,8 @@ vi.mock("recharts", () => {
     YAxis: semDesenho,
     Tooltip: semDesenho,
     Legend: semDesenho,
+    BarChart: caixa,
+    Bar: semDesenho,
   };
 });
 
@@ -28,10 +30,12 @@ import { formatarMoeda } from "./financeiro";
 const fetchProjecaoDoCaixa = vi.hoisted(() => vi.fn());
 const fetchAlertasDeSaida = vi.hoisted(() => vi.fn());
 const fetchSemanaPeloBanco = vi.hoisted(() => vi.fn());
+const fetchMesPeloBanco = vi.hoisted(() => vi.fn());
 vi.mock("../../services/caixa", () => ({
   fetchProjecaoDoCaixa,
   fetchAlertasDeSaida,
   fetchSemanaPeloBanco,
+  fetchMesPeloBanco,
 }));
 
 /** O `Intl` separa "R$" do número com espaço duro, que o matcher de texto normaliza. */
@@ -129,6 +133,31 @@ const SEMANAS_BANCO = {
   dbt_em: null,
 };
 
+const pelaMes = (mes: string, completo: boolean, extra = {}) => ({
+  mes,
+  mes_completo: completo,
+  entradas_clientes: 500000,
+  receita_bruta_papel: 450000,
+  diferenca_receita: 50000,
+  resultado_caixa: 120000,
+  resultado_papel_sem_cmv: 90000,
+  diferenca_resultado: 30000,
+  papel_provisorio: false,
+  pct_saida_classificada_pelo_tiny: 0.01,
+  pct_saida_por_palpite: 0.81,
+  pct_saida_sem_classificacao: 0.09,
+  ...extra,
+});
+
+const MESES_BANCO = {
+  meses: [
+    pelaMes("2026-12-01", false, { entradas_clientes: 1000 }),
+    pelaMes("2026-11-01", true, { papel_provisorio: true }),
+    pelaMes("2026-10-01", true),
+  ],
+  dbt_em: null,
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(HOJE);
@@ -137,6 +166,8 @@ beforeEach(() => {
   fetchAlertasDeSaida.mockResolvedValue({ alertas: [], dbt_em: null });
   fetchSemanaPeloBanco.mockReset();
   fetchSemanaPeloBanco.mockResolvedValue({ semanas: [], dbt_em: null });
+  fetchMesPeloBanco.mockReset();
+  fetchMesPeloBanco.mockResolvedValue({ meses: [], dbt_em: null });
 });
 
 describe("AbaCaixa", () => {
@@ -408,6 +439,46 @@ describe("AlertasDeSaida", () => {
     expect(
       await screen.findByText(
         "Não foi possível carregar a semana pelo banco. Tente de novo em instantes.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
+  });
+
+  it("mes pelo banco: banco contra Tiny, selos e qualidade", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchMesPeloBanco.mockResolvedValue(MESES_BANCO);
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText("Mês pelo banco × Tiny"),
+    ).toBeInTheDocument();
+    for (const t of [
+      "Entradas de clientes",
+      "Receita no Tiny",
+      "Resultado pelo banco",
+      "Resultado no Tiny (sem CMV)",
+      "Diferença",
+    ]) {
+      expect(screen.getAllByText(t).length).toBeGreaterThan(0);
+    }
+    expect(screen.getAllByText("mês incompleto")).toHaveLength(1);
+    expect(screen.getAllByText("papel provisório")).toHaveLength(1);
+    expect(
+      screen.getAllByText(
+        "Saídas: 1% pelo Tiny · 81% por palpite · 9% sem classificação",
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/O banco mostra o dinheiro que entrou/),
+    ).toBeInTheDocument();
+  });
+
+  it("falha do mes pelo banco vira Alert e os outros blocos seguem", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchMesPeloBanco.mockRejectedValue(new Error("rede"));
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText(
+        "Não foi possível carregar o mês pelo banco. Tente de novo em instantes.",
       ),
     ).toBeInTheDocument();
     expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
