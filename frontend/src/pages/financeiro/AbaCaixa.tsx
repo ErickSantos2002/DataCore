@@ -7,50 +7,60 @@ import {
   type AlertasDeSaida,
   type ProjecaoDoCaixa,
 } from "../../services/caixa";
+import AlertasDeSaidaBloco from "./AlertasDeSaida";
 import BlocoDoCaixa from "./BlocoDoCaixa";
 
 /**
- * Aba Caixa: o bloco do caixa projetado no topo. Busca as duas rotas uma vez,
- * ao montar; os alertas de saída (Task 3) entram abaixo do bloco.
+ * Aba Caixa: o bloco do caixa projetado no topo e, abaixo, os alertas de saída.
+ * Busca as duas rotas uma vez, ao montar; cada bloco tem o próprio erro.
  */
 export default function AbaCaixa() {
   const [projecao, setProjecao] = useState<ProjecaoDoCaixa | null>(null);
-  // Guardado para a lista de alertas de saída (Task 3), que o recebe por prop.
-  const [, setAlertas] = useState<AlertasDeSaida | null>(null);
-  const [falhou, setFalhou] = useState(false);
+  const [alertas, setAlertas] = useState<AlertasDeSaida | null>(null);
+  // Cada bloco falha sozinho: o outro continua na tela.
+  const [projecaoFalhou, setProjecaoFalhou] = useState(false);
+  const [alertasFalharam, setAlertasFalharam] = useState(false);
 
   useEffect(() => {
     let vivo = true;
     fetchProjecaoDoCaixa()
       .then((p) => vivo && setProjecao(p))
-      .catch(() => vivo && setFalhou(true));
+      .catch(() => vivo && setProjecaoFalhou(true));
     fetchAlertasDeSaida()
       .then((a) => vivo && setAlertas(a))
-      .catch(() => vivo && setFalhou(true));
+      .catch(() => vivo && setAlertasFalharam(true));
     return () => {
       vivo = false;
     };
   }, []);
 
-  if (falhou) {
-    return (
-      <Alert variant="danger">
-        Não foi possível carregar o caixa. Tente de novo em instantes.
-      </Alert>
-    );
-  }
-  if (!projecao) {
-    return (
-      <div className="flex justify-center py-12">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
+  const carregando = (
+    <div className="flex justify-center py-12">
+      <Spinner size="lg" />
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-4">
-      <BlocoDoCaixa projecao={projecao} />
-      {/* Task 3: <AlertasDeSaida alertas={alertas} /> entra aqui. */}
+      {projecaoFalhou ? (
+        <Alert variant="danger">
+          Não foi possível carregar o caixa. Tente de novo em instantes.
+        </Alert>
+      ) : projecao ? (
+        <BlocoDoCaixa projecao={projecao} />
+      ) : (
+        carregando
+      )}
+      {alertasFalharam ? (
+        <Alert variant="danger">
+          Não foi possível carregar os alertas de saída. Tente de novo em
+          instantes.
+        </Alert>
+      ) : alertas ? (
+        <AlertasDeSaidaBloco alertas={alertas.alertas} />
+      ) : (
+        !projecaoFalhou && projecao && carregando
+      )}
     </div>
   );
 }

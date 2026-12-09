@@ -65,7 +65,7 @@ export default function BlocoDoCaixa({
   return (
     <Card>
       {dbt_em && (
-        <p className="mb-2 text-xs text-muted">
+        <p className="mb-2 text-xs text-conteudo-muted">
           Dados montados às {horaDoDbt(dbt_em)}
         </p>
       )}
@@ -73,7 +73,7 @@ export default function BlocoDoCaixa({
 
       <div className="mb-4 flex flex-wrap items-start gap-8">
         <div>
-          <p className="text-sm text-muted">Saldo de hoje</p>
+          <p className="text-sm text-conteudo-muted">Saldo de hoje</p>
           {comSaldo ? (
             <p className="text-2xl font-semibold">
               {formatarMoeda(saldo!.saldo_inicial as number)}
@@ -86,7 +86,7 @@ export default function BlocoDoCaixa({
         </div>
         {comSaldo && piso !== null && (
           <div>
-            <p className="text-sm text-muted">Mínimo sugerido</p>
+            <p className="text-sm text-conteudo-muted">Mínimo sugerido</p>
             <p className="text-2xl font-semibold">{formatarMoeda(piso)}</p>
           </div>
         )}
@@ -98,7 +98,7 @@ export default function BlocoDoCaixa({
         </Alert>
       )}
       {!comSaldo && (
-        <p className="mb-4 text-sm text-muted">
+        <p className="mb-4 text-sm text-conteudo-muted">
           Sem o saldo de hoje não dá para dizer se o caixa fura o mínimo; o
           gráfico mostra quanto entra e sai somado nas próximas semanas.
         </p>
@@ -115,7 +115,7 @@ export default function BlocoDoCaixa({
               <span
                 data-destaque={alerta ? "true" : undefined}
                 className={
-                  alerta ? "font-semibold text-danger" : "text-muted"
+                  alerta ? "font-semibold text-danger" : "text-conteudo-muted"
                 }
               >
                 {texto}

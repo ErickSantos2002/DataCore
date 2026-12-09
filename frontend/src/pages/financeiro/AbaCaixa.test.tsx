@@ -69,6 +69,29 @@ const PROJECAO = {
   dbt_em: "2026-12-09T14:05:00Z",
 };
 
+const alerta = (id: string, gravidade: string, extra = {}) => ({
+  alerta_id: id,
+  tipo: "valor_atipico",
+  gravidade,
+  data: "2026-12-08",
+  valor: 12345.67,
+  contraparte_nome: "Fornecedora Exemplo Ltda",
+  banco: "Itaú",
+  natureza: null,
+  explicacao: `Explicação inteira do alerta ${id}`,
+  tem_conta_no_tiny: false,
+  ...extra,
+});
+
+const ALERTAS = {
+  alertas: [
+    alerta("a1", "alta"),
+    alerta("a2", "alta", { data: "2026-12-05", banco: "Santander" }),
+    alerta("a3", "media", { data: "2026-12-03" }),
+  ],
+  dbt_em: null,
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(HOJE);
@@ -166,5 +189,114 @@ describe("AbaCaixa", () => {
     fireEvent.click(screen.getByRole("button", { name: /semanas/i }));
     await waitFor(() => expect(screen.getByRole("table")).toBeInTheDocument());
     expect(screen.getAllByRole("row")).toHaveLength(3);
+  });
+
+  it("falha dos alertas não derruba o bloco do caixa", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchAlertasDeSaida.mockRejectedValue(new Error("rede"));
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText(
+        "Não foi possível carregar os alertas de saída. Tente de novo em instantes.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(moeda(287000))).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Não foi possível carregar o caixa/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("falha da projeção não derruba os alertas", async () => {
+    fetchProjecaoDoCaixa.mockRejectedValue(new Error("rede"));
+    fetchAlertasDeSaida.mockResolvedValue(ALERTAS);
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText(
+        "Não foi possível carregar o caixa. Tente de novo em instantes.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Explicação inteira do alerta a1"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("AlertasDeSaida", () => {
+  beforeEach(() => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchAlertasDeSaida.mockResolvedValue(ALERTAS);
+  });
+
+  it("cabeçalho com a contagem por gravidade", async () => {
+    render(<AbaCaixa />);
+    expect(await screen.findByText("Alertas de saída")).toBeInTheDocument();
+    expect(screen.getByText("2 altos · 1 médio")).toBeInTheDocument();
+  });
+
+  it("singular e plural certos", async () => {
+    fetchAlertasDeSaida.mockResolvedValue({
+      alertas: [
+        alerta("a1", "alta"),
+        alerta("a3", "media"),
+        alerta("a4", "media"),
+      ],
+      dbt_em: null,
+    });
+    render(<AbaCaixa />);
+    expect(await screen.findByText("1 alto · 2 médios")).toBeInTheDocument();
+  });
+
+  it("cada linha mostra gravidade, data, valor, banco e a explicação", async () => {
+    render(<AbaCaixa />);
+    await screen.findByText("Explicação inteira do alerta a1");
+    const linhas = screen.getAllByRole("row");
+    // cabeçalho + 3 alertas (a tabela das semanas está recolhida)
+    expect(linhas).toHaveLength(4);
+    const primeira = linhas[1];
+    expect(primeira).toHaveTextContent("Alta");
+    expect(primeira).toHaveTextContent("08/12");
+    expect(primeira.textContent!.replace(/\s/g, " ")).toContain(
+      moeda(12345.67),
+    );
+    expect(primeira).toHaveTextContent("Itaú");
+    expect(primeira).toHaveTextContent("Explicação inteira do alerta a1");
+    expect(linhas[3]).toHaveTextContent("Média");
+  });
+
+  it("filtro Só altas esconde as médias e Todas as traz de volta", async () => {
+    render(<AbaCaixa />);
+    await screen.findByText("Explicação inteira do alerta a3");
+    fireEvent.click(screen.getByLabelText("Só altas"));
+    expect(
+      screen.queryByText("Explicação inteira do alerta a3"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Explicação inteira do alerta a1"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Todas"));
+    expect(
+      screen.getByText("Explicação inteira do alerta a3"),
+    ).toBeInTheDocument();
+  });
+
+  it("lista vazia mostra a mensagem", async () => {
+    fetchAlertasDeSaida.mockResolvedValue({ alertas: [], dbt_em: null });
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText("Nenhuma saída fora do padrão."),
+    ).toBeInTheDocument();
+  });
+
+  it("Só altas sem altas mostra a mesma mensagem", async () => {
+    fetchAlertasDeSaida.mockResolvedValue({
+      alertas: [alerta("a3", "media")],
+      dbt_em: null,
+    });
+    render(<AbaCaixa />);
+    await screen.findByText("Explicação inteira do alerta a3");
+    fireEvent.click(screen.getByLabelText("Só altas"));
+    expect(
+      screen.getByText("Nenhuma saída fora do padrão."),
+    ).toBeInTheDocument();
   });
 });
