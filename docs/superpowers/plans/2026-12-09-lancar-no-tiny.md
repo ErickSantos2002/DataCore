@@ -51,7 +51,7 @@
 
 ```python
 def test_p3_casa_imposto_sem_documento_no_titulo():
-    m = mov("m1", dia(0), 150000, documento="00000000000191", lado="pagar", natureza="imposto")
+    m = mov("m1", dia(0), 150000, documento=OUTRO, lado="pagar", natureza="imposto")
     t = pago(1, dia(1), 150000, documento=None, lado="pagar", categoria="7.4 - ICMS")
     assert pares(conciliar([m], [t])) == [("m1", 1, "P3", "forte")]
 
