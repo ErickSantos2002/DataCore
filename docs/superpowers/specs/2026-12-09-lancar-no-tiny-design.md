@@ -68,7 +68,8 @@ Ordem dos passos do lado pagar: P1 → P1R → **P3** → P2 → **P4** (P3 usa 
   imposto; valor igual (tolerância de 1 centavo, a de sempre); documento não conflita
   (`_doc_nao_conflita`, porque o título não tem documento); janela `_janela_p1`
   (pago: liquidação ±5 dias; aberto: −5 a +30 do vencimento); atribuição
-  `_um_para_um_forte` (cada lado é o único candidato de menor distância do outro).
+  "único" (como o P2): exatamente um candidato de cada lado, sem desempate por
+  distância; força **forte**.
   - Movimento é imposto pela mesma regra que o dbt usa (seed `natureza_movimento`,
     natureza `imposto`), **fora IOF** (ver Parte 2). O job precisa dessa marca no
     `Movimento`: ler a regra do seed no banco ou replicá-la — escolha do construtor,
@@ -76,7 +77,7 @@ Ordem dos passos do lado pagar: P1 → P1R → **P3** → P2 → **P4** (P3 usa 
   - Título é imposto pela categoria do Tiny: grupos `7.` e `8.`, mais `1.6 - FGTS` e
     `6.7 - Imposto de Importação`. `Titulo` ganha o campo `categoria`.
 - **P4 — lote de folha.** Movimento marcado como folha (natureza `folha` do seed) ×
-  **todas** as contas de categoria `1.3 - Salário` ainda sem par depois de P1/P1R/P3 cuja
+  **todas** as contas de categoria `1.3 - Salário` ainda sem par depois de P1/P1R/P3/P2 cuja
   referência cai de −2 a +1 dia do débito. Referência = liquidação se paga, vencimento se
   aberta (o Financeiro pode lançar em aberto e baixar depois) — *decisão do Claude*. Casa se a soma bate com o débito
   (tolerância de 1 centavo): força **forte**, grupo comum (como R2). Se a soma não bate,

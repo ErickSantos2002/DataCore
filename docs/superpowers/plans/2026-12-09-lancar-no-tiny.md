@@ -47,7 +47,7 @@
   - Novos critérios em `Casamento.criterio`: `"P3"` (forte) e `"P4"` (forte, com `grupo`).
   - Constantes: `PREFIXOS_IMPOSTO = ("7.", "8.", "1.6", "6.7")`, `PREFIXO_FOLHA = "1.3"`, `JANELA_FOLHA = (-2, 1)` (dias da referência do título em relação ao débito), `NATUREZA_IMPOSTO = "imposto"`, `NATUREZA_FOLHA = "folha"`.
 
-- [ ] **Step 1: Escrever os testes que falham** (dados fictícios, helpers `mov`/`pago`/`aberto` do arquivo, estendidos com `natureza=` e `categoria=`; lado `"pagar"`):
+- [ ] **Step 1: Escrever os testes que falham** (versão final no arquivo de testes: os testes de P4 usam dois títulos somando o débito, para o P2 não tomar o par; P4 só vale para débito sem documento; categoria casa pelo código) (dados fictícios, helpers `mov`/`pago`/`aberto` do arquivo, estendidos com `natureza=` e `categoria=`; lado `"pagar"`):
 
 ```python
 def test_p3_casa_imposto_sem_documento_no_titulo():
@@ -126,14 +126,14 @@ Expected: FAIL (`unexpected keyword argument 'natureza'` / `'categoria'`).
 - [ ] **Step 3: Implementar em `app/core/conciliacao.py`**
 
 - Campos novos nos dataclasses (com padrão `None`, no fim).
-- `_eh_imposto(m, t)`: `m.natureza == NATUREZA_IMPOSTO and (t.categoria or "").startswith(PREFIXOS_IMPOSTO)`; P3 = modo `"um"`, documento `lambda m, t: _eh_imposto(m, t) and _doc_nao_conflita(m, t)`, janela `_janela_p1`.
+- `_eh_imposto(m, t)`: `m.natureza == NATUREZA_IMPOSTO and (t.categoria or "").startswith(PREFIXOS_IMPOSTO)`; P3 = modo `"unico"` (um candidato de cada lado, força forte da tupla), documento `lambda m, t: _eh_imposto(m, t) and _doc_nao_conflita(m, t)`, janela `_janela_p1`.
 - P4 = modo novo `"lote"`, com `_lote_de_folha(movs, tits) -> list[tuple[str, list[int]]]`:
   - movimentos com `natureza == NATUREZA_FOLHA`, em ordem `(data, id)`;
   - descarta todo débito que tem outro débito de folha **entre os recebidos pelo passo** (já sem os casados antes) a ≤ 3 dias — os dois ficam sem P4;
   - candidatos = títulos livres com `categoria` começando por `PREFIXO_FOLHA` e referência (liquidação se pago, vencimento se aberto) com `JANELA_FOLHA[0] <= (ref - m.data).days <= JANELA_FOLHA[1]`;
   - casa se há ≥ 1 candidato e `_valor_igual(soma, m.centavos)`; todos os candidatos entram, num grupo.
 - Atualizar a docstring do módulo (lista de passos) e o comentário de `Casamento.criterio`.
-- Inserir em `_PASSOS` depois de `P1R`: `("P3", "pagar", "forte", "um", ...)`, `("P4", "pagar", "forte", "lote", None, None)`; em `conciliar`, ramo `modo == "lote"` gerando grupo como o ramo `"soma"`.
+- Inserir em `_PASSOS` a ordem P1, P1R, `("P3", "pagar", "forte", "unico", ...)`, P2, `("P4", "pagar", "forte", "lote", None, None)` (P4 depois do P2, que tira os salários pagos por PIX); em `conciliar`, ramo `modo == "lote"` gerando grupo como o ramo `"soma"`.
 
 - [ ] **Step 4: Rodar e ver passar (e a suíte antiga intacta)**
 

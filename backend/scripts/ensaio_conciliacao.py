@@ -35,7 +35,7 @@ import bancos as cadastro  # noqa: E402  (cadastro central, usuário de leitura)
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.core.conciliacao import conciliar  # noqa: E402
+from app.core.conciliacao import centavos, conciliar  # noqa: E402
 from app.jobs.conciliar_bancos import _movimentos, _titulos  # noqa: E402
 
 DESDE = date(2026, 6, 1)
@@ -75,7 +75,7 @@ def main() -> int:
         tit = {(t.lado, t.id): t for t in titulos}
         valor_mov = {m.id: m.centavos for m in movimentos}
         for a in antigos:  # movimento da rodada antiga que sumiu do universo atual
-            valor_mov.setdefault(a["transacao_id"], round(float(a["valor_movimento"]) * 100))
+            valor_mov.setdefault(a["transacao_id"], centavos(a["valor_movimento"]))
 
         print(f"Rodada gravada: {rodada['id']} de {rodada['iniciada_em']:%d/%m/%Y %H:%M} UTC,"
               f" janela desde {rodada['janela_inicio']:%d/%m/%Y}" if rodada else "Nenhuma rodada gravada")
@@ -88,7 +88,7 @@ def main() -> int:
         depois = _por_criterio([(c.transacao_id, c.criterio) for c in novos], valor_mov)
         print("\n== Por critério (movimentos distintos e valor) ==")
         print(f"{'crit':<5}{'antes':>7}{'valor antes':>16}{'depois':>8}{'valor depois':>16}")
-        for crit in ("R1", "R1R", "R2", "R2R", "R3", "P1", "P1R", "P3", "P4", "P2"):
+        for crit in ("R1", "R1R", "R2", "R2R", "R3", "P1", "P1R", "P3", "P2", "P4"):
             qa, va = antes.get(crit, (0, 0))
             qd, vd = depois.get(crit, (0, 0))
             print(f"{crit:<5}{qa:>7}{_reais(va):>16}{qd:>8}{_reais(vd):>16}")

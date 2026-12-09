@@ -346,16 +346,17 @@ def test_p4_usa_vencimento_do_titulo_aberto():
 
 def test_p4_ignora_salario_fora_da_janela():
     m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
-    t = pago(1, dia(2), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")  # +2 > +1
-    assert [c for c in conciliar([m], [t]) if c.criterio == "P4"] == []
+    ts = [pago(1, dia(0), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(2), 40000, documento=None, lado="pagar", categoria="1.3 - Salário")]  # +2 > +1: o lote não fecha
+    assert conciliar([m], ts) == []
 
 
 def test_p4_nao_casa_dois_debitos_de_folha_proximos():
     a = mov("a", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
     b = mov("b", dia(3), 50000, documento=None, lado="pagar", natureza="folha")
-    ts = [pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário"),
-          pago(2, dia(3), 50000, documento=None, lado="pagar", categoria="1.3 - Salário")]
-    assert [c for c in conciliar([a, b], ts) if c.criterio == "P4"] == []
+    ts = [pago(1, dia(0), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"), pago(2, dia(0), 40000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(3, dia(3), 30000, documento=None, lado="pagar", categoria="1.3 - Salário"), pago(4, dia(3), 20000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert conciliar([a, b], ts) == []
 
 
 def test_p4_ignora_debito_com_documento():
@@ -383,8 +384,9 @@ def test_p4_casa_dois_debitos_de_folha_a_quatro_dias():
 
 def test_p4_categoria_parecida_nao_e_folha():
     m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
-    t = pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.30 - Outro")
-    assert [c for c in conciliar([m], [t]) if c.criterio == "P4"] == []
+    ts = [pago(1, dia(0), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(0), 40000, documento=None, lado="pagar", categoria="1.30 - Outro")]
+    assert conciliar([m], ts) == []
 
 
 def test_p3_nao_casa_dois_debitos_iguais_proximos():
