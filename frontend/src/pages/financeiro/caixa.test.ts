@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { SemanaDoCaixa } from "../../services/caixa";
-import { naoLidoHoje, pontosDoGrafico, textoDoMinimo } from "./caixa";
+import type { SemanaDoCaixa, SemanaPeloBanco } from "../../services/caixa";
+import {
+  comparacaoDaSemana,
+  naoLidoHoje,
+  pontosDoGrafico,
+  textoDoMinimo,
+  variacaoPercentual,
+} from "./caixa";
 
 const semana = (n: number, inicio: string): SemanaDoCaixa => ({
   semana: n,
@@ -72,5 +78,61 @@ describe("pontosDoGrafico", () => {
     expect(pontosDoGrafico([s], true)).toEqual([
       { rotulo: "07/12", provavel: null, pessimista: null },
     ]);
+  });
+});
+
+const pelaSemana = (
+  inicio: string,
+  completa: boolean,
+  entradas: number,
+): SemanaPeloBanco =>
+  ({
+    semana: inicio,
+    semana_completa: completa,
+    entradas_clientes: entradas,
+    saidas_operacionais: -entradas,
+    impostos: 0,
+    amortizacao_de_divida: 0,
+    importacao: 0,
+    dividendos: 0,
+    variacao_extrato: entradas,
+  }) as SemanaPeloBanco;
+
+describe("comparacaoDaSemana", () => {
+  const seis = [
+    pelaSemana("2026-11-09", true, 50),
+    pelaSemana("2026-12-07", false, 999),
+    pelaSemana("2026-11-16", true, 40),
+    pelaSemana("2026-11-30", true, 100),
+    pelaSemana("2026-11-23", true, 20),
+    pelaSemana("2026-11-02", true, 30),
+  ];
+
+  it("última completa, média das 4 anteriores e a corrente", () => {
+    const r = comparacaoDaSemana(seis);
+    expect(r.ultima?.semana).toBe("2026-11-30");
+    expect(r.corrente?.semana).toBe("2026-12-07");
+    expect(r.media?.entradas_clientes).toBe((20 + 40 + 50 + 30) / 4);
+  });
+
+  it("com 2 completas, a média é de 1", () => {
+    const r = comparacaoDaSemana([
+      pelaSemana("2026-11-23", true, 20),
+      pelaSemana("2026-11-30", true, 100),
+    ]);
+    expect(r.media?.entradas_clientes).toBe(20);
+  });
+
+  it("com 1 completa, sem média", () => {
+    const r = comparacaoDaSemana([pelaSemana("2026-11-30", true, 100)]);
+    expect(r.ultima?.semana).toBe("2026-11-30");
+    expect(r.media).toBeNull();
+  });
+});
+
+describe("variacaoPercentual", () => {
+  it("calcula e trata média zero", () => {
+    expect(variacaoPercentual(110, 100)).toBe(10);
+    expect(variacaoPercentual(5, 0)).toBeNull();
   });
 });

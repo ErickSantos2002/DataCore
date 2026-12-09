@@ -63,6 +63,107 @@ export interface AlertasDeSaida {
   dbt_em: string | null;
 }
 
+export interface SemanaPeloBanco {
+  semana: string;
+  semana_fim: string | null;
+  semana_completa: boolean | null;
+  movimentos: number | null;
+  entradas_total: number | null;
+  saidas_total: number | null;
+  variacao_extrato: number | null;
+  entradas_clientes: number | null;
+  saidas_operacionais: number | null;
+  impostos: number | null;
+  tarifas_bancarias: number | null;
+  importacao: number | null;
+  amortizacao_de_divida: number | null;
+  dividendos: number | null;
+  investimento: number | null;
+  aporte_socio: number | null;
+  rendimento: number | null;
+  estorno: number | null;
+  aplicacao_financeira_liquida: number | null;
+  sem_classificacao_entrada: number | null;
+  sem_classificacao_saida: number | null;
+  outras: number | null;
+  fora_dos_baldes: number | null;
+  pct_saida_classificada_pelo_tiny: number | null;
+  saldo_fim: number | null;
+  saldo_dia: string | null;
+  pago_sem_tiny: number | null;
+  pago_sem_tiny_valor: number | null;
+  recebido_ainda_sem_baixa: number | null;
+  recebido_ainda_sem_baixa_valor: number | null;
+  alertas_novos: number | null;
+  alertas_altos: number | null;
+}
+
+export interface SemanasPeloBanco {
+  semanas: SemanaPeloBanco[];
+  dbt_em: string | null;
+}
+
+export interface MesPeloBanco {
+  mes: string;
+  mes_completo: boolean | null;
+  entradas_clientes: number | null;
+  receita_bruta_papel: number | null;
+  diferenca_receita: number | null;
+  saidas_operacionais: number | null;
+  despesa_operacional_papel: number | null;
+  diferenca_despesa: number | null;
+  impostos: number | null;
+  impostos_papel: number | null;
+  diferenca_impostos: number | null;
+  tarifas_bancarias: number | null;
+  despesa_financeira_papel: number | null;
+  resultado_caixa: number | null;
+  resultado_papel_sem_cmv: number | null;
+  diferenca_resultado: number | null;
+  resultado_papel: number | null;
+  importacao: number | null;
+  importacao_papel: number | null;
+  cmv_papel: number | null;
+  amortizacao_de_divida: number | null;
+  amortizacao_de_divida_papel: number | null;
+  dividendos: number | null;
+  dividendos_papel: number | null;
+  investimento: number | null;
+  investimento_papel: number | null;
+  aporte_socio: number | null;
+  rendimento: number | null;
+  estorno: number | null;
+  aplicacao_financeira_liquida: number | null;
+  sem_classificacao_entrada: number | null;
+  sem_classificacao_saida: number | null;
+  outras: number | null;
+  fora_dos_baldes: number | null;
+  variacao_saldo: number | null;
+  papel_provisorio: boolean | null;
+  pct_saida_classificada_pelo_tiny: number | null;
+  pct_saida_por_palpite: number | null;
+  pct_saida_sem_classificacao: number | null;
+}
+
+export interface MesesPeloBanco {
+  meses: MesPeloBanco[];
+  dbt_em: string | null;
+}
+
+export interface LinhaRealizada {
+  mes: string;
+  lado: string;
+  linha_dre: string;
+  valor: number;
+  movimentos: number;
+  mes_completo: boolean;
+}
+
+export interface Realizado {
+  linhas: LinhaRealizada[];
+  dbt_em: string | null;
+}
+
 export async function fetchProjecaoDoCaixa(): Promise<ProjecaoDoCaixa> {
   const resposta = await api.get<ProjecaoDoCaixa>("/financeiro/caixa/projecao");
   return resposta.data;
@@ -70,5 +171,22 @@ export async function fetchProjecaoDoCaixa(): Promise<ProjecaoDoCaixa> {
 
 export async function fetchAlertasDeSaida(): Promise<AlertasDeSaida> {
   const resposta = await api.get<AlertasDeSaida>("/financeiro/caixa/alertas");
+  return resposta.data;
+}
+
+export async function fetchSemanaPeloBanco(): Promise<SemanasPeloBanco> {
+  const resposta = await api.get<SemanasPeloBanco>("/financeiro/caixa/semana");
+  return resposta.data;
+}
+
+export async function fetchMesPeloBanco(): Promise<MesesPeloBanco> {
+  const resposta = await api.get<MesesPeloBanco>("/financeiro/caixa/mes");
+  return resposta.data;
+}
+
+export async function fetchRealizado(ano: number): Promise<Realizado> {
+  const resposta = await api.get<Realizado>("/financeiro/caixa/realizado", {
+    params: { ano },
+  });
   return resposta.data;
 }

@@ -27,9 +27,11 @@ import { formatarMoeda } from "./financeiro";
 
 const fetchProjecaoDoCaixa = vi.hoisted(() => vi.fn());
 const fetchAlertasDeSaida = vi.hoisted(() => vi.fn());
+const fetchSemanaPeloBanco = vi.hoisted(() => vi.fn());
 vi.mock("../../services/caixa", () => ({
   fetchProjecaoDoCaixa,
   fetchAlertasDeSaida,
+  fetchSemanaPeloBanco,
 }));
 
 /** O `Intl` separa "R$" do número com espaço duro, que o matcher de texto normaliza. */
@@ -92,12 +94,49 @@ const ALERTAS = {
   dbt_em: null,
 };
 
+const pelaSemana = (
+  inicio: string,
+  fim: string,
+  completa: boolean,
+  extra = {},
+) => ({
+  semana: inicio,
+  semana_fim: fim,
+  semana_completa: completa,
+  entradas_clientes: 100000,
+  saidas_operacionais: -60000,
+  impostos: -10000,
+  amortizacao_de_divida: 0,
+  importacao: 0,
+  dividendos: 0,
+  variacao_extrato: 30000,
+  pago_sem_tiny: 54,
+  pago_sem_tiny_valor: 12345.67,
+  recebido_ainda_sem_baixa: 4,
+  recebido_ainda_sem_baixa_valor: 4321.5,
+  alertas_novos: 1,
+  alertas_altos: 1,
+  ...extra,
+});
+
+const SEMANAS_BANCO = {
+  semanas: [
+    pelaSemana("2026-12-07", "2026-12-13", false),
+    pelaSemana("2026-11-30", "2026-12-06", true, { entradas_clientes: 110000 }),
+    pelaSemana("2026-11-23", "2026-11-29", true),
+    pelaSemana("2026-11-16", "2026-11-22", true),
+  ],
+  dbt_em: null,
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(HOJE);
   fetchProjecaoDoCaixa.mockReset();
   fetchAlertasDeSaida.mockReset();
   fetchAlertasDeSaida.mockResolvedValue({ alertas: [], dbt_em: null });
+  fetchSemanaPeloBanco.mockReset();
+  fetchSemanaPeloBanco.mockResolvedValue({ semanas: [], dbt_em: null });
 });
 
 describe("AbaCaixa", () => {
@@ -325,5 +364,52 @@ describe("AlertasDeSaida", () => {
     expect(
       screen.getByText("Nenhuma saída fora do padrão."),
     ).toBeInTheDocument();
+  });
+
+  it("semana pelo banco: comparação, pendências e alertas", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchSemanaPeloBanco.mockResolvedValue(SEMANAS_BANCO);
+    render(<AbaCaixa />);
+    expect(await screen.findByText("Semana pelo banco")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Semana de 30/11 a 06/12 contra a média das 4 anteriores",
+      ),
+    ).toBeInTheDocument();
+    const linha = screen.getByText("Entradas de clientes").closest("tr")!;
+    expect(linha).toHaveTextContent(moeda(110000));
+    expect(linha).toHaveTextContent(moeda(100000));
+    expect(linha).toHaveTextContent("+10%");
+    expect(
+      screen.getByText(`Pago sem conta no Tiny: 54 · ${moeda(12345.67)}`),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(`Recebido sem baixa: 4 · ${moeda(4321.5)}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Alertas: 1 novo · 1 alto")).toBeInTheDocument();
+  });
+
+  it("semana pelo banco sem média: avisa que falta histórico", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchSemanaPeloBanco.mockResolvedValue({
+      semanas: [pelaSemana("2026-11-30", "2026-12-06", true)],
+      dbt_em: null,
+    });
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText("Sem histórico para comparar."),
+    ).toBeInTheDocument();
+  });
+
+  it("falha da semana pelo banco vira Alert e os outros blocos seguem", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchSemanaPeloBanco.mockRejectedValue(new Error("rede"));
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText(
+        "Não foi possível carregar a semana pelo banco. Tente de novo em instantes.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
   });
 });

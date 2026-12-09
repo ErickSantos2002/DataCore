@@ -1,4 +1,4 @@
-import type { SemanaDoCaixa } from "../../services/caixa";
+import type { SemanaDoCaixa, SemanaPeloBanco } from "../../services/caixa";
 import { diaEMes } from "../../lib/datas";
 
 /** Frase do aviso da primeira semana abaixo do mínimo; sem semana, sem aviso. */
@@ -48,4 +48,70 @@ export function pontosDoGrafico(
       ? s.saldo_projetado_conservador
       : s.fluxo_acumulado_conservador,
   }));
+}
+
+export type CampoDaSemana =
+  | "entradas_clientes"
+  | "saidas_operacionais"
+  | "impostos"
+  | "amortizacao_de_divida"
+  | "importacao"
+  | "dividendos"
+  | "variacao_extrato";
+
+export const CAMPOS_DA_SEMANA: CampoDaSemana[] = [
+  "entradas_clientes",
+  "saidas_operacionais",
+  "impostos",
+  "amortizacao_de_divida",
+  "importacao",
+  "dividendos",
+  "variacao_extrato",
+];
+
+export interface ComparacaoDaSemana {
+  ultima: SemanaPeloBanco | null;
+  media: Record<CampoDaSemana, number> | null;
+  corrente: SemanaPeloBanco | null;
+}
+
+/**
+ * A última semana completa contra a média das até 4 completas anteriores.
+ * A semana incompleta (a corrente) fica de fora da média. Sem anteriores, sem média.
+ */
+export function comparacaoDaSemana(
+  semanas: SemanaPeloBanco[],
+): ComparacaoDaSemana {
+  const maisNovaPrimeiro = [...semanas].sort((a, b) =>
+    b.semana.localeCompare(a.semana),
+  );
+  const completas = maisNovaPrimeiro.filter((s) => s.semana_completa === true);
+  const corrente = maisNovaPrimeiro.find((s) => s.semana_completa !== true);
+  const ultima = completas[0] ?? null;
+  const anteriores = completas.slice(1, 5);
+  if (!ultima || anteriores.length === 0) {
+    return { ultima, media: null, corrente: corrente ?? null };
+  }
+  const media = {} as Record<CampoDaSemana, number>;
+  for (const campo of CAMPOS_DA_SEMANA) {
+    const soma = anteriores.reduce((t, s) => t + (s[campo] ?? 0), 0);
+    media[campo] = soma / anteriores.length;
+  }
+  return { ultima, media, corrente: corrente ?? null };
+}
+
+/** Quanto a semana ficou acima (ou abaixo) da média, em %; média zero não compara. */
+export function variacaoPercentual(
+  atual: number,
+  media: number,
+): number | null {
+  if (media === 0) return null;
+  return ((atual - media) / Math.abs(media)) * 100;
+}
+
+/** "+10%" / "-5%": sinal sempre, inteiro; sem comparação, "—". */
+export function textoDaVariacao(v: number | null): string {
+  if (v === null) return "—";
+  const inteiro = Math.round(v);
+  return `${inteiro > 0 ? "+" : ""}${inteiro}%`;
 }
