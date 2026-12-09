@@ -300,6 +300,7 @@ VPS, em `deploy/`:
 | `tiny-extrator-nfse` | 04:30 | nada — antes dependia de chamar `POST /notas_servico/importar` à mão |
 | `tiny-extrator-pluggy` | 15:30 | nada — reserva diária da sincronização Open Finance (`sincronizar_pluggy`), caso o webhook não chegue |
 | `tiny-extrator-conciliacao` | 16:15 | nada — conciliação diária do extrato da Pluggy com contas a receber e a pagar (`conciliar_bancos`) |
+| `datacore-baixas-receber` | a cada minuto | nada — atende o botão "Puxar baixas do Tiny" (fila `baixas_receber`, `atender-baixas.sh`) |
 
 O `tiny-extrator-nfse` roda `python -m app.jobs.importar_nfse`: as NFS-e emitidas nos
 últimos 30 dias, do ADN nacional (não do Tiny). Até 2026-09-11 a importação só existia
@@ -320,6 +321,19 @@ systemctl daemon-reload
 systemctl enable --now tiny-extrator-notas.timer tiny-extrator-contas.timer tiny-extrator-estoque.timer \
     tiny-extrator-nfse.timer tiny-extrator-contas-varredura.timer tiny-extrator-pluggy.timer tiny-extrator-conciliacao.timer
 journalctl -u 'tiny-extrator@*' -f     # acompanhar
+```
+
+Fila do botão "Puxar baixas do Tiny" (a atualização completa tem a sua, `datacore-atualizacao-manual`):
+
+```bash
+# na máquina local, da raiz do DataCore
+scp deploy/atender-baixas.sh deploy/atender-pedidos.sh deploy/rodar-job.sh <vps>:/opt/datacore-jobs/
+scp deploy/systemd/datacore-baixas-receber.* <vps>:/etc/systemd/system/
+
+# na VPS
+systemctl daemon-reload
+systemctl enable --now datacore-baixas-receber.timer
+journalctl -u datacore-baixas-receber -f     # acompanhar
 ```
 
 O `rodar-job.sh` acha o container **pelo prefixo do nome**, não pelo nome inteiro: o

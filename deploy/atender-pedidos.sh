@@ -39,7 +39,7 @@ esperar_unidade() {
     done
 }
 
-PEDIDO="$(fila pegar)"
+PEDIDO="$(fila pegar --tipo completa)"
 if [ -z "$PEDIDO" ]; then
     exit 0
 fi
