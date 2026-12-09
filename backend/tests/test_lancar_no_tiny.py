@@ -43,8 +43,8 @@ def mov(engine, gold_banco_sem_tiny, base_limpa, titulos):  # noqa: F811
 
     def _mov(data=date(2026, 11, 10), valor=1500, prioridade="media", lado="pagar",
              natureza="fornecedor", natureza_regra="documento", dias=None, titulo=None,
-             banco="Santander", contraparte="FORNECEDOR FICTICIO", documento="33333333000133",
-             descricao="PIX ENVIADO", categoria="Material de escritório", peso=0.8):
+             banco="Santander", rodada=RODADA, contraparte="FORNECEDOR FICTICIO", documento="33333333000133",
+             descricao="PIX ENVIADO", categoria="Material de escritório", peso=80):
         tid = f"t{next(_n)}"
         with engine.begin() as c:
             c.execute(text(
@@ -53,7 +53,7 @@ def mov(engine, gold_banco_sem_tiny, base_limpa, titulos):  # noqa: F811
                 {"t": tid, "d": data, "dias": dias if dias is not None else (date(2026, 12, 9) - data).days,
                  "lado": lado, "v": valor, "b": banco, "desc": descricao, "nome": contraparte,
                  "doc": documento, "nat": natureza, "regra": natureza_regra, "cat": categoria,
-                 "peso": peso, "p": prioridade, "tit": titulo, "rod": RODADA})
+                 "peso": peso, "p": prioridade, "tit": titulo, "rod": rodada})
         return tid
     return _mov
 
@@ -168,14 +168,37 @@ def test_totais_contam_so_lancar(db, mov, titulos):  # noqa: F811
     ]
 
 
-def test_rodada_vem_da_conciliacao_mesmo_com_lista_vazia(db, mov, engine):
-    assert _lista(db).conciliacao_rodada_em is None
+def test_rodada_e_a_do_gold_mesmo_fora_do_filtro(db, mov, engine):
+    """A conciliação roda antes do dbt: a rodada mais nova pode não estar no gold ainda.
+    A data dita é a do dado que a lista mostra — a do gold inteiro, sem o filtro da rota."""
+    mov(lado="receber", rodada=RODADA)  # fora do filtro, mas é o gold que a lista leu
     with engine.begin() as c:
         c.execute(text("INSERT INTO operacao.conciliacao_rodadas (iniciada_em, qualidade)"
-                       " VALUES (:r, '{}')"), {"r": RODADA})
+                       " VALUES (:r, '{}')"), {"r": RODADA + timedelta(hours=8)})
     r = _lista(db)
     assert r.lancar == [] and r.talvez_lancadas == []
     assert r.conciliacao_rodada_em == RODADA
+
+
+def test_rodada_vem_da_conciliacao_com_gold_vazio(db, mov, engine):
+    assert _lista(db).conciliacao_rodada_em is None
+    nova = RODADA + timedelta(hours=8)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO operacao.conciliacao_rodadas (iniciada_em, qualidade)"
+                       " VALUES (:r, '{}')"), {"r": nova})
+    assert _lista(db).conciliacao_rodada_em == nova
+
+
+def test_seed_tem_a_regra_de_iof():
+    """A lista tira o IOF pelo nome da regra: se o seed renomear, o IOF volta à lista."""
+    import csv
+
+    from app.core.conciliacao_sql import REGRA_IOF
+    from tests.test_conciliar_bancos import SEED_NATUREZA
+
+    with SEED_NATUREZA.open(encoding="utf-8") as f:
+        linhas = [l for l in csv.DictReader(f) if l["regra"] == REGRA_IOF]
+    assert linhas and all(l["natureza"] == "imposto" for l in linhas)
 
 
 # ─────────────────────────────────────────────── rota

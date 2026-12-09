@@ -15,12 +15,14 @@ from pydantic import BaseModel
 from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
+# IOF tem natureza `imposto` no seed, mas vem junto do câmbio/empréstimo e não se lança à
+# parte. A regra tem um nome só, o da conciliação.
+from app.core.conciliacao_sql import REGRA_IOF
+
 # Antes disso o Financeiro não lança pelo banco: o passado fica de fora da lista.
 INICIO_DA_LISTA = date(2026, 10, 1)
 # Fora: `divida`, `tarifa`, `dividendos`, `investimento`... — não viram conta a pagar.
 NATUREZAS_DA_LISTA = ("fornecedor", "imposto", "folha", "cartao", "importacao", "outros")
-# IOF tem natureza `imposto`, mas vem junto do câmbio/empréstimo e não se lança à parte.
-REGRA_IOF = "categoria Pluggy IOF"
 PRIORIDADES = ("alta", "media", "baixa")
 DIAS_BANCO_PARADO = 3
 
@@ -124,9 +126,12 @@ def lancar_no_tiny(db: Session, *, prioridades: list[str], semana: Optional[date
         totais.append(TotalDaPrioridade(prioridade=p, quantidade=len(da_prioridade),
                                         valor=round(sum(s.valor for s in da_prioridade), 2)))
 
-    # Da conciliação, não do gold: com a lista vazia ("nada para lançar") a data segue lá.
+    # A rodada do dado que a lista mostra: a do gold inteiro (sem o filtro da rota). A
+    # conciliação roda antes do dbt, então a rodada mais nova pode ainda não estar no gold.
+    # Gold vazio ("nada para lançar"): cai para a última rodada da conciliação.
     rodada_em = db.execute(text(
-        "SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas")).scalar()
+        "SELECT coalesce((SELECT max(conciliacao_rodada_em) FROM gold.banco_sem_tiny),"
+        " (SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas))")).scalar()
     parados = db.execute(SQL_BANCOS_PARADOS, {"dias": DIAS_BANCO_PARADO}).mappings().all()
     return LancarNoTiny(lancar=lancar, talvez_lancadas=talvez, totais=totais,
                         conciliacao_rodada_em=rodada_em,

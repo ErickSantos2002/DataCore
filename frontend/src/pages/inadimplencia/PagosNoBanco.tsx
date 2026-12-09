@@ -5,7 +5,6 @@ import { formatarMoeda } from "../contas/contas";
 
 export const ROTULO_PAGOS_NO_BANCO = "Pago no banco, falta baixar no Tiny";
 
-
 const titulos = (n: number) => `${n} ${n === 1 ? "título" : "títulos"}`;
 
 /*

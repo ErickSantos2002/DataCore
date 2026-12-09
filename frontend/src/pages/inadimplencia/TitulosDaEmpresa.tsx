@@ -1,10 +1,9 @@
 import { Badge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "../../design-system/ui";
-import { dataDeCalendario } from "../../lib/datas";
+import { dataDeCalendario, diaEMes } from "../../lib/datas";
 import type { TituloDaCobranca } from "../../services/inadimplencia";
 import { formatarMoeda } from "../contas/contas";
 import { SeloDeSituacao } from "../contas/TabelaDeContas";
 import { diasDeAtraso } from "./inadimplencia";
-import { diaEMes } from "../../lib/datas";
 import { ROTULO_PAGOS_NO_BANCO } from "./PagosNoBanco";
 
 const DIALETO = { chaveQuitado: "recebido" };

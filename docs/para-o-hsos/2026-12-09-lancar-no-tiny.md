@@ -24,14 +24,15 @@ HS.OS junto das outras rotas de `/contas_pagar/`.
   **conferir** antes de lançar de novo.
 - `totais[]` — `prioridade`, `quantidade`, `valor`, **só de `lancar`**: uma linha por
   prioridade pedida, na ordem alta, media, baixa — zerada quando não há item.
-- `conciliacao_rodada_em` — a última rodada da conciliação (vem mesmo com a lista vazia).
+- `conciliacao_rodada_em` — a rodada da conciliação que a lista reflete (a do
+  `gold.banco_sem_tiny`; com ele vazio, a última rodada — vem mesmo com a lista vazia).
 - `bancos_parados[]` — `banco`, `atualizado_em`: banco que a Pluggy não atualiza há mais
   de 3 dias (ou nunca).
 
 Cada saída: `transacao_id`, `data`, `dias_parado`, `valor`, `banco`, `contraparte`,
 `documento`, `descricao`, `natureza` (`fornecedor`, `imposto`, `folha`, `cartao`,
-`importacao`, `outros`), `categoria_sugerida`, `categoria_sugerida_peso` (fração das contas
-da contraparte nessa categoria), `prioridade`, `titulo_provavel` (`id`, `valor`,
+`importacao`, `outros`), `categoria_sugerida`, `categoria_sugerida_peso` (percentual de 0 a
+100 das contas da contraparte nessa categoria), `prioridade`, `titulo_provavel` (`id`, `valor`,
 `vencimento`, `fornecedor`; nulo em `lancar`).
 
 Ordem: prioridade (alta, media, baixa), mais parada primeiro.
