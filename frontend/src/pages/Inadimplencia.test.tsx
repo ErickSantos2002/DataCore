@@ -541,7 +541,7 @@ describe("Inadimplência — modal da empresa", () => {
   it("casamento provável aparece como aviso no título, que segue cobrado", async () => {
     falso.atual!.estado.titulos = { "11111111": [titulo({ id: 1, possivel_pagamento_em: "2026-12-02" })] };
     const modal = await abrir();
-    expect(within(modal).getByText("possível pagamento em 02/12")).toBeInTheDocument();
+    expect(within(modal).getByText("possível pagamento (banco) em 02/12")).toBeInTheDocument();
     const grupos = within(modal).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(grupos).toEqual(["Alfa Ltda - A · 11.111.111/0001-11"]);
   });

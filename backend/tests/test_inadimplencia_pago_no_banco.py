@@ -167,6 +167,28 @@ def test_ciclo_fecha_pelo_tiny_mantem_anotacao_antiga(db, contas, engine):
     assert _anotacoes(db)[-1] == "Sem títulos vencidos no Tiny."
 
 
+def test_ciclo_fechado_pelo_tiny_nao_diz_banco(db, contas, engine):
+    from app.services.cobranca import sincronizar
+
+    a = contas(doc=DOC, venceu_ha=40, valor=500)
+    # pago no banco, mas ainda a vencer: não pesava no ciclo
+    b = contas(doc=DOC, venceu_ha=-10, valor=300)
+    # pago no banco, mas de outra empresa
+    c = contas(doc="33.333.333/0001-33", venceu_ha=40, valor=200)
+    sincronizar(db, HOJE)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tiny.contas_receber SET situacao = 'pago', saldo = 0,"
+                          " liquidacao = CURRENT_DATE WHERE id = :id"), {"id": a})
+    pagar_no_banco(engine, b, HOJE - timedelta(days=2))
+    pagar_no_banco(engine, c, HOJE - timedelta(days=2))
+    sincronizar(db, HOJE)
+    ciclos = db.execute(text("SELECT e.anotacao FROM tiny.cobranca_eventos e"
+                             " JOIN tiny.cobranca_ciclos c ON c.id = e.ciclo_id"
+                             " WHERE c.empresa = '22222222' AND c.encerrado_em IS NOT NULL"
+                             " ORDER BY e.id DESC LIMIT 1")).scalar_one()
+    assert ciclos == "Sem títulos vencidos no Tiny."
+
+
 def test_quebra_diz_tiny_nem_banco(db, contas):
     from app.services.cobranca import NovoEvento, Promessa, registrar_evento, sincronizar
 

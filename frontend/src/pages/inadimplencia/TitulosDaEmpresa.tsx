@@ -78,7 +78,7 @@ function Grupo({ titulo, titulos, hoje, pagos = false }: {
                     <SeloDeSituacao conta={t} dialeto={DIALETO} />
                   )}
                   {t.possivel_pagamento_em ? (
-                    <p className="mt-1 whitespace-nowrap text-xs text-conteudo-muted">possível pagamento em {diaEMes(t.possivel_pagamento_em)}</p>
+                    <p className="mt-1 whitespace-nowrap text-xs text-conteudo-muted">possível pagamento (banco) em {diaEMes(t.possivel_pagamento_em)}</p>
                   ) : null}
                 </TableCell>
                 <TableCell>{dias > 0 ? <Badge variant={dias > 30 ? "danger" : "warning"}>{dias} dias</Badge> : "—"}</TableCell>
