@@ -31,6 +31,7 @@ def migration_018(engine):
     _aplicar(engine, "017_open_finance_pluggy.sql")
     _aplicar(engine, "018_base_bancaria.sql")
     _aplicar(engine, "020_caixa_saldo_disponivel.sql")  # o DROP ... CASCADE acima leva a view
+    _aplicar(engine, "023_contas_bancarias.sql")
 
 
 @pytest.fixture

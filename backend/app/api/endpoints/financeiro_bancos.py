@@ -139,16 +139,27 @@ def posicao(db: Session = Depends(get_db)):
 
 @router.get("/saldo-diario")
 def saldo_diario(dias: int = Query(90, ge=1, le=400), db: Session = Depends(get_db)):
-    linhas = db.execute(text(f"""
-        WITH escolhidos AS ({_ITENS_ESCOLHIDOS})
-        SELECT s.dia, COALESCE(c.banco, e.banco) AS banco,
-               CASE WHEN bool_or(s.saldo IS NULL) THEN NULL ELSE SUM(s.saldo) END AS saldo, SUM(COALESCE(s.aplicacao_automatica, 0)) AS aplic
-          FROM operacao.pluggy_saldos_diarios s
-          JOIN operacao.pluggy_contas c ON c.conta_id = s.conta_id AND c.tipo = 'BANK'
-          JOIN escolhidos e ON e.item_id = c.item_id
-         WHERE s.dia >= (now() AT TIME ZONE 'America/Sao_Paulo')::date - :dias
-         GROUP BY s.dia, COALESCE(c.banco, e.banco)
-         ORDER BY s.dia"""), {"dias": dias}).mappings().all()
+    # Histórico pela chave da conta (operacao.contas_bancarias): atravessa a reconexão do
+    # banco. Por (chave, dia) vale a foto mais recente; só contas BANK vigentes entram.
+    linhas = db.execute(text("""
+        WITH vigentes AS (
+            SELECT DISTINCT chave, banco FROM operacao.contas_bancarias
+             WHERE vigente AND tipo = 'BANK'),
+        fotos AS (
+            SELECT DISTINCT ON (cb.chave, s.dia)
+                   s.dia, cb.banco, s.saldo, s.aplicacao_automatica
+              FROM operacao.pluggy_saldos_diarios s
+              JOIN operacao.contas_bancarias cb ON cb.conta_id = s.conta_id
+             WHERE cb.tipo = 'BANK'
+               AND cb.chave IN (SELECT chave FROM vigentes)
+               AND s.dia >= (now() AT TIME ZONE 'America/Sao_Paulo')::date - :dias
+             ORDER BY cb.chave, s.dia, s.lido_em DESC)
+        SELECT dia, banco,
+               CASE WHEN bool_or(saldo IS NULL) THEN NULL ELSE SUM(saldo) END AS saldo,
+               SUM(COALESCE(aplicacao_automatica, 0)) AS aplic
+          FROM fotos
+         GROUP BY dia, banco
+         ORDER BY dia"""), {"dias": dias}).mappings().all()
     esperados = {i["banco"] for i in db.execute(text(_ITENS_ESCOLHIDOS)).mappings()
                  if regra.tem_regra_de_saldo(i["banco"])}
     por_dia: dict = {}
