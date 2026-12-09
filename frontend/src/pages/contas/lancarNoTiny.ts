@@ -32,7 +32,7 @@ export function semanasDaLista(hoje: Date): { value: string; label: string }[] {
 }
 
 /** "08/12 13:15", no horário de Brasília qualquer que seja o fuso da máquina. */
-export function diaEHora(iso: string): string {
+export function diaEHora(iso: string | Date): string {
   const partes = new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
     month: "2-digit",

@@ -3,6 +3,7 @@ import type {
   PagosNoBanco, ResumoDeInadimplencia,
 } from "../../services/inadimplencia";
 import type { ContaDaTela } from "../../services/notasapi";
+import type { PedidoDeAtualizacao } from "../../services/operacao";
 
 /** Dublê do backend da Inadimplência para os testes de tela. Não prova SQL — prova desenho. */
 export function criarServidorDeInadimplencia() {
@@ -17,7 +18,13 @@ export function criarServidorDeInadimplencia() {
     fila: { dia: "2026-12-09", itens: [], total_candidatos: 0 } as FilaDoDia,
     filaFalha: false,
     pedidosFila: 0,
-    pagos: { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null } } as PagosNoBanco,
+    pagos: { titulos: [], quantidade: 0, valor: 0, conciliacao: { atualizada: true, rodada_em: null, bancos_parados: [] }, tiny_lido_em: null } as PagosNoBanco,
+    /** O último pedido de puxar baixas que o GET devolve (nulo = nunca houve). */
+    pedidoDeBaixas: null as PedidoDeAtualizacao | null,
+    /** O que o POST devolve (e passa a ser o que o GET devolve). */
+    pedidoAoPedir: null as PedidoDeAtualizacao | null,
+    pedidosDeBaixas: 0,
+    puxarBaixasFalha: false,
     pedidos: [] as FiltrosDeEmpresas[],
     pedidosResumo: [] as FiltrosDoResumo[],
     pedidosIndicadores: [] as FiltrosDeIndicadores[],
@@ -60,6 +67,13 @@ export function criarServidorDeInadimplencia() {
       return estado.filaFalha ? Promise.reject(new Error("500")) : responder(() => estado.fila);
     },
     fetchPagosNoBanco: () => estado.pagosFalham ? Promise.reject(new Error("500")) : responder(() => estado.pagos),
+    fetchUltimoPuxarBaixas: () => Promise.resolve(estado.pedidoDeBaixas),
+    pedirPuxarBaixas: () => {
+      estado.pedidosDeBaixas += 1;
+      if (estado.puxarBaixasFalha) return Promise.reject(new Error("500"));
+      estado.pedidoDeBaixas = estado.pedidoAoPedir;
+      return Promise.resolve(estado.pedidoAoPedir!);
+    },
     fetchIndicadores: (f: FiltrosDeIndicadores = {}) => responder(() => {
       estado.pedidosIndicadores.push(f);
       return estado.indicadores!;

@@ -13,9 +13,10 @@ import { FAIXAS, formatarPercentual, linhasDaPlanilhaDeEmpresas } from "./inadim
 import { FilaDeCobranca } from "./FilaDoDia";
 import { FiltrosDeCobranca } from "./FiltrosDeCobranca";
 import { ModalDaEmpresa } from "./ModalDaEmpresa";
-import { AvisoDaConciliacao, CardPagosNoBanco, ListaPagosNoBanco } from "./PagosNoBanco";
+import { AvisoDaConciliacao, ListaPagosNoBanco } from "./PagosNoBanco";
 import { TabelaDeEmpresas } from "./TabelaDeEmpresas";
 import { todasAsEmpresas, useEmpresas, useFilaDoDia, usePagosNoBanco, useResumo } from "./useInadimplencia";
+import { usePuxarBaixas } from "./usePuxarBaixas";
 
 const ORDENACAO_INICIAL: Ordenacao = { campo: "valor", direcao: "desc" };
 
@@ -33,7 +34,6 @@ export function AbaCobranca() {
   const hoje = useMemo(() => new Date(), []);
   const pagos = usePagosNoBanco();
   const fila = useFilaDoDia();
-  const [verPagos, setVerPagos] = useState(false);
 
   /** O recorte que a lista e os cards compartilham; a busca por nome só mexe na lista. */
   const recorte = useMemo<FiltrosDoResumo>(() => ({
@@ -57,6 +57,10 @@ export function AbaCobranca() {
     offset: (pagina - 1) * ITENS_POR_PAGINA,
   }), [recorte, pesquisa, incluirAtraso, faixa, ordenacao, pagina]);
   const lista = useEmpresas(filtros);
+  // Ler o Tiny de novo pode baixar títulos que entram nos números de toda a aba, não só na lista de baixas.
+  const puxar = usePuxarBaixas(() => {
+    pagos.recarregar(); resumo.recarregar(); lista.recarregar(); fila.recarregar();
+  });
 
   /** Mudar qualquer filtro volta para a página 1. */
   const mudou = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPagina(1); };
@@ -100,18 +104,15 @@ export function AbaCobranca() {
         <>
           {pagos.dado ? <AvisoDaConciliacao dados={pagos.dado} /> : null}
           {pagos.erro ? <Alert variant="warning">{pagos.erro}</Alert> : null}
-          {/* 6 cards: 2, 3 ou 6 por linha — nunca um sozinho embaixo */}
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-6">
+          {/* 5 cards: 2 (o último ocupa a linha), 3 ou 5 por linha — nunca um sozinho embaixo */}
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
             <KpiCard label="Total vencido não pago" value={formatarMoeda(r.total_vencido)} tone="acao" note={`${r.titulos_vencidos} títulos`} />
             <KpiCard label="Em atraso (até 30 dias)" value={formatarMoeda(r.em_atraso)} tone="alerta" />
             <KpiCard label="Inadimplente (mais de 30 dias)" value={formatarMoeda(r.inadimplente)} tone="perigo" note={`${r.titulos_inadimplentes} títulos · ${r.empresas_inadimplentes} empresas`} />
             <KpiCard label="Inadimplência da carteira" value={formatarPercentual(r.inadimplencia_carteira)} tone="perigo" note={`do total a receber (${formatarMoeda(r.total_a_receber)})`} />
             <KpiCard label="Recuperado depois do atraso" value={formatarPercentual(r.recuperado)} tone="positivo" note={dataInicio || dataFim ? "do que passou de 30 dias, quanto entrou depois · histórico todo, não segue o filtro" : "do que passou de 30 dias, quanto entrou depois"} />
-            {pagos.dado ? (
-              <CardPagosNoBanco dados={pagos.dado} aberto={verPagos} onAlternar={() => setVerPagos((v) => !v)} />
-            ) : null}
           </div>
-          {pagos.dado && verPagos ? <ListaPagosNoBanco dados={pagos.dado} /> : null}
+          {pagos.dado ? <ListaPagosNoBanco dados={pagos.dado} puxar={puxar} /> : null}
 
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {([

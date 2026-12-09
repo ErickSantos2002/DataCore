@@ -62,9 +62,24 @@ export function useFilaDoDia() {
   return useBusca<FilaDoDia>("fila", fetchFilaDoDia, "Não foi possível carregar a fila de cobrança.", true);
 }
 
-/** O card de baixas pendentes: não segue os filtros da aba, carrega uma vez. */
+/**
+ * A lista de baixas pendentes: não segue os filtros da aba. É a lista de trabalho do financeiro,
+ * que deixa a aba aberta o dia todo: recarrega ao voltar o foco para a janela ou a aba, senão
+ * mostraria título já baixado no Tiny.
+ */
 export function usePagosNoBanco() {
-  return useBusca<PagosNoBanco>("pagos", fetchPagosNoBanco, "Não foi possível carregar os pagos no banco.");
+  const busca = useBusca<PagosNoBanco>("pagos", fetchPagosNoBanco, "Não foi possível carregar os pagos no banco.");
+  const { recarregar } = busca;
+  useEffect(() => {
+    const aoVoltar = () => { if (document.visibilityState === "visible") recarregar(); };
+    window.addEventListener("focus", recarregar);
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      window.removeEventListener("focus", recarregar);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
+  }, [recarregar]);
+  return busca;
 }
 
 /** Só busca com a aba aberta; trocar o filtro busca de novo com os números anteriores à mostra. */

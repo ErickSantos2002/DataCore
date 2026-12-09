@@ -1,5 +1,6 @@
 import type { ContaDaTela, Params } from "./notasapi";
 import { criarHttp } from "./http";
+import type { PedidoDeAtualizacao } from "./operacao";
 
 /**
  * As chamadas da página de Inadimplência. Arquivo próprio, como `operacao.ts`: o
@@ -202,7 +203,14 @@ export interface PagosNoBanco {
   quantidade: number;
   valor: number;
   /** `rodada_em` só vem para a diretoria. */
-  conciliacao: { atualizada: boolean; rodada_em: string | null };
+  conciliacao: {
+    atualizada: boolean;
+    rodada_em: string | null;
+    /** Bancos cuja última leitura do extrato é velha; `atualizado_em` nulo = nunca lido. */
+    bancos_parados: { banco: string; atualizado_em: string | null }[];
+  };
+  /** Quando o Tiny foi lido pela última vez; nulo se nunca. */
+  tiny_lido_em: string | null;
 }
 
 /** Fila de cobrança do dia (`GET /inadimplencia/fila-do-dia`). */
@@ -256,6 +264,27 @@ export const fetchFilaDoDia = async () =>
   (await api.get<FilaDoDia>("/inadimplencia/fila-do-dia")).data;
 export const fetchPagosNoBanco = async () =>
   (await api.get<PagosNoBanco>("/inadimplencia/pagos-no-banco")).data;
+
+/**
+ * Pede a releitura rápida das baixas do Tiny. Se já houver um pedido aberto, a API responde 409
+ * com ele — aqui isso NÃO é erro: devolve o pedido aberto e a tela passa a acompanhá-lo.
+ */
+export async function pedirPuxarBaixas(): Promise<PedidoDeAtualizacao> {
+  try {
+    return (await api.post<PedidoDeAtualizacao>("/inadimplencia/puxar-baixas")).data;
+  } catch (err) {
+    const resposta = (err as {
+      response?: { status?: number; data?: { detail?: { pedido?: PedidoDeAtualizacao | null } } };
+    }).response;
+    const aberto = resposta?.data?.detail?.pedido;
+    if (resposta?.status === 409 && aberto) return aberto;
+    throw err;
+  }
+}
+
+export const fetchUltimoPuxarBaixas = async () =>
+  (await api.get<PedidoDeAtualizacao | null>("/inadimplencia/puxar-baixas")).data;
+
 export const fetchIndicadores = async (params: FiltrosDeIndicadores = {}) =>
   (await api.get<Indicadores>("/inadimplencia/indicadores", { params })).data;
 export const registrarEvento = async (empresa: string, dados: NovoEvento) =>
