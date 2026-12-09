@@ -1,72 +1,9 @@
-import { criarHttp } from "../../services/http";
+import type { ItemParaLancar, Prioridade } from "../../services/lancarNoTiny";
 
 /**
- * O que falta lançar no Tiny: as saídas que o banco mostra e o Tiny não tem conta.
- * Mesmo backend das contas (`VITE_NOTAS_URL`); a instância sai de `criarHttp`, que é
- * quem conhece o token e a serialização de lista (`prioridade=alta&prioridade=media`).
- * Spec: docs/superpowers/specs/2026-12-09-lancar-no-tiny-design.md (Parte 3).
+ * A conta pura do bloco "Lançar no Tiny": semanas do seletor e os textos das células.
+ * A chamada de rede mora em `services/lancarNoTiny.ts`.
  */
-const baseURL =
-  import.meta.env.VITE_NOTAS_URL || "https://tinyapi.healthsafetytech.com";
-const api = criarHttp(baseURL);
-
-export type Prioridade = "alta" | "media" | "baixa";
-
-export interface TituloProvavel {
-  id: number;
-  valor: number;
-  vencimento: string | null;
-  fornecedor: string | null;
-}
-
-export interface ItemParaLancar {
-  transacao_id: string;
-  data: string;
-  dias_parado: number;
-  valor: number;
-  banco: string | null;
-  contraparte: string | null;
-  documento: string | null;
-  descricao: string | null;
-  natureza: string;
-  categoria_sugerida: string | null;
-  /** Percentual, de 0 a 100. */
-  categoria_sugerida_peso: number | null;
-  prioridade: Prioridade;
-  titulo_provavel: TituloProvavel | null;
-}
-
-export interface TotalDaPrioridade {
-  prioridade: Prioridade;
-  quantidade: number;
-  valor: number;
-}
-
-export interface BancoParado {
-  banco: string;
-  atualizado_em: string | null;
-}
-
-export interface LancarNoTiny {
-  lancar: ItemParaLancar[];
-  talvez_lancadas: ItemParaLancar[];
-  /** Uma entrada por prioridade pedida, zeradas inclusive; conta só `lancar`. */
-  totais: TotalDaPrioridade[];
-  conciliacao_rodada_em: string | null;
-  bancos_parados: BancoParado[];
-}
-
-export interface FiltrosDeLancar {
-  prioridade: Prioridade[];
-  /** Segunda-feira da semana do movimento, `AAAA-MM-DD`. */
-  semana?: string;
-}
-
-export const fetchLancarNoTiny = async (
-  params: FiltrosDeLancar,
-): Promise<LancarNoTiny> =>
-  (await api.get<LancarNoTiny>("/contas_pagar/lancar-no-tiny", { params }))
-    .data;
 
 /** A lista começa em out/2026 (o corte da API): semana anterior a essa não tem o que mostrar. */
 const PRIMEIRA_SEMANA = "2026-09-28";

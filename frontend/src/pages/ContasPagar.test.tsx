@@ -89,11 +89,8 @@ vi.mock("../services/notasapi", async () => {
  * mexer no que os testes abaixo contam (a tabela de contas, o único `alert`).
  */
 const lancar = vi.hoisted(() => ({ chamadas: 0 }));
-vi.mock("./contas/lancarNoTiny", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("./contas/lancarNoTiny")>();
+vi.mock("../services/lancarNoTiny", () => {
   return {
-    ...original,
     fetchLancarNoTiny: () => {
       lancar.chamadas += 1;
       return Promise.resolve({

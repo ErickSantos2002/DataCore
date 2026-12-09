@@ -16,19 +16,21 @@ import {
   TableRow,
 } from "../../design-system/ui";
 import { formatarDinheiroAbreviado } from "../../lib/dinheiro";
-import { diaEMes } from "../inadimplencia/PagosNoBanco";
+import { diaEMes } from "../../lib/datas";
 import { formatarMoeda } from "./contas";
 import {
   ROTULO_DA_PRIORIDADE,
   diaEHora,
   diaEMesDeBrasilia,
-  fetchLancarNoTiny,
   semanasDaLista,
   sugestaoOuNatureza,
+} from "./lancarNoTiny";
+import {
+  fetchLancarNoTiny,
   type FiltrosDeLancar,
   type ItemParaLancar,
   type LancarNoTiny as Dados,
-} from "./lancarNoTiny";
+} from "../../services/lancarNoTiny";
 
 const TITULO = "Lançar no Tiny";
 const ERRO = "Não foi possível carregar o que falta lançar no Tiny.";
@@ -38,6 +40,8 @@ const saidas = (n: number) => `${n} ${n === 1 ? "saída" : "saídas"}`;
 /**
  * Busca por chave, como o `useBusca` da Inadimplência: trocar o filtro busca de novo e a
  * lista anterior fica à mostra enquanto a nova chega (o bloco não pisca vazio a cada clique).
+ * `atualizando` diz que a lista à mostra é a do filtro anterior — sem isso, marcar
+ * "incluir baixa" parecia não ter feito nada até a resposta chegar.
  */
 function useLancarNoTiny(filtros: FiltrosDeLancar) {
   const chave = JSON.stringify(filtros);
@@ -63,6 +67,7 @@ function useLancarNoTiny(filtros: FiltrosDeLancar) {
   return {
     dado: estado?.dado ?? null,
     erro: estado?.chave === chave ? estado.erro : null,
+    atualizando: estado !== null && estado.chave !== chave,
   };
 }
 
@@ -85,7 +90,7 @@ export function LancarNoTiny() {
     }),
     [incluirBaixa, semana],
   );
-  const { dado, erro } = useLancarNoTiny(filtros);
+  const { dado, erro, atualizando } = useLancarNoTiny(filtros);
 
   const quantidade = dado?.totais.reduce((s, t) => s + t.quantidade, 0) ?? 0;
   const valor = dado?.totais.reduce((s, t) => s + t.valor, 0) ?? 0;
@@ -123,12 +128,19 @@ export function LancarNoTiny() {
               </p>
             ) : null}
           </div>
-          {dado?.conciliacao_rodada_em ? (
-            <span className="text-xs text-conteudo-muted">
-              atualizado na conciliação de{" "}
-              {diaEHora(dado.conciliacao_rodada_em)}
-            </span>
-          ) : null}
+          <div className="flex items-baseline gap-3">
+            {atualizando && dado ? (
+              <span role="status" className="text-xs text-conteudo-muted">
+                Atualizando…
+              </span>
+            ) : null}
+            {dado?.conciliacao_rodada_em ? (
+              <span className="text-xs text-conteudo-muted">
+                atualizado na conciliação de{" "}
+                {diaEHora(dado.conciliacao_rodada_em)}
+              </span>
+            ) : null}
+          </div>
         </header>
 
         {erro ? <Alert variant="danger">{erro}</Alert> : null}

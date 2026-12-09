@@ -2,7 +2,10 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LancarNoTiny } from "./LancarNoTiny";
-import type { ItemParaLancar, LancarNoTiny as Dados } from "./lancarNoTiny";
+import type {
+  ItemParaLancar,
+  LancarNoTiny as Dados,
+} from "../../services/lancarNoTiny";
 
 /*
  * O bloco "Lançar no Tiny" da Contas a Pagar, observado pela tela. Só o serviço é dublê:
@@ -14,18 +17,15 @@ const servico = vi.hoisted(() => ({
   chamadas: [] as Record<string, unknown>[],
 }));
 
-vi.mock("./lancarNoTiny", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./lancarNoTiny")>();
-  return {
-    ...original,
-    fetchLancarNoTiny: (params: Record<string, unknown>) => {
-      servico.chamadas.push(params);
-      return servico.resposta instanceof Error
-        ? Promise.reject(servico.resposta)
-        : Promise.resolve(servico.resposta);
-    },
-  };
-});
+vi.mock("../../services/lancarNoTiny", () => ({
+  fetchLancarNoTiny: (params: Record<string, unknown>) => {
+    servico.chamadas.push(params);
+    if (servico.resposta === "pendente") return new Promise(() => {});
+    return servico.resposta instanceof Error
+      ? Promise.reject(servico.resposta)
+      : Promise.resolve(servico.resposta);
+  },
+}));
 
 const texto = (elemento: Element | null | undefined) =>
   (elemento?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -180,6 +180,17 @@ describe("Lançar no Tiny", () => {
     expect(servico.chamadas[servico.chamadas.length - 1]).toEqual({
       prioridade: ["alta", "media", "baixa"],
     });
+  });
+
+  it("buscar de novo mostra que está atualizando, com a lista anterior à mostra", async () => {
+    await montar();
+    expect(screen.queryByText("Atualizando…")).not.toBeInTheDocument();
+
+    servico.resposta = "pendente";
+    fireEvent.click(screen.getByRole("checkbox", { name: "incluir baixa" }));
+
+    expect(await screen.findByText("Atualizando…")).toBeInTheDocument();
+    expect(screen.getByText("FORNECEDOR FICTICIO")).toBeInTheDocument();
   });
 
   it("escolher a semana busca de novo com a semana", async () => {

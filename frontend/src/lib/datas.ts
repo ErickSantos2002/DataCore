@@ -32,6 +32,15 @@ export function dataDeCalendario(data: string | null | undefined): string {
 }
 
 /**
+ * Só dia e mês: `"2026-12-01..."` vira `"01/12"`. Mesma regra de `dataDeCalendario` —
+ * o dia que a string diz, sem passar por `Date`. Morava no card de pagos no banco da
+ * Inadimplência; subiu para cá quando o "Lançar no Tiny" da Contas a Pagar precisou dele.
+ */
+export function diaEMes(data: string | null | undefined): string {
+  return dataDeCalendario(data?.slice(0, 10)).slice(0, 5);
+}
+
+/**
  * O dia do calendário de um instante, no fuso de quem está olhando.
  *
  * Existe porque `toISOString().split("T")[0]` devolve o dia em **UTC**: às 23h

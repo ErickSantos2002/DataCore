@@ -4,7 +4,8 @@ import type { TituloDaCobranca } from "../../services/inadimplencia";
 import { formatarMoeda } from "../contas/contas";
 import { SeloDeSituacao } from "../contas/TabelaDeContas";
 import { diasDeAtraso } from "./inadimplencia";
-import { ROTULO_PAGOS_NO_BANCO, diaEMes } from "./PagosNoBanco";
+import { diaEMes } from "../../lib/datas";
+import { ROTULO_PAGOS_NO_BANCO } from "./PagosNoBanco";
 
 const DIALETO = { chaveQuitado: "recebido" };
 const CABECALHO = ["ID Tiny", "Vencimento", "Emissão", "Cliente", "Categoria", "Valor", "Saldo", "Situação", "Atraso"];

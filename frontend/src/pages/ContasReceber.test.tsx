@@ -70,21 +70,12 @@ vi.mock("../services/notasapi", async () => {
   };
 });
 
-/** O que a exportação de fato mandou para o `xlsx`, sem tocar em disco. */
-const planilha = vi.hoisted(() => ({
-  linhas: [] as Record<string, unknown>[],
-  aba: "",
-  arquivo: "",
-}));
 // --- Dublê do bloco "Lançar no Tiny" ---------------------------------------
 
 /** Só a Contas a Pagar tem o bloco: aqui ele não pode nem buscar. */
 const lancar = vi.hoisted(() => ({ chamadas: 0 }));
-vi.mock("./contas/lancarNoTiny", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("./contas/lancarNoTiny")>();
+vi.mock("../services/lancarNoTiny", () => {
   return {
-    ...original,
     fetchLancarNoTiny: () => {
       lancar.chamadas += 1;
       return new Promise(() => {});
@@ -92,6 +83,12 @@ vi.mock("./contas/lancarNoTiny", async (importOriginal) => {
   };
 });
 
+/** O que a exportação de fato mandou para o `xlsx`, sem tocar em disco. */
+const planilha = vi.hoisted(() => ({
+  linhas: [] as Record<string, unknown>[],
+  aba: "",
+  arquivo: "",
+}));
 vi.mock("xlsx", () => ({
   utils: {
     json_to_sheet: (linhas: Record<string, unknown>[]) => {
