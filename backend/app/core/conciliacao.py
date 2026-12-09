@@ -5,7 +5,8 @@ Na dúvida, não casa.
 
 Passos, nesta ordem (cada um só vê o que ficou sem par nos anteriores):
 - entradas x títulos a receber: R1, R1R, R2, R2R (fortes), R3 (provável);
-- saídas x títulos a pagar: P1, P1R, P3 (imposto), P4 (lote de folha) (fortes), P2 (provável).
+- saídas x títulos a pagar: P1, P1R, P3 (imposto, só com um candidato de cada lado) (fortes), P2 (provável),
+  P4 (lote de folha, forte; depois do P2, que tira os salários pagos por PIX).
 
 A saída segue a ordem dos passos; dentro de cada passo, por
 (transacao_id, titulo_id). Spec: docs/superpowers/specs/2026-12-07-conciliacao-design.md.
@@ -56,7 +57,7 @@ class Casamento:
     lado: str
     titulo_id: int
     forca: str  # "forte" | "provavel"
-    criterio: str  # R1 R1R R2 R2R R3 P1 P1R P3 P4 P2
+    criterio: str  # R1 R1R R2 R2R R3 P1 P1R P3 P2 P4
     grupo: int | None  # mesmo número para os títulos de um R2/R2R/P4
 
 
@@ -297,9 +298,9 @@ _PASSOS = [
     ("R3", "receber", "provavel", "unico", _sem_doc, _janela_cinco_dias),
     ("P1", "pagar", "forte", "um", _doc_igual, _janela_p1),
     ("P1R", "pagar", "forte", "um", _doc_raiz, _janela_p1),
-    ("P3", "pagar", "forte", "um", _imposto_sem_conflito, _janela_p1),
-    ("P4", "pagar", "forte", "lote", None, None),
+    ("P3", "pagar", "forte", "unico", _imposto_sem_conflito, _janela_p1),
     ("P2", "pagar", "provavel", "unico", _doc_nao_conflita, _janela_tres_dias),
+    ("P4", "pagar", "forte", "lote", None, None),
 ]
 
 

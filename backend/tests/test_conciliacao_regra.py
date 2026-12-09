@@ -331,14 +331,17 @@ def test_p4_nao_pega_salario_ja_casado_por_cpf():
     pix = mov("pix", dia(0), 50000, documento=cpf, lado="pagar", natureza="folha")
     lote = mov("lote", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
     ts = [pago(1, dia(0), 50000, documento=cpf, lado="pagar", categoria="1.3 - Salário"),
-          pago(2, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")]
-    assert pares(conciliar([pix, lote], ts)) == [("pix", 1, "P1", "forte"), ("lote", 2, "P4", "forte")]
+          pago(2, dia(0), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(3, dia(0), 40000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert pares(conciliar([pix, lote], ts)) == [
+        ("pix", 1, "P1", "forte"), ("lote", 2, "P4", "forte"), ("lote", 3, "P4", "forte")]
 
 
 def test_p4_usa_vencimento_do_titulo_aberto():
     m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
-    t = aberto(1, dia(1), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")
-    assert pares(conciliar([m], [t])) == [("m1", 1, "P4", "forte")]
+    ts = [aberto(1, dia(1), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          aberto(2, dia(1), 40000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert pares(conciliar([m], ts)) == [("m1", 1, "P4", "forte"), ("m1", 2, "P4", "forte")]
 
 
 def test_p4_ignora_salario_fora_da_janela():
@@ -363,22 +366,40 @@ def test_p4_ignora_debito_com_documento():
 
 def test_p4_janela_inclui_menos_dois_e_exclui_menos_tres():
     m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
-    dentro = pago(1, dia(-2), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")
-    fora = pago(2, dia(-3), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")
-    assert pares([c for c in conciliar([m], [dentro]) if c.criterio == "P4"]) == [("m1", 1, "P4", "forte")]
-    assert [c for c in conciliar([m], [fora]) if c.criterio == "P4"] == []
+    dentro = [pago(1, dia(-2), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"), pago(2, dia(-2), 40000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    fora = [pago(3, dia(-3), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"), pago(4, dia(-3), 40000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert pares(conciliar([m], dentro)) == [("m1", 1, "P4", "forte"), ("m1", 2, "P4", "forte")]
+    assert conciliar([m], fora) == []
 
 
 def test_p4_casa_dois_debitos_de_folha_a_quatro_dias():
     a = mov("a", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
     b = mov("b", dia(4), 50000, documento=None, lado="pagar", natureza="folha")
-    ts = [pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário"),
-          pago(2, dia(4), 50000, documento=None, lado="pagar", categoria="1.3 - Salário")]
-    assert pares([c for c in conciliar([a, b], ts) if c.criterio == "P4"]) == [
-        ("a", 1, "P4", "forte"), ("b", 2, "P4", "forte")]
+    ts = [pago(1, dia(0), 60000, documento=None, lado="pagar", categoria="1.3 - Salário"), pago(2, dia(0), 40000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(3, dia(4), 30000, documento=None, lado="pagar", categoria="1.3 - Salário"), pago(4, dia(4), 20000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert pares(conciliar([a, b], ts)) == [
+        ("a", 1, "P4", "forte"), ("a", 2, "P4", "forte"), ("b", 3, "P4", "forte"), ("b", 4, "P4", "forte")]
 
 
 def test_p4_categoria_parecida_nao_e_folha():
     m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
     t = pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.30 - Outro")
     assert [c for c in conciliar([m], [t]) if c.criterio == "P4"] == []
+
+
+def test_p3_nao_casa_dois_debitos_iguais_proximos():
+    a = mov("a", dia(0), 150000, documento=None, lado="pagar", natureza="imposto")
+    b = mov("b", dia(1), 150000, documento=None, lado="pagar", natureza="imposto")
+    t = pago(1, dia(0), 150000, documento=None, lado="pagar", categoria="7.4 - ICMS")
+    assert conciliar([a, b], [t]) == []
+
+
+def test_p4_soma_depois_do_p2_tirar_salario_individual():
+    lote = mov("lote", dia(0), 300000, documento=None, lado="pagar", natureza="folha")
+    pix = mov("pix", dia(0), 50000, documento=None, lado="pagar", natureza="fornecedor")
+    ts = [pago(1, dia(0), 100000, documento="11111111111", lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(0), 200000, documento="22222222222", lado="pagar", categoria="1.3 - Salário"),
+          pago(3, dia(0), 50000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    r = conciliar([lote, pix], ts)
+    assert [(c.transacao_id, c.titulo_id, c.criterio, c.forca) for c in r] == [
+        ("pix", 3, "P2", "provavel"), ("lote", 1, "P4", "forte"), ("lote", 2, "P4", "forte")]

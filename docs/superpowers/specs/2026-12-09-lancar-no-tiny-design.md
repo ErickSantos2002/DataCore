@@ -62,7 +62,7 @@ Princípio da conciliação mantido: **na dúvida, não casa**.
 
 ### Regras novas
 
-Ordem dos passos do lado pagar: P1 → P1R → **P3** → **P4** → P2.
+Ordem dos passos do lado pagar: P1 → P1R → **P3** → P2 → **P4** (P3 usa "único": um candidato de cada lado).
 
 - **P3 — imposto, forte.** Movimento marcado como imposto × título de categoria de
   imposto; valor igual (tolerância de 1 centavo, a de sempre); documento não conflita

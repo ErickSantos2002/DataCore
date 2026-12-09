@@ -16,7 +16,7 @@
 - Repo público: `scripts/varrer.sh` antes do push; `git add` por caminho, nunca `-A`; nada de nome de fornecedor/pessoa, CNPJ real, IP ou senha em código, teste ou doc (dados de teste fictícios).
 - Bancos pelo cadastro central (`bancos.conectar("datacore")`); nunca ler `.env`.
 - Conciliação: **na dúvida, não casa**. Tolerância de valor: 1 centavo (`TOLERANCIA_CENTAVOS`).
-- Ordem dos passos do lado pagar: **P1 → P1R → P3 → P4 → P2**.
+- Ordem dos passos do lado pagar: **P1 → P1R → P3 → P2 → P4** (P3 usa "único": um candidato de cada lado, sem desempate por distância).
 - Título de imposto: categoria começando com `7.`, `8.`, `1.6` ou `6.7`. Título de folha: categoria começando com `1.3`.
 - Movimento de imposto: natureza `imposto` do seed, **exceto** a regra `categoria Pluggy IOF`.
 - Lista: `lado='pagar'`, natureza em (`fornecedor`,`imposto`,`folha`,`cartao`,`importacao`,`outros`), `natureza_regra <> 'categoria Pluggy IOF'`, `data >= 2026-10-01`, prioridade padrão alta+media.
