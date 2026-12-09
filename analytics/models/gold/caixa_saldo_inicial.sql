@@ -69,14 +69,17 @@ ultima_foto as (
 
 por_banco as (
 
+    -- parte dos escolhidos: banco sem conta BANK vigente aparece com disponivel nulo
+    -- (falta_foto = true) e anula o saldo, em vez de sumir da soma
     select
-        c.banco,
-        min(c.atualizado_na_pluggy)                                     as atualizado_na_pluggy,
+        e.banco,
+        min(e.atualizado_na_pluggy)                                     as atualizado_na_pluggy,
         sum(u.disponivel)                                               as disponivel,
         bool_or(u.disponivel is null)                                   as falta_foto
-    from contas c
+    from escolhidos e
+    left join contas c on c.banco = e.banco
     left join ultima_foto u on u.conta_id = c.conta_id
-    group by c.banco
+    group by e.banco
 
 ),
 
