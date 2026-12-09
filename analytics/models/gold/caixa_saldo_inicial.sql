@@ -119,7 +119,10 @@ saidas_semanais as (
 
     select date_trunc('week', t.data)::date as semana, -sum(t.valor_caixa) as saida
     from {{ source('operacao', 'pluggy_transacoes') }} t
-    join contas c on c.conta_id = t.conta_id
+    -- o piso olha o extrato de todas as contas BANK dos itens escolhidos, vigentes ou não:
+    -- saída de conta que parou de vir na Pluggy continua sendo saída que aconteceu
+    join {{ source('operacao', 'contas_bancarias') }} c
+      on c.conta_id = t.conta_id and c.escolhida and c.tipo = 'BANK'
     where t.valor_caixa < 0
       and t.classe in ('externo', 'fatura_cartao')
       and t.data >= date_trunc('week', current_date)::date - 7 * 26
