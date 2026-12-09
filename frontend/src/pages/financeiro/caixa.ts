@@ -78,6 +78,8 @@ export interface ComparacaoDaSemana {
   ultima: SemanaPeloBanco | null;
   media: Record<CampoDaSemana, number> | null;
   corrente: SemanaPeloBanco | null;
+  /** Quantas semanas completas entraram na média (0 a 4). */
+  anteriores: number;
 }
 
 /**
@@ -95,14 +97,24 @@ export function comparacaoDaSemana(
   const ultima = completas[0] ?? null;
   const anteriores = completas.slice(1, 5);
   if (!ultima || anteriores.length === 0) {
-    return { ultima, media: null, corrente: corrente ?? null };
+    return {
+      ultima,
+      media: null,
+      corrente: corrente ?? null,
+      anteriores: anteriores.length,
+    };
   }
   const media = {} as Record<CampoDaSemana, number>;
   for (const campo of CAMPOS_DA_SEMANA) {
     const soma = anteriores.reduce((t, s) => t + (s[campo] ?? 0), 0);
     media[campo] = soma / anteriores.length;
   }
-  return { ultima, media, corrente: corrente ?? null };
+  return {
+    ultima,
+    media,
+    corrente: corrente ?? null,
+    anteriores: anteriores.length,
+  };
 }
 
 /** Quanto a semana ficou acima (ou abaixo) da média, em %; média zero não compara. */

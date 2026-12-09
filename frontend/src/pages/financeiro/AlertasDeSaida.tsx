@@ -105,6 +105,7 @@ export default function AlertasDeSaida({
                   <Button
                     variant="ghost"
                     size="sm"
+                    aria-label={`Ver no extrato: ${a.contraparte_nome ?? "saída"} em ${diaEMes(a.data)}`}
                     onClick={() => onVerNoExtrato(a)}
                   >
                     Ver no extrato

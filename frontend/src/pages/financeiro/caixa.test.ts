@@ -118,6 +118,7 @@ describe("comparacaoDaSemana", () => {
     expect(r.ultima?.semana).toBe("2026-11-30");
     expect(r.corrente?.semana).toBe("2026-12-07");
     expect(r.media?.entradas_clientes).toBe((20 + 40 + 50 + 30) / 4);
+    expect(r.anteriores).toBe(4);
   });
 
   it("com 2 completas, a média é de 1", () => {
@@ -126,12 +127,14 @@ describe("comparacaoDaSemana", () => {
       pelaSemana("2026-11-30", true, 100),
     ]);
     expect(r.media?.entradas_clientes).toBe(20);
+    expect(r.anteriores).toBe(1);
   });
 
   it("com 1 completa, sem média", () => {
     const r = comparacaoDaSemana([pelaSemana("2026-11-30", true, 100)]);
     expect(r.ultima?.semana).toBe("2026-11-30");
     expect(r.media).toBeNull();
+    expect(r.anteriores).toBe(0);
   });
 });
 

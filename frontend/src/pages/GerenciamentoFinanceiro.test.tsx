@@ -974,6 +974,22 @@ describe("Financeiro — Ver no extrato", () => {
     ).toBeInTheDocument();
   });
 
+  it("voltar a Bancos pela barra de abas abre o extrato sem o filtro do alerta", () => {
+    alertasDoCaixa.lista = [
+      {
+        data: "2026-11-30",
+        contraparte_nome: "Fornecedora Exemplo",
+        banco: null,
+      },
+    ];
+    render(<GerenciamentoFinanceiro />);
+    fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
+    fireEvent.click(screen.getByText("ver alerta 0"));
+    fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Bancos" }));
+    expect(screen.getByText("bancos · filtro null")).toBeInTheDocument();
+  });
+
   it("contraparte nula fica sem busca", () => {
     alertasDoCaixa.lista = [
       { data: "2026-11-30", contraparte_nome: null, banco: null },

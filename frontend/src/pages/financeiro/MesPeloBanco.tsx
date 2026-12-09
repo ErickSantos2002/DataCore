@@ -72,6 +72,10 @@ export default function MesPeloBanco({ meses }: { meses: Mes[] }) {
                 <TableHeaderCell>Mês</TableHeaderCell>
                 <TableHeaderCell>Entradas de clientes</TableHeaderCell>
                 <TableHeaderCell>Receita no Tiny</TableHeaderCell>
+                <TableHeaderCell>Saídas operacionais</TableHeaderCell>
+                <TableHeaderCell>Despesa no Tiny</TableHeaderCell>
+                <TableHeaderCell>Impostos</TableHeaderCell>
+                <TableHeaderCell>Impostos no Tiny</TableHeaderCell>
                 <TableHeaderCell>Resultado pelo banco</TableHeaderCell>
                 <TableHeaderCell>Resultado no Tiny (sem CMV)</TableHeaderCell>
                 <TableHeaderCell>Diferença</TableHeaderCell>
@@ -100,6 +104,12 @@ export default function MesPeloBanco({ meses }: { meses: Mes[] }) {
                   </TableCell>
                   <TableCell>{moedaOuTraco(m.entradas_clientes)}</TableCell>
                   <TableCell>{moedaOuTraco(m.receita_bruta_papel)}</TableCell>
+                  <TableCell>{moedaOuTraco(m.saidas_operacionais)}</TableCell>
+                  <TableCell>
+                    {moedaOuTraco(m.despesa_operacional_papel)}
+                  </TableCell>
+                  <TableCell>{moedaOuTraco(m.impostos)}</TableCell>
+                  <TableCell>{moedaOuTraco(m.impostos_papel)}</TableCell>
                   <TableCell>{moedaOuTraco(m.resultado_caixa)}</TableCell>
                   <TableCell>
                     {moedaOuTraco(m.resultado_papel_sem_cmv)}

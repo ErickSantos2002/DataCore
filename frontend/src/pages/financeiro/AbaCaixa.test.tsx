@@ -139,6 +139,10 @@ const pelaMes = (mes: string, completo: boolean, extra = {}) => ({
   entradas_clientes: 500000,
   receita_bruta_papel: 450000,
   diferenca_receita: 50000,
+  saidas_operacionais: -300000,
+  despesa_operacional_papel: -280000,
+  impostos: -40000,
+  impostos_papel: null,
   resultado_caixa: 120000,
   resultado_papel_sem_cmv: 90000,
   diferenca_resultado: 30000,
@@ -404,7 +408,7 @@ describe("AlertasDeSaida", () => {
     expect(await screen.findByText("Semana pelo banco")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Semana de 30/11 a 06/12 contra a média das 4 anteriores",
+        "Semana de 30/11 a 06/12 contra a média das 2 anteriores",
       ),
     ).toBeInTheDocument();
     const linha = screen.getByText("Entradas de clientes").closest("tr")!;
@@ -418,6 +422,38 @@ describe("AlertasDeSaida", () => {
       screen.getByText(`Recebido sem baixa: 4 · ${moeda(4321.5)}`),
     ).toBeInTheDocument();
     expect(screen.getByText("Alertas: 1 novo · 1 alto")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        `Até agora (semana de 07/12): entradas de clientes ${moeda(100000)} · saídas operacionais ${moeda(-60000)}`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("semana pelo banco: com uma só anterior, fala no singular", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+    fetchSemanaPeloBanco.mockResolvedValue({
+      semanas: [
+        pelaSemana("2026-11-30", "2026-12-06", true),
+        pelaSemana("2026-11-23", "2026-11-29", true),
+      ],
+      dbt_em: null,
+    });
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(
+      await screen.findByText(
+        "Semana de 30/11 a 06/12 contra a semana anterior",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Até agora/)).not.toBeInTheDocument();
+  });
+
+  it("spinner segue visível se um bloco anterior falhou e outro ainda carrega", async () => {
+    fetchProjecaoDoCaixa.mockRejectedValue(new Error("rede"));
+    fetchSemanaPeloBanco.mockReturnValue(new Promise(() => {}));
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    await screen.findByText(/Não foi possível carregar o caixa/);
+    await screen.findByText("Explicação inteira do alerta a1");
+    expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
   it("semana pelo banco sem média: avisa que falta histórico", async () => {
@@ -457,9 +493,18 @@ describe("AlertasDeSaida", () => {
       "Resultado pelo banco",
       "Resultado no Tiny (sem CMV)",
       "Diferença",
+      "Saídas operacionais",
+      "Despesa no Tiny",
+      "Impostos",
+      "Impostos no Tiny",
     ]) {
       expect(screen.getAllByText(t).length).toBeGreaterThan(0);
     }
+    const linhaNov = screen.getByText("Nov/2026").closest("tr")!;
+    expect(linhaNov).toHaveTextContent(moeda(-300000));
+    expect(linhaNov).toHaveTextContent(moeda(-280000));
+    expect(linhaNov).toHaveTextContent(moeda(-40000));
+    expect(linhaNov).toHaveTextContent("—");
     expect(screen.getAllByText("mês incompleto")).toHaveLength(1);
     expect(screen.getAllByText("papel provisório")).toHaveLength(1);
     expect(
@@ -488,8 +533,9 @@ describe("AlertasDeSaida", () => {
     const aoVer = vi.fn();
     render(<AbaCaixa onVerNoExtrato={aoVer} />);
     await screen.findByText("Explicação inteira do alerta a1");
-    const botoes = screen.getAllByRole("button", { name: "Ver no extrato" });
+    const botoes = screen.getAllByRole("button", { name: /Ver no extrato/ });
     expect(botoes).toHaveLength(3);
+    expect(botoes[1]).toHaveAccessibleName(/Ver no extrato: .* em 05\/12/);
     fireEvent.click(botoes[1]);
     expect(aoVer).toHaveBeenCalledWith(
       expect.objectContaining({ alerta_id: "a2", banco: "Santander" }),

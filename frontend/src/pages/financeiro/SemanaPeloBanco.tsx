@@ -49,9 +49,9 @@ function pendencias(s: Semana): string[] {
   ];
 }
 
-/** A última semana completa pelo extrato contra a média das 4 anteriores. */
+/** A última semana completa pelo extrato contra a média das anteriores (até 4). */
 export default function SemanaPeloBanco({ semanas }: { semanas: Semana[] }) {
-  const { ultima, media } = comparacaoDaSemana(semanas);
+  const { ultima, media, corrente, anteriores } = comparacaoDaSemana(semanas);
 
   return (
     <Card>
@@ -60,7 +60,10 @@ export default function SemanaPeloBanco({ semanas }: { semanas: Semana[] }) {
         {ultima && (
           <span className="text-sm text-conteudo-muted">
             Semana de {diaEMes(ultima.semana)} a {diaEMes(ultima.semana_fim)}{" "}
-            contra a média das 4 anteriores
+            contra{" "}
+            {anteriores === 1
+              ? "a semana anterior"
+              : `a média das ${anteriores} anteriores`}
           </span>
         )}
       </div>
@@ -109,6 +112,13 @@ export default function SemanaPeloBanco({ semanas }: { semanas: Semana[] }) {
               <li key={t}>{t}</li>
             ))}
           </ul>
+          {corrente && (
+            <p className="mt-2 text-sm text-conteudo-muted">
+              Até agora (semana de {diaEMes(corrente.semana)}): entradas de
+              clientes {formatarMoeda(corrente.entradas_clientes ?? 0)} · saídas
+              operacionais {formatarMoeda(corrente.saidas_operacionais ?? 0)}
+            </p>
+          )}
         </>
       )}
     </Card>

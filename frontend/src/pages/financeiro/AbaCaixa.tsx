@@ -61,6 +61,14 @@ export default function AbaCaixa({
     </div>
   );
 
+  // O spinner aparece no primeiro bloco que ainda não chegou nem falhou.
+  const pendente = [
+    projecao || projecaoFalhou,
+    alertas || alertasFalharam,
+    semanas || semanasFalharam,
+    meses || mesesFalharam,
+  ].findIndex((pronto) => !pronto);
+
   return (
     <div className="flex flex-col gap-4">
       {projecaoFalhou ? (
@@ -70,7 +78,7 @@ export default function AbaCaixa({
       ) : projecao ? (
         <BlocoDoCaixa projecao={projecao} />
       ) : (
-        carregando
+        pendente === 0 && carregando
       )}
       {alertasFalharam ? (
         <Alert variant="danger">
@@ -83,7 +91,7 @@ export default function AbaCaixa({
           onVerNoExtrato={onVerNoExtrato}
         />
       ) : (
-        !projecaoFalhou && projecao && carregando
+        pendente === 1 && carregando
       )}
       {semanasFalharam ? (
         <Alert variant="danger">
@@ -93,7 +101,7 @@ export default function AbaCaixa({
       ) : semanas ? (
         <SemanaPeloBancoBloco semanas={semanas.semanas} />
       ) : (
-        !projecaoFalhou && projecao && !alertasFalharam && alertas && carregando
+        pendente === 2 && carregando
       )}
       {mesesFalharam ? (
         <Alert variant="danger">
@@ -103,13 +111,7 @@ export default function AbaCaixa({
       ) : meses ? (
         <MesPeloBancoBloco meses={meses.meses} />
       ) : (
-        !projecaoFalhou &&
-        projecao &&
-        !alertasFalharam &&
-        alertas &&
-        !semanasFalharam &&
-        semanas &&
-        carregando
+        pendente === 3 && carregando
       )}
     </div>
   );

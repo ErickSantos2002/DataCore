@@ -1,7 +1,7 @@
 # Aba Caixa, parte 2 — para o Midas
 
 Três rotas novas no DataCore, abertas ao token de agente. **Quem acessa:** só a diretoria
-(ids 1, 3 e 4 — Erick e Nicholson entre eles), no login e pelo token de agente da pessoa;
+(ids 1, 3 e 4), no login e pelo token de agente da pessoa;
 qualquer outro leva 403. Entram no espelho `app/datacore_consultas.py` do HS.OS e na lista
 de `/agente/capacidades`.
 
@@ -29,7 +29,7 @@ do Tiny). Cada mês: `mes`, `mes_completo`, `papel_provisorio` (true = o papel d
 não fechou), pares caixa/papel/diferença (`entradas_clientes`, `receita_bruta_papel`,
 `diferenca_receita`; `saidas_operacionais`, `despesa_operacional_papel`,
 `diferenca_despesa`; `impostos`, `impostos_papel`, `diferenca_impostos`), `resultado_caixa`,
-`resultado_papel`, `diferenca_resultado`, os demais baldes (importação, dívida, dividendos,
+`resultado_papel`, `resultado_papel_sem_cmv`, `diferenca_resultado`, os demais baldes (importação, dívida, dividendos,
 investimento, aporte, rendimento, estorno, aplicação, sem classificação, outras),
 `variacao_saldo` e os três `pct_saida_*` (quanto da saída foi classificada pelo Tiny, por
 palpite ou ficou sem classificação).
@@ -45,6 +45,7 @@ palpite ou ficou sem classificação).
 - "Como foi a semana?": usar `semana` mais recente com `semana_completa` true; dizer entradas,
   saídas, `saldo_fim` e o que ficou para trás (`pago_sem_tiny_valor`,
   `recebido_ainda_sem_baixa_valor`, `alertas_altos`). Se `saldo_fim` for nulo, dizer que falta foto.
-- "Caixa ou competência?": comparar `resultado_caixa` e `resultado_papel` do `mes`, avisando
-  quando `papel_provisorio` ou `mes_completo` forem falsos.
+- "Caixa ou competência?": comparar `resultado_caixa` com `resultado_papel_sem_cmv`
+  (= `diferenca_resultado`), só meses com `mes_completo`, avisando quando `papel_provisorio`
+  for verdadeiro.
 - Citar sempre `dbt_em`.

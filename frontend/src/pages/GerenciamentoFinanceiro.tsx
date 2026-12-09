@@ -173,7 +173,11 @@ const GerenciamentoFinanceiro: React.FC = () => {
     <div className="min-h-screen bg-surface-base p-6 transition-colors md:h-full md:min-h-0">
       <Tabs
         value={abaAtiva}
-        onChange={setAbaAtiva}
+        onChange={(aba) => {
+          // Trocar de aba pela barra descarta o filtro do alerta, mantendo a chave.
+          setFiltroDoExtrato((f) => ({ chave: f.chave }));
+          setAbaAtiva(aba);
+        }}
         className="flex flex-col gap-4"
       >
         <Card padding="lg">
