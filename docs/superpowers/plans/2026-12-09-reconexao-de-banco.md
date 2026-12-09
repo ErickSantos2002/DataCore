@@ -4,7 +4,7 @@
 
 **Goal:** O histórico de saldo sobrevive à reconexão de um banco e o caixa de hoje ignora conta que sumiu da Pluggy.
 
-**Architecture:** View `operacao.contas_bancarias` (migration 023) dá a cada `conta_id` uma chave estável (`banco|tipo|numero`) e as flags `escolhida`/`vigente`. O dbt (`caixa_saldo_inicial`, `semana_pelo_banco`) e a rota `saldo-diario` da aba Bancos leem saldo por ela.
+**Architecture:** View `operacao.contas_bancarias` (migration 023) dá a cada `conta_id` uma chave estável (`banco|tipo|subtipo|numero`) e as flags `escolhida`/`vigente`. O dbt (`caixa_saldo_inicial`, `semana_pelo_banco`) e a rota `saldo-diario` da aba Bancos leem saldo por ela.
 
 **Tech Stack:** Postgres (view SQL), dbt, FastAPI + SQLAlchemy `text()`, pytest.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Português; `git add` por caminho; repo público (contas fictícias nos testes).
-- `chave` = `banco || '|' || tipo || '|' || coalesce(numero, conta_id::text)`; `banco` = `coalesce(pluggy_contas.banco, pluggy_itens.banco, 'Banco desconhecido')`.
+- `chave` = `banco || '|' || tipo || '|' || coalesce(subtipo, '') || '|' || coalesce(numero, conta_id::text)`; `banco` = `coalesce(pluggy_contas.banco, pluggy_itens.banco, 'Banco desconhecido')`.
 - `vigente` = item em `operacao.itens_escolhidos` e `lido_em >= max(lido_em) das contas do mesmo item - interval '1 hour'`.
 - Por `(chave, dia)` vale a foto de `lido_em` mais recente.
 - Extrato, conciliação e os outros modelos dbt continuam pelo `itens_escolhidos` — não mexer.

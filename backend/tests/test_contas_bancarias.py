@@ -33,13 +33,14 @@ def base(engine, base_limpa):  # noqa: F811
                      "a": atualizado or AGORA})
             return iid
 
-        def conta(self, item, tipo="BANK", numero="12345-6", lido_em=None, banco="Itaú"):
+        def conta(self, item, tipo="BANK", numero="12345-6", lido_em=None, banco="Itaú",
+                  subtipo=None):
             cid = f"cb{next(_n)}"
             with engine.begin() as c:
                 c.execute(text(
-                    "INSERT INTO operacao.pluggy_contas (conta_id, item_id, nome, tipo, numero,"
-                    " saldo, banco, lido_em) VALUES (:c, :i, 'Conta', :t, :n, 0, :b, :l)"),
-                    {"c": cid, "i": item, "t": tipo, "n": numero, "b": banco,
+                    "INSERT INTO operacao.pluggy_contas (conta_id, item_id, nome, tipo, subtipo, numero,"
+                    " saldo, banco, lido_em) VALUES (:c, :i, 'Conta', :t, :st, :n, 0, :b, :l)"),
+                    {"c": cid, "i": item, "t": tipo, "st": subtipo, "n": numero, "b": banco,
                      "l": lido_em or AGORA})
             return cid
 
@@ -62,7 +63,7 @@ def test_chave_e_vigente(base):
     nova = base.conta(i, numero="111")
     velha = base.conta(i, numero="222", lido_em=AGORA - timedelta(days=2))
     v = base.view()
-    assert v[nova].chave == "Itaú|BANK|111"
+    assert v[nova].chave == "Itaú|BANK||111"
     assert v[nova].escolhida and v[velha].escolhida
     assert v[nova].vigente and not v[velha].vigente
 
@@ -70,7 +71,7 @@ def test_chave_e_vigente(base):
 def test_conta_sem_numero_tem_chave_propria(base):
     i = base.item()
     c = base.conta(i, numero=None)
-    assert base.view()[c].chave == f"Itaú|BANK|{c}"
+    assert base.view()[c].chave == f"Itaú|BANK||{c}"
 
 
 def test_cartao_nao_junta_com_conta(base):
@@ -110,3 +111,40 @@ def test_saldo_diario_atravessa_reconexao(client, diretoria, base):
                                          d(1).isoformat(), d(0).isoformat()]
     assert [x["bancos"]["Itaú"] for x in dados] == [100, 110, 125, 130]
     assert all(x["total"] is not None for x in dados)
+
+
+def test_corrente_e_poupanca_do_mesmo_numero_somam(client, diretoria, base):
+    hoje = date.today()
+    i = base.item("Bradesco")
+    cc = base.conta(i, numero="81-1", banco="Bradesco", subtipo="CHECKING_ACCOUNT")
+    cp = base.conta(i, numero="81-1", banco="Bradesco", subtipo="SAVINGS_ACCOUNT")
+    v = base.view()
+    assert v[cc].chave != v[cp].chave
+    base.foto(cc, hoje, 100)
+    base.foto(cp, hoje, 40)
+    dados = client.get("/financeiro/bancos/saldo-diario", headers=diretoria).json()
+    assert dados[-1]["bancos"]["Bradesco"] == 140
+
+
+def test_cartao_com_foto_nao_entra_no_saldo(client, diretoria, base):
+    hoje = date.today()
+    i = base.item()
+    cb = base.conta(i, numero="111")
+    cartao = base.conta(i, tipo="CREDIT", numero="111")
+    base.foto(cb, hoje, 100)
+    base.foto(cartao, hoje, 30)
+    dados = client.get("/financeiro/bancos/saldo-diario", headers=diretoria).json()
+    assert dados[-1]["bancos"]["Itaú"] == 100
+
+
+def test_chave_so_de_item_antigo_fica_fora(client, diretoria, base):
+    hoje = date.today()
+    velho = base.item(removido=True, atualizado=AGORA - timedelta(days=5))
+    antiga = base.conta(velho, numero="555")
+    base.foto(antiga, hoje - timedelta(days=2), 999)
+    novo = base.item()
+    atual = base.conta(novo, numero="777")
+    base.foto(atual, hoje, 130)
+    dados = client.get("/financeiro/bancos/saldo-diario", headers=diretoria).json()
+    assert [x["dia"] for x in dados] == [hoje.isoformat()]
+    assert dados[0]["bancos"]["Itaú"] == 130

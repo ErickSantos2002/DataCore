@@ -3,7 +3,7 @@
 -- POR QUÊ
 -- Reconectar um banco na Pluggy cria item_id e conta_id novos. O saldo diário
 -- (`pluggy_saldos_diarios`) é gravado por conta_id, então a série do banco ficava cortada
--- na reconexão. A conta passa a ter uma chave estável (banco|tipo|numero), igual antes e
+-- na reconexão. A conta passa a ter uma chave estável (banco|tipo|subtipo|numero), igual antes e
 -- depois da reconexão, e as leituras de histórico agrupam por ela.
 -- Spec: docs/superpowers/specs/2026-12-09-reconexao-de-banco-design.md. Criada em 09/12/2026.
 --
@@ -23,16 +23,17 @@ CREATE OR REPLACE VIEW operacao.contas_bancarias AS
            COALESCE(c.banco, i.banco, 'Banco desconhecido') AS banco,
            c.tipo, c.numero,
            COALESCE(c.banco, i.banco, 'Banco desconhecido') || '|' || c.tipo || '|'
-               || COALESCE(c.numero, c.conta_id::text) AS chave,
+               || COALESCE(c.subtipo, '') || '|' || COALESCE(c.numero, c.conta_id::text) AS chave,
            (e.item_id IS NOT NULL) AS escolhida,
            (e.item_id IS NOT NULL
-            AND c.lido_em >= max(c.lido_em) OVER (PARTITION BY c.item_id) - interval '1 hour') AS vigente
+            AND c.lido_em >= max(c.lido_em) OVER (PARTITION BY c.item_id) - interval '1 hour') AS vigente,
+           c.subtipo
       FROM operacao.pluggy_contas c
       JOIN operacao.pluggy_itens i ON i.item_id = c.item_id
       LEFT JOIN operacao.itens_escolhidos e ON e.item_id = c.item_id;
 
 COMMENT ON VIEW operacao.contas_bancarias IS
-    'Contas da Pluggy com chave estável (banco|tipo|numero) que atravessa a reconexão; vigente = conta atual do item escolhido.';
+    'Contas da Pluggy com chave estável (banco|tipo|subtipo|numero) que atravessa a reconexão; vigente = conta atual do item escolhido.';
 
 -- Dono e permissões iguais aos da 020.
 DO $$

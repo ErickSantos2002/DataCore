@@ -31,7 +31,7 @@ dias. E uma conta que some da Pluggy dentro do mesmo item continua em
   escolhida, vigente`.
   - `banco` = `coalesce(pluggy_contas.banco, pluggy_itens.banco, 'Banco desconhecido')`
     (o mesmo desconhecido da `itens_escolhidos`).
-  - `chave` = `banco || '|' || tipo || '|' || coalesce(numero, conta_id::text)` — sem
+  - `chave` = `banco || '|' || tipo || '|' || coalesce(subtipo, '') || '|' || coalesce(numero, conta_id::text)` (o subtipo separa corrente e poupança de mesmo número) — sem
     número, a conta não junta com nada (cai no comportamento de hoje).
   - `escolhida` = o item está em `operacao.itens_escolhidos`.
   - `vigente` = `escolhida` e a conta foi lida na última leitura do item:
