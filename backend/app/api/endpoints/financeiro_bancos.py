@@ -140,11 +140,14 @@ def posicao(db: Session = Depends(get_db)):
 @router.get("/saldo-diario")
 def saldo_diario(dias: int = Query(90, ge=1, le=400), db: Session = Depends(get_db)):
     # Histórico pela chave da conta (operacao.contas_bancarias): atravessa a reconexão do
-    # banco. Por (chave, dia) vale a foto mais recente; só contas BANK vigentes entram.
+    # banco. Por (chave, dia) vale a foto da conta vigente (item velho não removido segue
+    # gravando foto defasada) e, no empate, a mais recente; só contas BANK vigentes entram.
+    # O dia do banco só vale com foto não nula de TODAS as chaves vigentes dele.
     linhas = db.execute(text("""
         WITH vigentes AS (
             SELECT DISTINCT chave, banco FROM operacao.contas_bancarias
              WHERE vigente AND tipo = 'BANK'),
+        n_vigentes AS (SELECT banco, count(*) AS n FROM vigentes GROUP BY banco),
         fotos AS (
             SELECT DISTINCT ON (cb.chave, s.dia)
                    s.dia, cb.banco, s.saldo, s.aplicacao_automatica
@@ -153,11 +156,13 @@ def saldo_diario(dias: int = Query(90, ge=1, le=400), db: Session = Depends(get_
              WHERE cb.tipo = 'BANK'
                AND cb.chave IN (SELECT chave FROM vigentes)
                AND s.dia >= (now() AT TIME ZONE 'America/Sao_Paulo')::date - :dias
-             ORDER BY cb.chave, s.dia, s.lido_em DESC)
+             ORDER BY cb.chave, s.dia, cb.vigente DESC, s.lido_em DESC)
         SELECT dia, banco,
-               CASE WHEN bool_or(saldo IS NULL) THEN NULL ELSE SUM(saldo) END AS saldo,
+               CASE WHEN bool_or(saldo IS NULL) OR count(*) < max(nv.n) THEN NULL
+                    ELSE SUM(saldo) END AS saldo,
                SUM(COALESCE(aplicacao_automatica, 0)) AS aplic
           FROM fotos
+          JOIN n_vigentes nv USING (banco)
          GROUP BY dia, banco
          ORDER BY dia"""), {"dias": dias}).mappings().all()
     esperados = {i["banco"] for i in db.execute(text(_ITENS_ESCOLHIDOS)).mappings()

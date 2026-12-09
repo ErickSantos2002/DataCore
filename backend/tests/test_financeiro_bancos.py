@@ -48,11 +48,12 @@ def banco(engine, base_limpa):  # noqa: F811
                     " saldo, payload) VALUES (:i, :it, 'FIXED_INCOME', :n, :s, '{}')"),
                     {"i": f"i{next(_n)}", "it": item, "n": nome, "s": saldo})
 
-        def dia(self, conta, dia, saldo, aplic=None):
+        def dia(self, conta, dia, saldo, aplic=None, lido_em=None):
             with engine.begin() as c:
                 c.execute(text(
-                    "INSERT INTO operacao.pluggy_saldos_diarios (conta_id, dia, saldo, aplicacao_automatica)"
-                    " VALUES (:c, :d, :s, :a)"), {"c": conta, "d": dia, "s": saldo, "a": aplic})
+                    "INSERT INTO operacao.pluggy_saldos_diarios (conta_id, dia, saldo, aplicacao_automatica,"
+                    " lido_em) VALUES (:c, :d, :s, :a, COALESCE(:l, now()))"),
+                    {"c": conta, "d": dia, "s": saldo, "a": aplic, "l": lido_em})
 
         def lanc(self, conta, item, data, valor_caixa, descricao="Pgto", contraparte="Alfa Ltda",
                  classe="externo"):
@@ -292,3 +293,31 @@ def test_saldo_diario_com_saldo_nulo_zera_o_total_do_dia(client, diretoria, banc
     assert por_dia[ontem.isoformat()]["total"] == 150
     assert por_dia[hoje.isoformat()]["total"] is None
     assert "Itaú" not in por_dia[hoje.isoformat()]["bancos"]
+
+
+def test_saldo_diario_foto_da_conta_vigente_vence_a_do_item_velho(client, diretoria, banco):
+    # Item velho NÃO removido segue sincronizando e grava foto do mesmo dia com lido_em
+    # mais recente: a da conta vigente (item escolhido) é que vale.
+    velho = banco.item("Santander", atualizado=datetime(2026, 11, 1, tzinfo=timezone.utc))
+    cv = banco.conta(velho, saldo=0, banco="Santander", numero="1234")
+    novo = banco.item("Santander", atualizado=datetime(2026, 12, 2, tzinfo=timezone.utc))
+    cn = banco.conta(novo, saldo=0, banco="Santander", numero="1234")
+    hoje = date.today()
+    banco.dia(cn, hoje, 10, 0, lido_em=datetime(2026, 12, 8, 10, tzinfo=timezone.utc))
+    banco.dia(cv, hoje, 999, 0, lido_em=datetime(2026, 12, 8, 20, tzinfo=timezone.utc))
+    r = client.get("/financeiro/bancos/saldo-diario", headers=diretoria).json()
+    assert r[-1]["bancos"] == {"Santander": 10} and r[-1]["total"] == 10
+
+
+def test_saldo_diario_banco_so_vale_com_foto_de_toda_conta_vigente(client, diretoria, banco):
+    b = banco.item("Bradesco")
+    cc = banco.conta(b, saldo=0, banco="Bradesco", numero="111", subtipo="CHECKING_ACCOUNT")
+    cp = banco.conta(b, saldo=0, banco="Bradesco", numero="222", subtipo="SAVINGS_ACCOUNT")
+    hoje = date.today()
+    ontem = hoje - timedelta(days=1)
+    banco.dia(cc, ontem, 30, 0); banco.dia(cp, ontem, 5, 0)
+    banco.dia(cc, hoje, 30, 0)  # poupança sem foto hoje
+    r = client.get("/financeiro/bancos/saldo-diario", headers=diretoria).json()
+    por_dia = {x["dia"]: x for x in r}
+    assert por_dia[ontem.isoformat()]["total"] == 35
+    assert por_dia[hoje.isoformat()]["bancos"] == {} and por_dia[hoje.isoformat()]["total"] is None

@@ -94,13 +94,14 @@ contas as (
 
 fotos_por_chave as (
 
-    -- por (chave, dia) vale a foto de lido_em mais recente (o dia da reconexão pode ter
-    -- foto do item velho e do novo); inclui conta_id de itens antigos da mesma chave
+    -- por (chave, dia) vale a foto da conta vigente (item velho não removido segue gravando
+    -- foto defasada) e, no empate, a de lido_em mais recente; inclui conta_id de itens
+    -- antigos da mesma chave
     select distinct on (cb.chave, f.dia) cb.chave, f.dia, f.disponivel
     from {{ source('operacao', 'pluggy_saldos_diarios') }} f
     join {{ source('operacao', 'contas_bancarias') }} cb on cb.conta_id = f.conta_id
     join contas c on c.chave = cb.chave
-    order by cb.chave, f.dia, f.lido_em desc
+    order by cb.chave, f.dia, cb.vigente desc, f.lido_em desc
 
 ),
 

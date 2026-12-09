@@ -51,7 +51,7 @@ escolhidos as (
 contas as (
 
     -- contas vigentes pela chave estável (view 023): conta que sumiu da Pluggy não entra
-    select c.conta_id, e.banco, e.atualizado_na_pluggy
+    select c.conta_id, c.item_id, e.banco, e.atualizado_na_pluggy
     from {{ source('operacao', 'contas_bancarias') }} c
     join escolhidos e on e.item_id = c.item_id
     where c.vigente and c.tipo = 'BANK'
@@ -77,7 +77,7 @@ por_banco as (
         sum(u.disponivel)                                               as disponivel,
         bool_or(u.disponivel is null)                                   as falta_foto
     from escolhidos e
-    left join contas c on c.banco = e.banco
+    left join contas c on c.item_id = e.item_id
     left join ultima_foto u on u.conta_id = c.conta_id
     group by e.banco
 
