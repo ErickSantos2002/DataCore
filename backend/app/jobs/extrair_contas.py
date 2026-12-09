@@ -4,6 +4,14 @@
     python -m app.jobs.extrair_contas --tipo pagar
     python -m app.jobs.extrair_contas --desde 2018-01-01  # backfill
     python -m app.jobs.extrair_contas --sem-reconferir    # só a janela, sem as em aberto
+    python -m app.jobs.extrair_contas --so-reconferir     # só as em aberto, sem a janela
+
+`--so-reconferir` é o que o botão "puxar baixas" dispara: a API do Tiny aceita cerca de
+20 chamadas por minuto, então a busca por janela de emissão fica de fora e só se
+reconfere o que está em aberto. Códigos de saída: 0 ok, 1 só `obter` de conta com erro,
+3 alguma pesquisa falhou (o que ficou sem conferir não é "sem baixa"). A contagem
+`<tipo>: reconferida` marca que a pesquisa das em aberto terminou — a API lê isso para
+mostrar "Tiny lido às HH:MM".
 
 A carga tem duas partes, e a segunda é a que o n8n não tinha:
 
@@ -60,12 +68,15 @@ logger = logging.getLogger("extrair_contas")
 def montar_argumentos(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Extrai contas a pagar/receber do Tiny.")
     p.add_argument("--tipo", choices=["pagar", "receber", "ambos"], default="ambos")
+    modo = p.add_mutually_exclusive_group()
+    modo.add_argument("--sem-reconferir", action="store_true",
+                      help="não reconfere as contas em aberto (mais rápido, mas cego a pagamento)")
+    modo.add_argument("--so-reconferir", action="store_true",
+                      help="só reconfere as contas em aberto, sem pesquisar a janela de emissão")
     janela = p.add_mutually_exclusive_group()
     janela.add_argument("--dias", type=int, default=90, help="dias para trás (padrão: 90)")
     janela.add_argument("--desde", type=date.fromisoformat, metavar="AAAA-MM-DD")
     p.add_argument("--ate", type=date.fromisoformat, metavar="AAAA-MM-DD")
-    p.add_argument("--sem-reconferir", action="store_true",
-                   help="não reconfere as contas em aberto (mais rápido, mas cego a pagamento)")
     p.add_argument("--dry-run", action="store_true", help="mostra o que faria, sem escrever")
     p.add_argument("--espera", type=float, default=ESPERA_PADRAO)
     p.add_argument("--limite", type=int, help="para depois de N contas (para testar)")
@@ -97,13 +108,14 @@ def registros_por_id(db, tipo: str, ids) -> dict:
     return {str(r.id_tiny): r for r in db.query(modelo).filter(modelo.id_tiny.in_(numeros))}
 
 
-def processar(api: TinyAPI, db, tipo: str, args) -> tuple[dict, int]:
+def processar(api: TinyAPI, db, tipo: str, args) -> tuple[dict, int, bool]:
     inicio = args.desde or (date.today() - timedelta(days=args.dias))
     fim = args.ate or date.today()
 
     resumos: dict[str, dict] = {}
     for origem, gerador in (
-        ("emitidas no período", api.pesquisar_contas(tipo, inicio, fim)),
+        ("emitidas no período",
+         iter(()) if args.so_reconferir else api.pesquisar_contas(tipo, inicio, fim)),
         ("em aberto no Tiny",
          iter(()) if args.sem_reconferir else api.pesquisar_contas_em_aberto(tipo)),
     ):
@@ -111,7 +123,7 @@ def processar(api: TinyAPI, db, tipo: str, args) -> tuple[dict, int]:
             novos = [r for r in gerador if r["id"] not in resumos]
         except TinyAPIError as erro:
             logger.error("  falha na pesquisa (%s): %s", origem, erro)
-            return {}, 1
+            return {}, 1, False
         resumos.update((r["id"], r) for r in novos)
         logger.info("   %-28s %d", origem + ":", len(novos))
 
@@ -164,7 +176,7 @@ def processar(api: TinyAPI, db, tipo: str, args) -> tuple[dict, int]:
                         relato["situacao"] or "", ("| " + campos) if campos else "")
         if i % 100 == 0:
             logger.info("  [%d/%d] %s", i, len(ids), contagem)
-    return contagem, erros
+    return contagem, erros, True
 
 
 def main(argv=None) -> int:
@@ -189,13 +201,18 @@ def _carregar(args, registro) -> int:
     api = TinyAPI(settings.TINY_TOKEN, espera=args.espera)
     tipos = ["pagar", "receber"] if args.tipo == "ambos" else [args.tipo]
     total_erros = 0
+    pesquisa_falhou = False
     tudo: dict[str, int] = {}
     db = SessionLocal()
     try:
         for tipo in tipos:
             logger.info("== Contas a %s%s ==", tipo, "  (DRY-RUN)" if args.dry_run else "")
-            contagem, erros = processar(api, db, tipo, args)
+            contagem, erros, pesquisa_ok = processar(api, db, tipo, args)
             total_erros += erros
+            if not pesquisa_ok:
+                pesquisa_falhou = True
+            elif not args.sem_reconferir:
+                tudo[f"{tipo}: reconferida"] = 1
             # as duas contas viram um resumo só, prefixado, senão "criada" de pagar e de
             # receber se somariam e o histórico perderia de qual metade veio o volume
             for acao, quantas in contagem.items():
@@ -227,7 +244,7 @@ def _carregar(args, registro) -> int:
         db.close()
     registro.contagens = tudo
     registro.erros = total_erros
-    return 1 if total_erros else 0
+    return 3 if pesquisa_falhou else (1 if total_erros else 0)
 
 
 if __name__ == "__main__":

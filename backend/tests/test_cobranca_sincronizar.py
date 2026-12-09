@@ -193,7 +193,7 @@ def _rodar_carregar(monkeypatch, tipo, dry_run, sincronizar):
     from app.jobs import extrair_contas
 
     monkeypatch.setattr(extrair_contas, "TinyAPI", lambda *a, **k: object())
-    monkeypatch.setattr(extrair_contas, "processar", lambda api, db, t, args: ({}, 0))
+    monkeypatch.setattr(extrair_contas, "processar", lambda api, db, t, args: ({}, 0, True))
     from app.services import cobranca as servico_cobranca
 
     # o gancho importa dentro do try; o teste troca a função no módulo de origem
@@ -213,7 +213,7 @@ def _rodar_carregar(monkeypatch, tipo, dry_run, sincronizar):
 
     monkeypatch.setattr(extrair_contas, "SessionLocal", SessaoFalsa)
     registro = types.SimpleNamespace(detalhe=None, contagens=None, erros=None)
-    args = types.SimpleNamespace(tipo=tipo, dry_run=dry_run, espera=0)
+    args = types.SimpleNamespace(tipo=tipo, dry_run=dry_run, espera=0, sem_reconferir=False)
     codigo = extrair_contas._carregar(args, registro)
     return codigo, registro, SessaoFalsa
 
