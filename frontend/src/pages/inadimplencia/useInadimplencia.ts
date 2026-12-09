@@ -64,7 +64,7 @@ export function useFilaDoDia() {
 
 /**
  * A lista de baixas pendentes: não segue os filtros da aba. É a lista de trabalho do financeiro,
- * que deixa a aba aberta o dia todo: recarrega ao voltar o foco para a janela ou a aba, senão
+ * que deixa a aba aberta o dia todo: recarrega quando a aba volta a ficar visível, senão
  * mostraria título já baixado no Tiny.
  */
 export function usePagosNoBanco() {
