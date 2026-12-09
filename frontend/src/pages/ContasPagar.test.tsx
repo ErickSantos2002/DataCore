@@ -81,6 +81,35 @@ vi.mock("../services/notasapi", async () => {
   };
 });
 
+// --- Dublê do bloco "Lançar no Tiny" ---------------------------------------
+
+/**
+ * O bloco do topo tem teste próprio (`contas/LancarNoTiny.test.tsx`). Aqui ele só
+ * precisa existir sem rede: responde lista vazia, sem tabela e sem aviso, para não
+ * mexer no que os testes abaixo contam (a tabela de contas, o único `alert`).
+ */
+const lancar = vi.hoisted(() => ({ chamadas: 0 }));
+vi.mock("./contas/lancarNoTiny", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("./contas/lancarNoTiny")>();
+  return {
+    ...original,
+    fetchLancarNoTiny: () => {
+      lancar.chamadas += 1;
+      return Promise.resolve({
+        lancar: [],
+        talvez_lancadas: [],
+        totais: [
+          { prioridade: "alta", quantidade: 0, valor: 0 },
+          { prioridade: "media", quantidade: 0, valor: 0 },
+        ],
+        conciliacao_rodada_em: null,
+        bancos_parados: [],
+      });
+    },
+  };
+});
+
 // --- Dublê do xlsx ----------------------------------------------------------
 
 /** O que a exportação de fato mandou para o `xlsx`, sem tocar em disco. */
@@ -752,6 +781,19 @@ describe("Contas a Pagar — carregamento e lista vazia", () => {
       within(filtro("Situação")).getByText("Nenhum resultado encontrado"),
     ).toBeInTheDocument();
     await alternarLista("Situação");
+  });
+});
+
+describe("Contas a Pagar — Lançar no Tiny", () => {
+  it("a página mostra o bloco Lançar no Tiny no topo", async () => {
+    lancar.chamadas = 0;
+    await montar();
+
+    expect(
+      await screen.findByRole("region", { name: "Lançar no Tiny" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Nada para lançar.")).toBeInTheDocument();
+    expect(lancar.chamadas).toBe(1);
   });
 });
 

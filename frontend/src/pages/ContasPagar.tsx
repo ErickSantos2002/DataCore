@@ -1,5 +1,6 @@
 import React from "react";
 
+import { LancarNoTiny } from "./contas/LancarNoTiny";
 import { TelaDeContas, type ConfiguracaoDeContas } from "./contas/TelaDeContas";
 import type { DialetoDeContas } from "./contas/contas";
 
@@ -44,6 +45,8 @@ const CONFIGURACAO: ConfiguracaoDeContas = {
     // numa das duas fica só nela.
     colunasProprias: (conta) => ({ Ocorrência: conta.ocorrencia }),
   },
+  // As saídas do banco sem conta no Tiny: o lado receber não tem o equivalente.
+  topo: <LancarNoTiny />,
 };
 
 /** Contas a Pagar — os títulos do Tiny ERP que a empresa tem para pagar. */

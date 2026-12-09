@@ -58,7 +58,9 @@ const CRITERIOS_DE_ENTRADA: [string, string][] = [
 const CRITERIOS_DE_SAIDA: [string, string][] = [
   ["P1", "mesmo CNPJ, valor e data"],
   ["P1R", "pela raiz do CNPJ"],
+  ["P3", "imposto: valor e data, guia única"],
   ["P2", "valor e data, sem CNPJ (provável)"],
+  ["P4", "lote de folha: soma dos salários do dia"],
 ];
 
 const LEGENDA_DO_CRITERIO: Record<string, string> = Object.fromEntries([

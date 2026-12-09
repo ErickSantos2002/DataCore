@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { Alert, Spinner } from "../../design-system/ui";
 import { useAuth } from "../../hooks/useAuth";
@@ -55,6 +55,12 @@ export interface ConfiguracaoDeContas {
   tomDoAberto: "acao" | "perigo";
   dialeto: DialetoDeContas;
   planilha: FormatoDaPlanilha<ContaBase>;
+  /**
+   * Bloco logo abaixo do cabeçalho, só de uma das gêmeas — hoje o "Lançar no Tiny" da
+   * Contas a Pagar. Divergência de domínio: são as saídas do banco sem conta no Tiny,
+   * e o lado receber não tem o que lançar.
+   */
+  topo?: ReactNode;
 }
 
 export interface TelaDeContasProps {
@@ -217,6 +223,8 @@ export function TelaDeContas({ tipo, configuracao }: TelaDeContasProps) {
           descricao={configuracao.descricao}
           usuario={user}
         />
+
+        {configuracao.topo}
 
         {/*
           Falha de busca é AVISO EM BLOCO, e não toast. A tela abria zerada e
