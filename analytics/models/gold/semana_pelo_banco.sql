@@ -84,19 +84,31 @@ banco as (
 -- ------------------------------------------------------------- saldo
 contas as (
 
-    select c.conta_id
-    from {{ source('operacao', 'pluggy_contas') }} c
-    join {{ source('operacao', 'itens_escolhidos') }} e on e.item_id = c.item_id
-    where c.tipo = 'BANK'
+    -- uma linha por conta vigente, pela chave estável (view 023): a reconexão do banco
+    -- troca o conta_id, a chave continua a mesma
+    select distinct chave
+    from {{ source('operacao', 'contas_bancarias') }}
+    where vigente and tipo = 'BANK'
+
+),
+
+fotos_por_chave as (
+
+    -- por (chave, dia) vale a foto de lido_em mais recente (o dia da reconexão pode ter
+    -- foto do item velho e do novo); inclui conta_id de itens antigos da mesma chave
+    select distinct on (cb.chave, f.dia) cb.chave, f.dia, f.disponivel
+    from {{ source('operacao', 'pluggy_saldos_diarios') }} f
+    join {{ source('operacao', 'contas_bancarias') }} cb on cb.conta_id = f.conta_id
+    join contas c on c.chave = cb.chave
+    order by cb.chave, f.dia, f.lido_em desc
 
 ),
 
 fotos as (
 
-    select f.dia, sum(f.disponivel) as disponivel, count(f.disponivel) as contas_com_foto
-    from {{ source('operacao', 'pluggy_saldos_diarios') }} f
-    join contas c on c.conta_id = f.conta_id
-    group by f.dia
+    select dia, sum(disponivel) as disponivel, count(disponivel) as contas_com_foto
+    from fotos_por_chave
+    group by dia
 
 ),
 

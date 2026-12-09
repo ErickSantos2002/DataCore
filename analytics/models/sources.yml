@@ -343,6 +343,13 @@ sources:
           com conta. É a MESMA definição que a conciliação usa; não reescrever em SQL aqui.
       - name: pluggy_contas
         description: Contas de cada item; `tipo` = BANK (corrente) ou CREDIT (cartão).
+      - name: contas_bancarias
+        description: >
+          View (migration 023): cada conta da Pluggy com `chave` estável
+          (banco|tipo|subtipo|numero), igual antes e depois de reconectar o banco — o
+          `conta_id` muda, a chave não. `escolhida` = o item está em `itens_escolhidos`;
+          `vigente` = escolhida e lida na última sincronização do item (conta que sumiu da
+          Pluggy sai). Saldo e histórico por conta agrupam por `chave`, não por `conta_id`.
       - name: pluggy_saldos_diarios
         description: >
           Foto diária do saldo por conta. `disponivel` vem calculado pelo backend com a regra

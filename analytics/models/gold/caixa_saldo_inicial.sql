@@ -50,10 +50,11 @@ escolhidos as (
 
 contas as (
 
+    -- contas vigentes pela chave estável (view 023): conta que sumiu da Pluggy não entra
     select c.conta_id, e.banco, e.atualizado_na_pluggy
-    from {{ source('operacao', 'pluggy_contas') }} c
+    from {{ source('operacao', 'contas_bancarias') }} c
     join escolhidos e on e.item_id = c.item_id
-    where c.tipo = 'BANK'
+    where c.vigente and c.tipo = 'BANK'
 
 ),
 
