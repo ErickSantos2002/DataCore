@@ -1,10 +1,13 @@
 """Migration 019 e job conciliar_bancos. Dados fictícios — repo público."""
+import csv
 from datetime import date, datetime, timezone
 from itertools import count
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import ProgrammingError
 
 from app.core.config import settings
 from app.models.database import SessionLocal
@@ -13,10 +16,34 @@ from tests.test_pluggy_sincronizacao import base_limpa, migration_018  # noqa: F
 
 _n = count(1)
 DOC = "11111111000111"
+SEED_NATUREZA = Path(__file__).parents[2] / "analytics/seeds/natureza_movimento.csv"
+
+
+def carregar_seed_natureza(engine):
+    """`silver.natureza_movimento` com o seed real do dbt: o job lê a natureza dali."""
+    with engine.begin() as c:
+        c.execute(text("CREATE SCHEMA IF NOT EXISTS silver"))
+        c.execute(text("DROP TABLE IF EXISTS silver.natureza_movimento"))
+        c.execute(text(
+            "CREATE TABLE silver.natureza_movimento (ordem int, lado text, campo text,"
+            " padrao text, natureza text, regra text)"))
+        with SEED_NATUREZA.open(encoding="utf-8") as f:
+            linhas = [{**l, "ordem": int(l["ordem"])} for l in csv.DictReader(f)]
+        c.execute(text(
+            "INSERT INTO silver.natureza_movimento VALUES"
+            " (:ordem, :lado, :campo, :padrao, :natureza, :regra)"), linhas)
+
+
+@pytest.fixture
+def seed_natureza(engine):
+    carregar_seed_natureza(engine)
 
 
 @pytest.fixture
 def extrato(engine, base_limpa, titulos):  # noqa: F811
+    """O job precisa do seed de natureza: todo teste com extrato já o tem (também quem
+    importa esta fixture de outro arquivo, sem importar `seed_natureza`)."""
+    carregar_seed_natureza(engine)
     class F:
         def item(self, nome="Santander", removido=False, atualizado=None):
             iid = str(uuid4())
@@ -36,15 +63,18 @@ def extrato(engine, base_limpa, titulos):  # noqa: F811
                     " VALUES (:c, :i, 'Conta', :t, 0)"), {"c": cid, "i": item, "t": tipo})
             return cid
 
-        def lanc(self, conta, item, data, valor_caixa, doc=DOC, classe="externo"):
+        def lanc(self, conta, item, data, valor_caixa, doc=DOC, classe="externo",
+                 descricao=None, categoria=None, contraparte_nome=None):
             tid = f"t{next(_n)}"
             with engine.begin() as c:
                 c.execute(text(
                     "INSERT INTO operacao.pluggy_transacoes (transacao_id, conta_id, item_id, data,"
-                    " valor, valor_caixa, contraparte_documento, classe, status, payload)"
-                    " VALUES (:t, :c, :i, :d, :v, :v, :doc, :cl, 'POSTED', '{}')"),
+                    " valor, valor_caixa, contraparte_documento, classe, status, payload,"
+                    " descricao, categoria, contraparte_nome)"
+                    " VALUES (:t, :c, :i, :d, :v, :v, :doc, :cl, 'POSTED', '{}', :desc, :cat, :nome)"),
                     {"t": tid, "c": conta, "i": item, "d": data, "v": valor_caixa,
-                     "doc": doc, "cl": classe})
+                     "doc": doc, "cl": classe, "desc": descricao, "cat": categoria,
+                     "nome": contraparte_nome})
             return tid
     return F()
 
@@ -187,6 +217,79 @@ def test_job_espera_a_trava_de_outra_rodada(engine, extrato, titulos):
         outra.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": TRAVA})
         fio.join(10)
     assert not fio.is_alive() and len(resultado) == 1
+
+
+# ─────────────────────────────────────────────── natureza do movimento (Lançar no Tiny)
+
+DOC_ORGAO = "99999999000199"  # órgão fictício
+
+
+def test_job_casa_imposto_por_p3(engine, extrato, titulos, seed_natureza):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    t = extrato.lanc(conta, item, date(2026, 12, 3), -1500, doc=DOC_ORGAO,
+                     contraparte_nome="Receita Federal")
+    tit = titulos.pagar(1500, date(2026, 12, 3), doc=None, situacao="pago",
+                        liquidacao=date(2026, 12, 3), categoria="8.1 - IRPJ")
+    rodar()
+    assert casamentos(engine) == [(t, "pagar", tit, "forte", "P3")]
+
+
+def test_job_marca_imposto_com_acento_no_nome(engine, extrato, titulos, seed_natureza):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    t = extrato.lanc(conta, item, date(2026, 12, 3), -1500, doc=DOC_ORGAO,
+                     contraparte_nome="  Ministério\u00a0da   Fazenda ")
+    tit = titulos.pagar(1500, date(2026, 12, 3), doc=None, situacao="pago",
+                        liquidacao=date(2026, 12, 3), categoria="7.4 - ICMS")
+    rodar()
+    assert casamentos(engine) == [(t, "pagar", tit, "forte", "P3")]
+
+
+def test_job_nao_casa_iof_por_p3(engine, extrato, titulos, seed_natureza):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    t = extrato.lanc(conta, item, date(2026, 12, 3), -45.67, doc=None,
+                     categoria="Tax on financial operations")
+    titulos.pagar(45.67, date(2026, 12, 3), doc=None, situacao="pago",
+                  liquidacao=date(2026, 12, 3), categoria="7.9 - IOF")
+    rodar()
+    assert [c for c in casamentos(engine) if c[4] == "P3"] == []
+    assert all(c[0] == t and c[4] == "P2" for c in casamentos(engine))
+
+
+def test_job_casa_lote_de_folha(engine, extrato, titulos, seed_natureza):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    t = extrato.lanc(conta, item, date(2026, 12, 4), -3000, doc=None,
+                     descricao="DEBITO PAGAMENTO DE SALARIO PAGSAL")
+    tits = [titulos.pagar(1000, date(2026, 12, 4), doc=f"0000000000{i}", situacao="pago",
+                          liquidacao=date(2026, 12, 4), categoria="1.3 - Salários")
+            for i in range(3)]
+    rodar()
+    with engine.connect() as c:
+        linhas = c.execute(text(
+            "SELECT transacao_id, titulo_id, criterio, grupo FROM operacao.conciliacao_casamentos"
+            " ORDER BY titulo_id")).all()
+    assert [(l[0], l[1], l[2]) for l in linhas] == [(t, i, "P4") for i in tits]
+    assert len({l[3] for l in linhas}) == 1 and linhas[0][3] is not None
+
+
+def test_job_falha_sem_seed_de_natureza(engine, extrato, titulos):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    extrato.lanc(conta, item, date(2026, 12, 1), 1500)
+    titulos.receber(1500, date(2026, 12, 1))
+    rodar()
+    antes = casamentos(engine)
+    assert len(antes) == 1
+    with engine.begin() as c:
+        c.execute(text("DROP TABLE silver.natureza_movimento"))
+    with pytest.raises(ProgrammingError):
+        rodar()
+    assert casamentos(engine) == antes  # rodada anterior intacta
+    with engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM operacao.conciliacao_rodadas")).scalar_one() == 1
 
 
 # ─────────────────────────────────────────────── cobrança depois da rodada (entrega 3)

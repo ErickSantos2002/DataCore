@@ -21,7 +21,8 @@ from sqlalchemy import text
 from app.core import bancos
 from app.core.conciliacao import Movimento, Titulo, centavos, conciliar
 from app.core.conciliacao_sql import (
-    DE_ONDE_MOVIMENTOS, FILTRO_JANELA, FILTRO_TITULOS_BASE, FOLGA_DIAS, MOVIMENTO_EXTERNO, documentos_socios,
+    DE_ONDE_MOVIMENTOS, FILTRO_JANELA, FILTRO_TITULOS_BASE, FOLGA_DIAS, MOVIMENTO_EXTERNO,
+    NATUREZA_DO_MOVIMENTO, documentos_socios,
 )
 from app.models.database import SessionLocal
 from app.services.execucao import registrar_execucao
@@ -33,15 +34,16 @@ logger = logging.getLogger("conciliar_bancos")
 TRAVA = 20261207
 
 _MOVIMENTOS = f"""
-    SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento
+    SELECT t.transacao_id, t.data, t.valor_caixa, t.contraparte_documento, nat.natureza
     {DE_ONDE_MOVIMENTOS}
+    {NATUREZA_DO_MOVIMENTO}
      WHERE {MOVIMENTO_EXTERNO}
      ORDER BY t.transacao_id
 """
 
 _TITULOS = """
     SELECT id, :lado AS lado, cliente_cpf_cnpj AS documento, valor, situacao,
-           {emissao} AS emissao, vencimento, liquidacao
+           {emissao} AS emissao, vencimento, liquidacao, categoria
       FROM tiny.{tabela}
      WHERE """ + FILTRO_TITULOS_BASE + " AND " + FILTRO_JANELA + """
      ORDER BY id
@@ -55,7 +57,7 @@ def _movimentos(db) -> list[Movimento]:
         movimentos.append(Movimento(
             id=l["transacao_id"], data=l["data"], centavos=abs(centavos(l["valor_caixa"])),
             documento=bancos.so_digitos(l["contraparte_documento"]) or None,
-            lado="receber" if entrada else "pagar"))
+            lado="receber" if entrada else "pagar", natureza=l["natureza"]))
     return movimentos
 
 
@@ -71,7 +73,8 @@ def _titulos(db, inicio) -> list[Titulo]:
                 id=l["id"], lado=lado, documento=bancos.so_digitos(l["documento"]) or None,
                 centavos=centavos(l["valor"]),
                 situacao="pago" if (l["situacao"] or "").lower() == "pago" else "aberto",
-                emissao=l["emissao"], vencimento=l["vencimento"], liquidacao=l["liquidacao"]))
+                emissao=l["emissao"], vencimento=l["vencimento"], liquidacao=l["liquidacao"],
+                categoria=l["categoria"]))
     return titulos
 
 

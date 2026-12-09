@@ -28,6 +28,7 @@ CREATE TABLE tiny.contas_pagar (
     cliente_cpf_cnpj varchar(18),
     nro_documento varchar(30),
     historico varchar(300),
+    categoria varchar(500),
     excluida_na_origem_em timestamp
 )
 """
@@ -36,6 +37,7 @@ CREATE TABLE tiny.contas_pagar (
 @pytest.fixture(scope="module")
 def migration_019(engine, migration_018):  # noqa: F811
     _aplicar(engine, "019_conciliacao.sql")
+    _aplicar(engine, "021_conciliacao_p3_p4.sql")  # critérios P3 e P4
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS tiny.contas_receber, tiny.contas_pagar"))
         conn.execute(text(DDL_RECEBER))
@@ -56,24 +58,25 @@ def titulos(engine, migration_019):
 
     class F:
         def receber(self, valor, vencimento, doc="11111111000111", situacao="aberto",
-                    liquidacao=None, excluida=False, emissao=None):
+                    liquidacao=None, excluida=False, emissao=None, categoria=None):
             return self._inserir("contas_receber", "data", valor, vencimento, doc, situacao,
-                                 liquidacao, excluida, emissao)
+                                 liquidacao, excluida, emissao, categoria)
 
         def pagar(self, valor, vencimento, doc="22222222000122", situacao="aberto",
-                  liquidacao=None, excluida=False, emissao=None):
+                  liquidacao=None, excluida=False, emissao=None, categoria=None):
             return self._inserir("contas_pagar", "data_emissao", valor, vencimento, doc,
-                                 situacao, liquidacao, excluida, emissao)
+                                 situacao, liquidacao, excluida, emissao, categoria)
 
         def _inserir(self, tabela, col_emissao, valor, vencimento, doc, situacao,
-                     liquidacao, excluida, emissao):
+                     liquidacao, excluida, emissao, categoria):
             with engine.begin() as conn:
                 return conn.execute(text(
                     f"INSERT INTO tiny.{tabela} (id_tiny, {col_emissao}, vencimento, valor, saldo,"
-                    " situacao, liquidacao, cliente_nome, cliente_cpf_cnpj, excluida_na_origem_em)"
-                    " VALUES (:i, :e, :v, :valor, :valor, :s, :l, 'Empresa Teste', :d, :x)"
+                    " situacao, liquidacao, cliente_nome, cliente_cpf_cnpj, excluida_na_origem_em,"
+                    " categoria)"
+                    " VALUES (:i, :e, :v, :valor, :valor, :s, :l, 'Empresa Teste', :d, :x, :cat)"
                     " RETURNING id"),
                     {"i": 900000 + next(_ids), "e": emissao or vencimento, "v": vencimento,
                      "valor": valor, "s": situacao, "l": liquidacao, "d": doc,
-                     "x": date.today() if excluida else None}).scalar_one()
+                     "x": date.today() if excluida else None, "cat": categoria}).scalar_one()
     return F()

@@ -37,6 +37,42 @@ FILTRO_TITULOS_BASE = """
 # Parâmetros: :inicio, :folga.
 FILTRO_JANELA = "COALESCE(liquidacao, vencimento) >= CAST(:inicio AS date) - :folga"
 
+# Natureza do movimento `t`, a mesma do dbt (`stg_movimentos_banco`): o primeiro padrão do
+# seed `silver.natureza_movimento` (por `ordem`) do lado do movimento que bate por ILIKE.
+# A regra de IOF vira natureza `iof`: no seed é `imposto`, mas IOF não tem título de
+# imposto no Tiny e não pode entrar no P3. Sem a tabela a consulta falha — de propósito:
+# a rodada não regrava tudo como "sem natureza" em silêncio.
+REGRA_IOF = "categoria Pluggy IOF"
+
+# Contraparte normalizada como a macro `normalizar_texto` do dbt — a origem é
+# `analytics/macros/normalizar_texto.sql`; mudou lá, mudar aqui. Invisíveis somem, espaços
+# especiais viram espaço, minúsculas, sem acento, espaço colapsado, pontas aparadas.
+_CONTRAPARTE_NORMALIZADA = r"""
+    nullif(btrim(regexp_replace(
+        translate(
+            lower(translate(translate(t.contraparte_nome::text,
+                chr(173) || chr(8203) || chr(8204) || chr(8205) || chr(65279), ''),
+                chr(160) || chr(9) || chr(8239) || chr(12288), '    ')),
+            'áàâãäéèêëíìîïóòôõöúùûüçñ',
+            'aaaaaeeeeiiiiooooouuuucn'),
+        '\s+', ' ', 'g')), '')
+"""
+
+NATUREZA_DO_MOVIMENTO = f"""
+      LEFT JOIN LATERAL (
+            SELECT CASE WHEN n.regra = '{REGRA_IOF}' THEN 'iof' ELSE n.natureza END AS natureza
+              FROM silver.natureza_movimento n
+             WHERE n.lado = CASE WHEN t.valor_caixa < 0 THEN 'pagar' ELSE 'receber' END
+               AND CASE n.campo
+                     WHEN 'categoria'   THEN t.categoria
+                     WHEN 'descricao'   THEN t.descricao
+                     WHEN 'contraparte' THEN {_CONTRAPARTE_NORMALIZADA}
+                   END ILIKE n.padrao
+             ORDER BY n.ordem
+             LIMIT 1
+      ) nat ON true
+"""
+
 
 def documentos_socios() -> list[str]:
     return [bancos.so_digitos(d) for d in bancos.lista_da_config(settings.SOCIOS_DOCUMENTOS)]
