@@ -5,7 +5,7 @@ Na dúvida, não casa.
 
 Passos, nesta ordem (cada um só vê o que ficou sem par nos anteriores):
 - entradas x títulos a receber: R1, R1R, R2, R2R (fortes), R3 (provável);
-- saídas x títulos a pagar: P1, P1R (fortes), P2 (provável).
+- saídas x títulos a pagar: P1, P1R, P3 (imposto), P4 (lote de folha) (fortes), P2 (provável).
 
 A saída segue a ordem dos passos; dentro de cada passo, por
 (transacao_id, titulo_id). Spec: docs/superpowers/specs/2026-12-07-conciliacao-design.md.
@@ -19,6 +19,12 @@ from itertools import combinations
 TOLERANCIA_CENTAVOS = 1
 MAX_CANDIDATOS_SOMA = 20
 TAMANHOS_SOMA = range(2, 7)  # de 2 a 6 títulos
+PREFIXOS_IMPOSTO = ("7.", "8.", "1.6", "6.7")  # categorias de título de imposto
+PREFIXO_FOLHA = "1.3"  # categoria de título de salário
+JANELA_FOLHA = (-2, 1)  # dias da referência do título em relação ao débito do lote
+DISTANCIA_FOLHA_PROXIMA = 3  # dois débitos de folha a até 3 dias: ambíguo, não casa
+NATUREZA_IMPOSTO = "imposto"
+NATUREZA_FOLHA = "folha"
 
 
 @dataclass(frozen=True)
@@ -28,6 +34,7 @@ class Movimento:
     centavos: int  # sempre positivo
     documento: str | None  # só dígitos
     lado: str  # "receber" (entrada) | "pagar" (saída)
+    natureza: str | None = None  # "imposto", "folha"... (só o lado pagar usa)
 
 
 @dataclass(frozen=True)
@@ -40,6 +47,7 @@ class Titulo:
     emissao: date | None
     vencimento: date
     liquidacao: date | None
+    categoria: str | None = None  # categoria do Tiny, ex.: "7.4 - ICMS"
 
 
 @dataclass(frozen=True)
@@ -48,8 +56,8 @@ class Casamento:
     lado: str
     titulo_id: int
     forca: str  # "forte" | "provavel"
-    criterio: str  # R1 R1R R2 R2R R3 P1 P1R P2
-    grupo: int | None  # mesmo número para os títulos de um R2/R2R
+    criterio: str  # R1 R1R R2 R2R R3 P1 P1R P3 P4 P2
+    grupo: int | None  # mesmo número para os títulos de um R2/R2R/P4
 
 
 def centavos(valor) -> int:
@@ -119,6 +127,15 @@ def _sem_doc(m: Movimento, t: Titulo) -> bool:
 def _doc_nao_conflita(m: Movimento, t: Titulo) -> bool:
     """P2: documento não pesa, mas dois documentos diferentes desmentem o par."""
     return not (m.documento and t.documento and m.documento != t.documento)
+
+
+def _eh_imposto(m: Movimento, t: Titulo) -> bool:
+    return m.natureza == NATUREZA_IMPOSTO and (t.categoria or "").startswith(PREFIXOS_IMPOSTO)
+
+
+def _imposto_sem_conflito(m: Movimento, t: Titulo) -> bool:
+    """P3: movimento de imposto x título de categoria de imposto, sem documento conflitante."""
+    return _eh_imposto(m, t) and _doc_nao_conflita(m, t)
 
 
 def _valor_igual(a: int, b: int) -> bool:
@@ -222,6 +239,33 @@ def _soma(movs, tits, doc_ok, janela_ok):
     return casados
 
 
+def _lote_de_folha(movs, tits):
+    """Um débito de folha paga vários salários de uma vez: a soma de todos os títulos
+    de salário na janela tem que bater. Dois débitos de folha a até
+    DISTANCIA_FOLHA_PROXIMA dias dividiriam os mesmos salários: ficam os dois sem par.
+    Devolve [(mov_id, [tit_id, ...])] na ordem (data, id) dos movimentos."""
+    folha = sorted((m for m in movs if m.natureza == NATUREZA_FOLHA), key=lambda x: (x.data, x.id))
+    livres = {
+        t.id: t for t in tits
+        if (t.categoria or "").startswith(PREFIXO_FOLHA)
+        and (t.liquidacao if t.situacao == "pago" else t.vencimento) is not None
+    }
+    casados = []
+    for m in folha:
+        if any(o.id != m.id and abs((o.data - m.data).days) <= DISTANCIA_FOLHA_PROXIMA for o in folha):
+            continue
+        cands = [
+            t for t in livres.values()
+            if JANELA_FOLHA[0] <= ((t.liquidacao if t.situacao == "pago" else t.vencimento) - m.data).days <= JANELA_FOLHA[1]
+        ]
+        if cands and _valor_igual(sum(t.centavos for t in cands), m.centavos):
+            ids = sorted(t.id for t in cands)
+            casados.append((m.id, ids))
+            for t_id in ids:
+                del livres[t_id]
+    return casados
+
+
 # ---------- orquestração ----------
 
 _PASSOS = [
@@ -233,6 +277,8 @@ _PASSOS = [
     ("R3", "receber", "provavel", "unico", _sem_doc, _janela_cinco_dias),
     ("P1", "pagar", "forte", "um", _doc_igual, _janela_p1),
     ("P1R", "pagar", "forte", "um", _doc_raiz, _janela_p1),
+    ("P3", "pagar", "forte", "um", _imposto_sem_conflito, _janela_p1),
+    ("P4", "pagar", "forte", "lote", None, None),
     ("P2", "pagar", "provavel", "unico", _doc_nao_conflita, _janela_tres_dias),
 ]
 
@@ -245,9 +291,10 @@ def conciliar(movimentos: list[Movimento], titulos: list[Titulo]) -> list[Casame
     for criterio, lado, forca, modo, doc_ok, janela_ok in _PASSOS:
         movs = [m for m in movimentos if m.lado == lado and m.id not in usados_m]
         tits = [t for t in titulos if t.lado == lado and (lado, t.id) not in usados_t]
-        if modo == "soma":
+        if modo in ("soma", "lote"):
             novos = []
-            for m_id, ids in _soma(movs, tits, doc_ok, janela_ok):
+            grupos = _soma(movs, tits, doc_ok, janela_ok) if modo == "soma" else _lote_de_folha(movs, tits)
+            for m_id, ids in grupos:
                 grupo += 1
                 novos.extend((m_id, t_id, grupo) for t_id in ids)
         else:

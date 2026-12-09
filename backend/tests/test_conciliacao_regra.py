@@ -17,14 +17,17 @@ def dia(n: int) -> date:
     return D + timedelta(days=n)
 
 
-def mov(id: str, data: date, valor: int, documento: str | None = DOC, lado: str = "receber"):
-    return Movimento(id=id, data=data, centavos=valor, documento=documento, lado=lado)
+def mov(id: str, data: date, valor: int, documento: str | None = DOC, lado: str = "receber",
+        natureza: str | None = None):
+    return Movimento(id=id, data=data, centavos=valor, documento=documento, lado=lado, natureza=natureza)
 
 
-def pago(id: int, liquidacao: date, valor: int, documento: str | None = DOC, lado: str = "receber"):
+def pago(id: int, liquidacao: date, valor: int, documento: str | None = DOC, lado: str = "receber",
+         categoria: str | None = None):
     return Titulo(
         id=id, lado=lado, documento=documento, centavos=valor, situacao="pago",
         emissao=liquidacao - timedelta(days=30), vencimento=liquidacao, liquidacao=liquidacao,
+        categoria=categoria,
     )
 
 
@@ -33,13 +36,13 @@ _PADRAO = date.min  # sentinela: emissão 30 dias antes do vencimento
 
 def aberto(
     id: int, vencimento: date, valor: int, documento: str | None = DOC,
-    lado: str = "receber", emissao: date | None = _PADRAO,
+    lado: str = "receber", emissao: date | None = _PADRAO, categoria: str | None = None,
 ):
     if emissao == _PADRAO:
         emissao = vencimento - timedelta(days=30)
     return Titulo(
         id=id, lado=lado, documento=documento, centavos=valor, situacao="aberto",
-        emissao=emissao, vencimento=vencimento, liquidacao=None,
+        emissao=emissao, vencimento=vencimento, liquidacao=None, categoria=categoria,
     )
 
 
@@ -272,3 +275,81 @@ def test_centavos_arredonda():
     assert centavos(10.005) == 1001
     assert centavos(Decimal("0.1") + Decimal("0.2")) == 30
     assert centavos(0) == 0
+
+
+# ---------- P3 (imposto) e P4 (lote de folha) ----------
+
+def test_p3_casa_imposto_sem_documento_no_titulo():
+    m = mov("m1", dia(0), 150000, documento="00000000000191", lado="pagar", natureza="imposto")
+    t = pago(1, dia(1), 150000, documento=None, lado="pagar", categoria="7.4 - ICMS")
+    assert pares(conciliar([m], [t])) == [("m1", 1, "P3", "forte")]
+
+
+def test_p3_nao_casa_dois_titulos_iguais_na_mesma_distancia():
+    m = mov("m1", dia(0), 150000, documento=None, lado="pagar", natureza="imposto")
+    a = pago(1, dia(1), 150000, documento=None, lado="pagar", categoria="8.1 - IRPJ")
+    b = pago(2, dia(-1), 150000, documento=None, lado="pagar", categoria="8.3 - CSLL")
+    assert conciliar([m], [a, b]) == []  # P2 também exige candidato único
+
+
+def test_p3_nao_casa_movimento_de_fornecedor_com_titulo_de_imposto():
+    m = mov("m1", dia(0), 150000, documento=OUTRO, lado="pagar", natureza="fornecedor")
+    t = pago(1, dia(0), 150000, documento=None, lado="pagar", categoria="7.1 - COFINS")
+    assert [c.criterio for c in conciliar([m], [t])] == ["P2"]  # segue provável, não P3
+
+
+def test_p3_nao_casa_titulo_que_nao_e_imposto():
+    m = mov("m1", dia(0), 150000, documento=None, lado="pagar", natureza="imposto")
+    t = pago(1, dia(0), 150000, documento=None, lado="pagar", categoria="3.7 - Prestador PJ")
+    assert [c.criterio for c in conciliar([m], [t])] == ["P2"]
+
+
+def test_p3_aceita_titulo_aberto_pela_janela_do_p1():
+    m = mov("m1", dia(0), 150000, documento=None, lado="pagar", natureza="imposto")
+    t = aberto(1, dia(3), 150000, documento=None, lado="pagar", categoria="1.6 - FGTS")
+    assert pares(conciliar([m], [t])) == [("m1", 1, "P3", "forte")]
+
+
+def test_p4_casa_lote_exato_de_salarios():
+    m = mov("m1", dia(0), 300000, documento=None, lado="pagar", natureza="folha")
+    ts = [pago(i, dia(0), v, documento=f"0000000000{i}", lado="pagar", categoria="1.3 - Salário")
+          for i, v in ((1, 100000), (2, 120000), (3, 80000))]
+    r = conciliar([m], ts)
+    assert [(c.titulo_id, c.criterio, c.forca) for c in r] == [(1, "P4", "forte"), (2, "P4", "forte"), (3, "P4", "forte")]
+    assert len({c.grupo for c in r}) == 1 and r[0].grupo is not None
+
+
+def test_p4_nao_casa_lote_com_diferenca():
+    m = mov("m1", dia(0), 300000, documento=None, lado="pagar", natureza="folha")
+    ts = [pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(0), 190000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert [c for c in conciliar([m], ts) if c.criterio == "P4"] == []
+
+
+def test_p4_nao_pega_salario_ja_casado_por_cpf():
+    cpf = "12345678901"
+    pix = mov("pix", dia(0), 50000, documento=cpf, lado="pagar", natureza="folha")
+    lote = mov("lote", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    ts = [pago(1, dia(0), 50000, documento=cpf, lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert pares(conciliar([pix, lote], ts)) == [("pix", 1, "P1", "forte"), ("lote", 2, "P4", "forte")]
+
+
+def test_p4_usa_vencimento_do_titulo_aberto():
+    m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    t = aberto(1, dia(1), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")
+    assert pares(conciliar([m], [t])) == [("m1", 1, "P4", "forte")]
+
+
+def test_p4_ignora_salario_fora_da_janela():
+    m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    t = pago(1, dia(2), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")  # +2 > +1
+    assert [c for c in conciliar([m], [t]) if c.criterio == "P4"] == []
+
+
+def test_p4_nao_casa_dois_debitos_de_folha_proximos():
+    a = mov("a", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    b = mov("b", dia(3), 50000, documento=None, lado="pagar", natureza="folha")
+    ts = [pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(3), 50000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert [c for c in conciliar([a, b], ts) if c.criterio == "P4"] == []
