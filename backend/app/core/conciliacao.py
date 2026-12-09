@@ -129,8 +129,25 @@ def _doc_nao_conflita(m: Movimento, t: Titulo) -> bool:
     return not (m.documento and t.documento and m.documento != t.documento)
 
 
+def _categoria_tem_prefixo(categoria: str | None, prefixos) -> bool:
+    """Casa pelo código da categoria (o trecho antes do primeiro espaço): código igual
+    ao prefixo ou filho dele ("1.3" casa "1.3" e "1.3.1", não "1.30"). Prefixo que já
+    termina em ponto ("7.") vale como início de código."""
+    codigo = (categoria or "").split(" ")[0]
+    if isinstance(prefixos, str):
+        prefixos = (prefixos,)
+    return any(
+        codigo.startswith(p) if p.endswith(".") else codigo == p or codigo.startswith(p + ".")
+        for p in prefixos
+    )
+
+
+def _referencia(t: Titulo) -> date | None:
+    return t.liquidacao if t.situacao == "pago" else t.vencimento
+
+
 def _eh_imposto(m: Movimento, t: Titulo) -> bool:
-    return m.natureza == NATUREZA_IMPOSTO and (t.categoria or "").startswith(PREFIXOS_IMPOSTO)
+    return m.natureza == NATUREZA_IMPOSTO and _categoria_tem_prefixo(t.categoria, PREFIXOS_IMPOSTO)
 
 
 def _imposto_sem_conflito(m: Movimento, t: Titulo) -> bool:
@@ -243,12 +260,15 @@ def _lote_de_folha(movs, tits):
     """Um débito de folha paga vários salários de uma vez: a soma de todos os títulos
     de salário na janela tem que bater. Dois débitos de folha a até
     DISTANCIA_FOLHA_PROXIMA dias dividiriam os mesmos salários: ficam os dois sem par.
+    Só entra débito sem documento: débito com CPF é pagamento individual, não lote.
     Devolve [(mov_id, [tit_id, ...])] na ordem (data, id) dos movimentos."""
-    folha = sorted((m for m in movs if m.natureza == NATUREZA_FOLHA), key=lambda x: (x.data, x.id))
+    folha = sorted(
+        (m for m in movs if m.natureza == NATUREZA_FOLHA and not m.documento),
+        key=lambda x: (x.data, x.id),
+    )
     livres = {
         t.id: t for t in tits
-        if (t.categoria or "").startswith(PREFIXO_FOLHA)
-        and (t.liquidacao if t.situacao == "pago" else t.vencimento) is not None
+        if _categoria_tem_prefixo(t.categoria, PREFIXO_FOLHA) and _referencia(t) is not None
     }
     casados = []
     for m in folha:
@@ -256,7 +276,7 @@ def _lote_de_folha(movs, tits):
             continue
         cands = [
             t for t in livres.values()
-            if JANELA_FOLHA[0] <= ((t.liquidacao if t.situacao == "pago" else t.vencimento) - m.data).days <= JANELA_FOLHA[1]
+            if JANELA_FOLHA[0] <= (_referencia(t) - m.data).days <= JANELA_FOLHA[1]
         ]
         if cands and _valor_igual(sum(t.centavos for t in cands), m.centavos):
             ids = sorted(t.id for t in cands)

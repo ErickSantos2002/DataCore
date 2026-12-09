@@ -280,7 +280,7 @@ def test_centavos_arredonda():
 # ---------- P3 (imposto) e P4 (lote de folha) ----------
 
 def test_p3_casa_imposto_sem_documento_no_titulo():
-    m = mov("m1", dia(0), 150000, documento="00000000000191", lado="pagar", natureza="imposto")
+    m = mov("m1", dia(0), 150000, documento=OUTRO, lado="pagar", natureza="imposto")
     t = pago(1, dia(1), 150000, documento=None, lado="pagar", categoria="7.4 - ICMS")
     assert pares(conciliar([m], [t])) == [("m1", 1, "P3", "forte")]
 
@@ -353,3 +353,32 @@ def test_p4_nao_casa_dois_debitos_de_folha_proximos():
     ts = [pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário"),
           pago(2, dia(3), 50000, documento=None, lado="pagar", categoria="1.3 - Salário")]
     assert [c for c in conciliar([a, b], ts) if c.criterio == "P4"] == []
+
+
+def test_p4_ignora_debito_com_documento():
+    m = mov("m1", dia(0), 100000, documento="12345678901", lado="pagar", natureza="folha")
+    t = pago(1, dia(0), 100000, documento="10987654321", lado="pagar", categoria="1.3 - Salário")
+    assert [c for c in conciliar([m], [t]) if c.criterio == "P4"] == []
+
+
+def test_p4_janela_inclui_menos_dois_e_exclui_menos_tres():
+    m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    dentro = pago(1, dia(-2), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")
+    fora = pago(2, dia(-3), 100000, documento=None, lado="pagar", categoria="1.3 - Salário")
+    assert pares([c for c in conciliar([m], [dentro]) if c.criterio == "P4"]) == [("m1", 1, "P4", "forte")]
+    assert [c for c in conciliar([m], [fora]) if c.criterio == "P4"] == []
+
+
+def test_p4_casa_dois_debitos_de_folha_a_quatro_dias():
+    a = mov("a", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    b = mov("b", dia(4), 50000, documento=None, lado="pagar", natureza="folha")
+    ts = [pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.3 - Salário"),
+          pago(2, dia(4), 50000, documento=None, lado="pagar", categoria="1.3 - Salário")]
+    assert pares([c for c in conciliar([a, b], ts) if c.criterio == "P4"]) == [
+        ("a", 1, "P4", "forte"), ("b", 2, "P4", "forte")]
+
+
+def test_p4_categoria_parecida_nao_e_folha():
+    m = mov("m1", dia(0), 100000, documento=None, lado="pagar", natureza="folha")
+    t = pago(1, dia(0), 100000, documento=None, lado="pagar", categoria="1.30 - Outro")
+    assert [c for c in conciliar([m], [t]) if c.criterio == "P4"] == []
