@@ -122,6 +122,19 @@ def test_pedido_esquecido_nao_trava_a_fila(client, admin, engine):
     assert resultado == "abandonado"
 
 
+def test_ultimo_abandona_pedido_orfao(client, admin, engine):
+    """GET não devolve "aberto" para sempre um pedido que a VPS nunca fechou."""
+    antigo = client.post(URL, headers=admin.headers).json()
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE operacao.pedidos_atualizacao SET pedido_em = now() - interval '2 hours'"
+        ))
+    ultimo = client.get(URL, headers=admin.headers).json()
+    assert ultimo["id"] == antigo["id"]
+    assert ultimo["resultado"] == "abandonado"
+    assert ultimo["concluido_em"] is not None
+
+
 # --- tipos de pedido (022) ---------------------------------------------------
 
 def test_um_aberto_por_tipo(db):

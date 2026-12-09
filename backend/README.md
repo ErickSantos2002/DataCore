@@ -323,7 +323,12 @@ systemctl enable --now tiny-extrator-notas.timer tiny-extrator-contas.timer tiny
 journalctl -u 'tiny-extrator@*' -f     # acompanhar
 ```
 
-Fila do botão "Puxar baixas do Tiny" (a atualização completa tem a sua, `datacore-atualizacao-manual`):
+Fila do botão "Puxar baixas do Tiny" (a atualização completa tem a sua, `datacore-atualizacao-manual`).
+
+**Ordem de entrega (importa):** 1) migration `022_pedidos_por_tipo.sql`; 2) deploy do
+`datacore-api` no EasyPanel; 3) só então copiar `deploy/` e habilitar o timer. O
+`atender-pedidos.sh` novo usa `pegar --tipo`, que a API antiga não conhece — copiar antes
+quebra a fila da atualização completa.
 
 ```bash
 # na máquina local, da raiz do DataCore

@@ -72,10 +72,8 @@ export function usePagosNoBanco() {
   const { recarregar } = busca;
   useEffect(() => {
     const aoVoltar = () => { if (document.visibilityState === "visible") recarregar(); };
-    window.addEventListener("focus", recarregar);
     document.addEventListener("visibilitychange", aoVoltar);
     return () => {
-      window.removeEventListener("focus", recarregar);
       document.removeEventListener("visibilitychange", aoVoltar);
     };
   }, [recarregar]);

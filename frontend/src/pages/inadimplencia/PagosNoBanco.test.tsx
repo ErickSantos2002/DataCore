@@ -134,9 +134,26 @@ describe("Inadimplência — lista de baixas", () => {
 
     // a baixa dessa semana sai do Tiny e a lista é recarregada: a semana escolhida esvazia
     falso.atual!.estado.pagos = pagos([pago({ id: 1, pago_em: "2026-12-08" })]);
-    await act(async () => { window.dispatchEvent(new Event("focus")); await Promise.resolve(); });
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await Promise.resolve(); });
     await assentar();
     expect(screen.getByText("Nenhum título pago no banco esperando baixa nesta semana.")).toBeInTheDocument();
+  });
+
+  it("sem semana escolhida, lista principal vazia (só antigos) não diz 'nesta semana'", async () => {
+    falso.atual!.estado.pagos = pagos([pago({ id: 3, pago_em: "2026-08-01" })]);
+    await montar();
+    expect(screen.getByText("Nenhum título pago no banco esperando baixa.")).toBeInTheDocument();
+    expect(screen.queryByText(/nesta semana/)).toBeNull();
+  });
+
+  it("recarregar só ao voltar a aba (visibilitychange), não no focus", async () => {
+    falso.atual!.estado.pagos = pagos([pago({ id: 1 })]);
+    await montar();
+    const antes = falso.atual!.estado.pedidosFila;
+    falso.atual!.estado.pagos = pagos([]);
+    await act(async () => { window.dispatchEvent(new Event("focus")); await Promise.resolve(); });
+    expect(within(lista()).getByText("Cliente 1")).toBeInTheDocument();
+    expect(falso.atual!.estado.pedidosFila).toBe(antes);
   });
 
   it("os antigos ficam recolhidos num bloco com contagem e valor; clicar abre", async () => {
@@ -168,6 +185,8 @@ describe("Inadimplência — puxar baixas do Tiny", () => {
     falso.atual!.estado.pedidoAoPedir = ABERTO;
     await montar();
     // um pedido sem `iniciado_em` há muito tempo segue como "Puxando", sem estado extra
+    const e = falso.atual!.estado;
+    const antes = { resumo: e.pedidosResumo.length, empresas: e.pedidos.length, fila: e.pedidosFila };
     fireEvent.click(screen.getByRole("button", { name: "Puxar baixas do Tiny" }));
     expect(falso.atual!.estado.pedidosDeBaixas).toBe(1);
     await assentar();
@@ -182,6 +201,10 @@ describe("Inadimplência — puxar baixas do Tiny", () => {
     await assentar();
     expect(screen.getByRole("button", { name: "Puxar baixas do Tiny" })).toBeEnabled();
     expect(screen.getByText("Nenhum título pago no banco esperando baixa.")).toBeInTheDocument();
+    // ao concluir, resumo, empresas e fila também são recarregados
+    expect(e.pedidosResumo.length).toBeGreaterThan(antes.resumo);
+    expect(e.pedidos.length).toBeGreaterThan(antes.empresas);
+    expect(e.pedidosFila).toBeGreaterThan(antes.fila);
   });
 
   it("sucesso com detalhe avisa em vez de dar erro", async () => {

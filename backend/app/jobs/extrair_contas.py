@@ -8,7 +8,8 @@
 
 `--so-reconferir` é o que o botão "puxar baixas" dispara: a API do Tiny aceita cerca de
 20 chamadas por minuto, então a busca por janela de emissão fica de fora e só se
-reconfere o que está em aberto. Códigos de saída: 0 ok, 1 só `obter` de conta com erro,
+reconfere o que está em aberto. Códigos de saída: 0 ok, 4 só `obter` de conta com erro
+(sucesso parcial; não é 1 para não se confundir com exceção não tratada),
 3 alguma pesquisa falhou (o que ficou sem conferir não é "sem baixa"). A contagem
 `<tipo>: reconferida` marca que a pesquisa das em aberto terminou — a API lê isso para
 mostrar "Tiny lido às HH:MM".
@@ -211,7 +212,7 @@ def _carregar(args, registro) -> int:
             total_erros += erros
             if not pesquisa_ok:
                 pesquisa_falhou = True
-            elif not args.sem_reconferir:
+            elif not args.sem_reconferir and not args.dry_run:
                 tudo[f"{tipo}: reconferida"] = 1
             # as duas contas viram um resumo só, prefixado, senão "criada" de pagar e de
             # receber se somariam e o histórico perderia de qual metade veio o volume
@@ -244,7 +245,7 @@ def _carregar(args, registro) -> int:
         db.close()
     registro.contagens = tudo
     registro.erros = total_erros
-    return 3 if pesquisa_falhou else (1 if total_erros else 0)
+    return 3 if pesquisa_falhou else (4 if total_erros else 0)
 
 
 if __name__ == "__main__":

@@ -165,9 +165,9 @@ export function ListaPagosNoBanco({ dados, puxar }: {
             ) : null}
             {visiveis.length === 0 ? (
               <p className="py-4 text-center text-conteudo-muted">
-                {principais.length === 0 && antigos.length === 0
-                  ? "Nenhum título pago no banco esperando baixa."
-                  : "Nenhum título pago no banco esperando baixa nesta semana."}
+                {semana
+                  ? "Nenhum título pago no banco esperando baixa nesta semana."
+                  : "Nenhum título pago no banco esperando baixa."}
               </p>
             ) : (
               <TabelaDeBaixas titulos={visiveis} />

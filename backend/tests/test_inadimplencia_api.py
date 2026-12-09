@@ -233,6 +233,16 @@ def test_puxar_baixas_cria_pedido(client, financeiro, fila):
     assert atual["id"] == r.json()["id"] and atual["resultado"] is None
 
 
+def test_puxar_baixas_abandona_pedido_orfao(client, financeiro, fila, engine):
+    pedido = client.post(URL_PUXAR, headers=financeiro.headers).json()
+    with engine.begin() as conn:
+        conn.execute(text(
+            "UPDATE operacao.pedidos_atualizacao SET pedido_em = now() - interval '2 hours'"))
+    atual = client.get(URL_PUXAR, headers=financeiro.headers).json()
+    assert atual["id"] == pedido["id"]
+    assert atual["resultado"] == "abandonado" and atual["concluido_em"] is not None
+
+
 def test_puxar_baixas_sem_pedido_devolve_null(client, financeiro, fila):
     r = client.get(URL_PUXAR, headers=financeiro.headers)
     assert r.status_code == 200 and r.json() is None

@@ -55,6 +55,9 @@ def _abandonar_velhos(db: Session) -> None:
 
 def ultimo(db: Session, tipo: str = "completa") -> Optional[dict[str, Any]]:
     _validar_tipo(tipo)
+    # pedido órfão (a VPS caiu no meio) não pode ficar "aberto" para sempre na tela
+    _abandonar_velhos(db)
+    db.commit()
     linha = db.execute(text(
         f"SELECT {_COLUNAS} FROM operacao.pedidos_atualizacao"
         " WHERE tipo = :tipo ORDER BY id DESC LIMIT 1"

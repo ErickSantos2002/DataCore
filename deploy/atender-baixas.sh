@@ -12,8 +12,8 @@
 # A carga vai com `ORIGEM_FORCADA=manual`: este script roda sob timer, mas quem disparou
 # foi uma pessoa, e a tela de Importações tem que dizer isso.
 #
-# Códigos de saída do job: 0 = ok; 1 = alguns títulos não foram lidos do Tiny (o pedido
-# fecha como sucesso, com aviso); qualquer outro = falha.
+# Códigos de saída do job: 0 = ok; 4 = alguns títulos não foram lidos do Tiny (o pedido
+# fecha como sucesso, com aviso); qualquer outro (inclusive 1, exceção não tratada) = falha.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -51,6 +51,12 @@ echo "== $(date -Is) | pedido ${PEDIDO}: baixas de contas a receber =="
 
 esperar_unidade "tiny-extrator@extrair_contas.service"
 esperar_unidade "tiny-extrator-contas-varredura.service"
+# Notas e estoque também falam com a API do Tiny, que aceita ~20 chamadas por minuto.
+# A sobreposição com o extrair_notas do botão "Atualizar dados agora" é aceita: cada
+# TinyAPI se ajusta ao limite e faz backoff. Já a carga diária de contas não espera o
+# botão (execução curta).
+esperar_unidade "tiny-extrator@extrair_notas.service"
+esperar_unidade "tiny-extrator@extrair_estoque.service"
 
 codigo=0
 ORIGEM_FORCADA=manual "$DIR/rodar-job.sh" extrair_contas --tipo receber --so-reconferir || codigo=$?
@@ -60,7 +66,7 @@ case "$codigo" in
         fila concluir "$PEDIDO" sucesso
         echo "== $(date -Is) | pedido ${PEDIDO} concluído =="
         ;;
-    1)
+    4)
         fila concluir "$PEDIDO" sucesso "alguns títulos não foram lidos do Tiny — veja Importações"
         echo "== $(date -Is) | pedido ${PEDIDO} concluído, com títulos não lidos =="
         ;;
