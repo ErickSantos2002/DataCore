@@ -12,6 +12,7 @@ import {
 import { useContasPagar } from "../context/ContasPagarContext";
 import AbaCentroCusto from "./financeiro/AbaCentroCusto";
 import AbaBancos from "./financeiro/AbaBancos";
+import AbaCaixa from "./financeiro/AbaCaixa";
 import AbaConciliacao from "./financeiro/AbaConciliacao";
 import AbaMeta from "./financeiro/AbaMeta";
 import AbaNotasEntrada from "./financeiro/AbaNotasEntrada";
@@ -41,6 +42,7 @@ const ABAS = [
   { valor: "notasEntrada", rotulo: "Notas de Entrada" },
   { valor: "bancos", rotulo: "Bancos" },
   { valor: "conciliacao", rotulo: "Conciliação" },
+  { valor: "caixa", rotulo: "Caixa" },
 ] as const;
 
 /**
@@ -230,6 +232,10 @@ const GerenciamentoFinanceiro: React.FC = () => {
 
         <TabsContent value="conciliacao">
           <AbaConciliacao />
+        </TabsContent>
+
+        <TabsContent value="caixa">
+          <AbaCaixa />
         </TabsContent>
       </Tabs>
     </div>
