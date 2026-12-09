@@ -115,7 +115,7 @@ export default function BlocoDoCaixa({
               <span
                 data-destaque={alerta ? "true" : undefined}
                 className={
-                  alerta ? "font-semibold text-danger-600" : "text-muted"
+                  alerta ? "font-semibold text-danger" : "text-muted"
                 }
               >
                 {texto}
@@ -197,23 +197,13 @@ export default function BlocoDoCaixa({
             </TableRow>
           </TableHead>
           <TableBody>
-            {semanas.map((s) => (
+            {semanas.map((s, i) => (
               <TableRow key={s.semana}>
                 <TableCell>{diaEMes(s.inicio_semana)}</TableCell>
                 <TableCell>{formatarMoeda(s.entrada_total)}</TableCell>
                 <TableCell>{formatarMoeda(s.saida_total)}</TableCell>
-                <TableCell>
-                  {formatarMoeda(
-                    comSaldo ? (s.saldo_projetado ?? 0) : s.fluxo_acumulado,
-                  )}
-                </TableCell>
-                <TableCell>
-                  {formatarMoeda(
-                    comSaldo
-                      ? (s.saldo_projetado_conservador ?? 0)
-                      : s.fluxo_acumulado_conservador,
-                  )}
-                </TableCell>
+                <TableCell>{formatarMoeda(pontos[i].provavel)}</TableCell>
+                <TableCell>{formatarMoeda(pontos[i].pessimista)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

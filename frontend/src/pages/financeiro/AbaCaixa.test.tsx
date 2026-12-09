@@ -96,8 +96,17 @@ describe("AbaCaixa", () => {
       "data-destaque",
       "true",
     );
+    expect(screen.getByText("Santander lido em 07/12")).toHaveClass(
+      "text-danger",
+    );
+    expect(screen.getByText("Banco Bradesco sem leitura")).toHaveClass(
+      "text-danger",
+    );
     expect(screen.getByText("Itaú lido em 09/12")).not.toHaveAttribute(
       "data-destaque",
+    );
+    expect(screen.getByText("Itaú lido em 09/12")).not.toHaveClass(
+      "text-danger",
     );
   });
 
