@@ -106,7 +106,7 @@ app.include_router(endpoints.nota_entrada, dependencies=PROTEGIDO)
 app.include_router(endpoints.financeiro_bancos, dependencies=PROTEGIDO)
 # Conciliação extrato x Tiny: resumo, pendências e retiradas do sócio, só diretoria.
 app.include_router(endpoints.financeiro_conciliacao, dependencies=PROTEGIDO)
-app.include_router(endpoints.financeiro_caixa, dependencies=PROTEGIDO)
+app.include_router(endpoints.financeiro_caixa, dependencies=PROTEGIDO)  # caixa projetado e alertas (diretoria)
 # O que o Guardi alcança com o login da pessoa (tela "Capacidade" do HS.OS).
 app.include_router(endpoints.agente, dependencies=PROTEGIDO)
 # Calculadora de Comissão: as somas do mês que a tela preenche sozinha.

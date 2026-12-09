@@ -65,12 +65,11 @@ class AlertasDeSaida(BaseModel):
     dbt_em: Optional[datetime] = None
 
 
-# Itens escolhidos, não removidos, com leitura da Pluggy (mesmo universo do SQL_BANCOS_PARADOS,
-# sem a condição de atraso: aqui a aba mostra todos e decide o "não lido hoje").
+# Todos os itens escolhidos (view já exclui removidos), mesmo os nunca lidos (atualizado_em nulo):
+# a aba decide o "não lido hoje".
 SQL_BANCOS = text("""
 SELECT banco, atualizado_na_pluggy AS atualizado_em
   FROM operacao.itens_escolhidos
- WHERE atualizado_na_pluggy IS NOT NULL
  ORDER BY banco
 """)
 
@@ -84,7 +83,7 @@ def _existe(db: Session, tabela: str) -> bool:
 
 
 def _dbt_em(db: Session) -> Optional[datetime]:
-    if not db.execute(text("SELECT to_regclass('operacao.execucoes_job') IS NOT NULL")).scalar():
+    if not _existe(db, "operacao.execucoes_job"):
         return None
     return db.execute(SQL_DBT_EM).scalar()
 

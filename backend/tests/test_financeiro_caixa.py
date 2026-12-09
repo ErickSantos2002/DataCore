@@ -78,13 +78,18 @@ def test_projecao_saldo_nulo(client, diretoria, gold, engine):
     assert all(s["fluxo_acumulado"] is not None for s in j["semanas"])
 
 
-def test_bancos_com_leitura(client, diretoria, gold, banco):  # noqa: F811
+def test_bancos_com_leitura(client, diretoria, gold, banco, engine):  # noqa: F811
     feito = datetime(2026, 12, 8, 15, 30, tzinfo=timezone.utc)
     for nome, removido in (("Itaú", False), ("Santander", False), ("Bradesco", True)):
         banco.conta(banco.item(nome, removido=removido, atualizado=feito), banco=nome)
+    banco.conta(banco.item("Bradesco novo", atualizado=feito), banco="Bradesco novo")
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.pluggy_itens SET atualizado_na_pluggy = NULL"
+                       " WHERE banco = 'Bradesco novo'"))
     j = client.get(f"{URL}/projecao", headers=diretoria).json()
-    assert [b["banco"] for b in j["bancos"]] == ["Itaú", "Santander"]
-    assert j["bancos"][0]["atualizado_em"].startswith("2026-12-08T15:30")
+    assert [b["banco"] for b in j["bancos"]] == ["Bradesco novo", "Itaú", "Santander"]
+    assert j["bancos"][0]["atualizado_em"] is None
+    assert j["bancos"][1]["atualizado_em"].startswith("2026-12-08T15:30")
 
 
 def test_dbt_em(client, diretoria, gold, engine):
