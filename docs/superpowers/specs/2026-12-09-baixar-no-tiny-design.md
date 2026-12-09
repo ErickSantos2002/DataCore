@@ -79,8 +79,8 @@ baixas não pode esperar os 7–10 min de um pedido completo (notas → NFS-e �
 - `pegar` recebe o tipo; cada script pega só o seu;
 - o de baixas espera `tiny-extrator-contas.service` terminar se estiver rodando (a carga
   diária de contas leva 1–3 min hoje), porque as duas disputam o mesmo limite do Tiny;
-  enquanto espera, o pedido fica "iniciado" e a tela mostra "aguardando a carga diária do
-  Tiny";
+  enquanto espera, a tela segue mostrando "Puxando do Tiny…" (a espera é de poucos
+  minutos e não merece estado próprio);
 - abandono de 1 hora vale igual para os dois tipos.
 
 **Falha parcial.** *(Decisão do Claude.)* Se a pesquisa terminar e só alguns `obter`
