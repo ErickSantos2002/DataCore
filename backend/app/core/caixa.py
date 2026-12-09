@@ -1,6 +1,7 @@
 """Caixa projetado e alertas de saída: só lê e formata o que o dbt já calculou.
 
-Lê `gold.caixa_saldo_inicial`, `gold.caixa_semanal` e `gold.saidas_fora_do_padrao`. Nenhuma
+Lê `gold.caixa_saldo_inicial`, `gold.caixa_semanal`, `gold.saidas_fora_do_padrao`,
+`gold.semana_pelo_banco`, `gold.caixa_x_competencia_mensal` e `gold.caixa_mensal_realizado`. Nenhuma
 conta de negócio aqui. Pessimista = `saldo_projetado_conservador`; provável = `saldo_projetado`.
 Tabela gold ausente (dbt ainda não rodou) ou vazia devolve resposta vazia, nunca erro.
 """
@@ -65,6 +66,107 @@ class AlertasDeSaida(BaseModel):
     dbt_em: Optional[datetime] = None
 
 
+class SemanaPeloBanco(BaseModel):
+    semana: date
+    semana_fim: Optional[date] = None
+    semana_completa: Optional[bool] = None
+    movimentos: Optional[int] = None
+    entradas_total: Optional[float] = None
+    saidas_total: Optional[float] = None
+    variacao_extrato: Optional[float] = None
+    entradas_clientes: Optional[float] = None
+    saidas_operacionais: Optional[float] = None
+    impostos: Optional[float] = None
+    tarifas_bancarias: Optional[float] = None
+    importacao: Optional[float] = None
+    amortizacao_de_divida: Optional[float] = None
+    dividendos: Optional[float] = None
+    investimento: Optional[float] = None
+    aporte_socio: Optional[float] = None
+    rendimento: Optional[float] = None
+    estorno: Optional[float] = None
+    aplicacao_financeira_liquida: Optional[float] = None
+    sem_classificacao_entrada: Optional[float] = None
+    sem_classificacao_saida: Optional[float] = None
+    outras: Optional[float] = None
+    fora_dos_baldes: Optional[float] = None
+    pct_saida_classificada_pelo_tiny: Optional[float] = None
+    saldo_fim: Optional[float] = None
+    saldo_dia: Optional[date] = None
+    pago_sem_tiny: Optional[int] = None
+    pago_sem_tiny_valor: Optional[float] = None
+    recebido_ainda_sem_baixa: Optional[int] = None
+    recebido_ainda_sem_baixa_valor: Optional[float] = None
+    alertas_novos: Optional[int] = None
+    alertas_altos: Optional[int] = None
+
+
+class MesPeloBanco(BaseModel):
+    mes: date
+    mes_completo: Optional[bool] = None
+    entradas_clientes: Optional[float] = None
+    receita_bruta_papel: Optional[float] = None
+    diferenca_receita: Optional[float] = None
+    saidas_operacionais: Optional[float] = None
+    despesa_operacional_papel: Optional[float] = None
+    diferenca_despesa: Optional[float] = None
+    impostos: Optional[float] = None
+    impostos_papel: Optional[float] = None
+    diferenca_impostos: Optional[float] = None
+    tarifas_bancarias: Optional[float] = None
+    despesa_financeira_papel: Optional[float] = None
+    resultado_caixa: Optional[float] = None
+    resultado_papel_sem_cmv: Optional[float] = None
+    diferenca_resultado: Optional[float] = None
+    resultado_papel: Optional[float] = None
+    importacao: Optional[float] = None
+    importacao_papel: Optional[float] = None
+    cmv_papel: Optional[float] = None
+    amortizacao_de_divida: Optional[float] = None
+    amortizacao_de_divida_papel: Optional[float] = None
+    dividendos: Optional[float] = None
+    dividendos_papel: Optional[float] = None
+    investimento: Optional[float] = None
+    investimento_papel: Optional[float] = None
+    aporte_socio: Optional[float] = None
+    rendimento: Optional[float] = None
+    estorno: Optional[float] = None
+    aplicacao_financeira_liquida: Optional[float] = None
+    sem_classificacao_entrada: Optional[float] = None
+    sem_classificacao_saida: Optional[float] = None
+    outras: Optional[float] = None
+    fora_dos_baldes: Optional[float] = None
+    variacao_saldo: Optional[float] = None
+    papel_provisorio: Optional[bool] = None
+    pct_saida_classificada_pelo_tiny: Optional[float] = None
+    pct_saida_por_palpite: Optional[float] = None
+    pct_saida_sem_classificacao: Optional[float] = None
+
+
+class SemanasPeloBanco(BaseModel):
+    semanas: List[SemanaPeloBanco] = []
+    dbt_em: Optional[datetime] = None
+
+
+class MesesPeloBanco(BaseModel):
+    meses: List[MesPeloBanco] = []
+    dbt_em: Optional[datetime] = None
+
+
+class LinhaRealizada(BaseModel):
+    mes: date
+    lado: str
+    linha_dre: str
+    valor: float
+    movimentos: int
+    mes_completo: bool
+
+
+class Realizado(BaseModel):
+    linhas: List[LinhaRealizada] = []
+    dbt_em: Optional[datetime] = None
+
+
 # Todos os itens escolhidos (view já exclui removidos), mesmo os nunca lidos (atualizado_em nulo):
 # a aba decide o "não lido hoje".
 SQL_BANCOS = text("""
@@ -122,3 +224,34 @@ def alertas(db: Session) -> AlertasDeSaida:
             " ORDER BY (gravidade = 'alta') DESC, data DESC, alerta_id")).mappings().all()
         lista = [AlertaDeSaida(**l) for l in linhas]
     return AlertasDeSaida(alertas=lista, dbt_em=_dbt_em(db))
+
+
+def semana(db: Session) -> SemanasPeloBanco:
+    lista: List[SemanaPeloBanco] = []
+    if _existe(db, "gold.semana_pelo_banco"):
+        linhas = db.execute(text(
+            "SELECT * FROM gold.semana_pelo_banco ORDER BY semana DESC")).mappings().all()
+        lista = [SemanaPeloBanco(**l) for l in linhas]
+    return SemanasPeloBanco(semanas=lista, dbt_em=_dbt_em(db))
+
+
+def mes(db: Session) -> MesesPeloBanco:
+    lista: List[MesPeloBanco] = []
+    if _existe(db, "gold.caixa_x_competencia_mensal"):
+        linhas = db.execute(text(
+            "SELECT * FROM gold.caixa_x_competencia_mensal ORDER BY mes DESC")).mappings().all()
+        lista = [MesPeloBanco(**l) for l in linhas]
+    return MesesPeloBanco(meses=lista, dbt_em=_dbt_em(db))
+
+
+def realizado(db: Session, ano: int) -> Realizado:
+    lista: List[LinhaRealizada] = []
+    if _existe(db, "gold.caixa_mensal_realizado"):
+        linhas = db.execute(text(
+            "SELECT mes, lado, linha_dre, sum(valor) AS valor, sum(movimentos)::int AS movimentos,"
+            " bool_and(mes_completo) AS mes_completo FROM gold.caixa_mensal_realizado"
+            " WHERE mes >= make_date(:a, 1, 1) AND mes < make_date(:a + 1, 1, 1)"
+            " GROUP BY mes, lado, linha_dre ORDER BY mes, lado, linha_dre"),
+            {"a": ano}).mappings().all()
+        lista = [LinhaRealizada(**l) for l in linhas]
+    return Realizado(linhas=lista, dbt_em=_dbt_em(db))

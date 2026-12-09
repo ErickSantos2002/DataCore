@@ -1,4 +1,4 @@
-"""API /financeiro/caixa: projeção semanal e alertas de saída. Dados fictícios — repo público.
+"""API /financeiro/caixa: projeção, alertas, semana e mês pelo banco, realizado. Dados fictícios — repo público.
 
 As tabelas gold são criadas só com as colunas que a API lê.
 """
@@ -12,7 +12,11 @@ from tests.test_pluggy_sincronizacao import base_limpa, migration_018  # noqa: F
 from tests.test_token_agente import chave_configurada, flag, token  # noqa: F401
 
 URL = "/financeiro/caixa"
-TABELAS = "gold.caixa_saldo_inicial, gold.caixa_semanal, gold.saidas_fora_do_padrao"
+TABELAS = ("gold.caixa_saldo_inicial, gold.caixa_semanal, gold.saidas_fora_do_padrao,"
+           " gold.semana_pelo_banco, gold.caixa_x_competencia_mensal, gold.caixa_mensal_realizado")
+# colunas e tipos do gold real (parte 2: o modelo Pydantic declara todas)
+DDL_SEMANA = "semana date, semana_fim date, semana_completa boolean, movimentos bigint, entradas_total numeric, saidas_total numeric, variacao_extrato numeric, entradas_clientes numeric, saidas_operacionais numeric, impostos numeric, tarifas_bancarias numeric, importacao numeric, amortizacao_de_divida numeric, dividendos numeric, investimento numeric, aporte_socio numeric, rendimento numeric, estorno numeric, aplicacao_financeira_liquida numeric, sem_classificacao_entrada numeric, sem_classificacao_saida numeric, outras numeric, fora_dos_baldes numeric, pct_saida_classificada_pelo_tiny numeric, saldo_fim numeric, saldo_dia date, pago_sem_tiny bigint, pago_sem_tiny_valor numeric, recebido_ainda_sem_baixa bigint, recebido_ainda_sem_baixa_valor numeric, alertas_novos bigint, alertas_altos bigint"
+DDL_MES = "mes date, mes_completo boolean, entradas_clientes numeric, receita_bruta_papel numeric, diferenca_receita numeric, saidas_operacionais numeric, despesa_operacional_papel numeric, diferenca_despesa numeric, impostos numeric, impostos_papel numeric, diferenca_impostos numeric, tarifas_bancarias numeric, despesa_financeira_papel numeric, resultado_caixa numeric, resultado_papel_sem_cmv numeric, diferenca_resultado numeric, resultado_papel numeric, importacao numeric, importacao_papel numeric, cmv_papel numeric, amortizacao_de_divida numeric, amortizacao_de_divida_papel numeric, dividendos numeric, dividendos_papel numeric, investimento numeric, investimento_papel numeric, aporte_socio numeric, rendimento numeric, estorno numeric, aplicacao_financeira_liquida numeric, sem_classificacao_entrada numeric, sem_classificacao_saida numeric, outras numeric, fora_dos_baldes numeric, variacao_saldo numeric, papel_provisorio boolean, pct_saida_classificada_pelo_tiny numeric, pct_saida_por_palpite numeric, pct_saida_sem_classificacao numeric"
 
 
 @pytest.fixture
@@ -32,6 +36,11 @@ def gold(engine, migration_018):  # noqa: F811
             "CREATE TABLE gold.saidas_fora_do_padrao (alerta_id text, tipo text, gravidade text,"
             " data date, valor numeric, contraparte_nome text, banco text, natureza text,"
             " explicacao text, tem_conta_no_tiny boolean)"))
+        c.execute(text(f"CREATE TABLE gold.semana_pelo_banco ({DDL_SEMANA})"))
+        c.execute(text(f"CREATE TABLE gold.caixa_x_competencia_mensal ({DDL_MES})"))
+        c.execute(text(
+            "CREATE TABLE gold.caixa_mensal_realizado (mes date, lado text, linha_dre text,"
+            " natureza_dre text, origem text, movimentos bigint, valor numeric, mes_completo boolean)"))
     yield
     with engine.begin() as c:
         c.execute(text(f"DROP TABLE IF EXISTS {TABELAS}"))
@@ -133,6 +142,73 @@ def test_sem_gold(client, diretoria, engine, migration_018):  # noqa: F811
     assert a.status_code == 200 and a.json()["alertas"] == []
 
 
+def test_sem_gold_parte_2(client, diretoria, engine, migration_018):  # noqa: F811
+    with engine.begin() as c:
+        c.execute(text(f"DROP TABLE IF EXISTS {TABELAS}"))
+    for rota, chave in (("semana", "semanas"), ("mes", "meses"), ("realizado?ano=2026", "linhas")):
+        r = client.get(f"{URL}/{rota}", headers=diretoria)
+        assert r.status_code == 200, r.text
+        assert r.json()[chave] == []
+
+
+def test_semana_ordem_e_campos(client, diretoria, gold, engine):
+    with engine.begin() as c:
+        for d in (date(2026, 11, 30), date(2026, 12, 7), date(2026, 11, 23)):  # fora de ordem
+            c.execute(text(
+                "INSERT INTO gold.semana_pelo_banco (semana, semana_fim, semana_completa, movimentos,"
+                " pago_sem_tiny_valor, saldo_fim) VALUES (:d, :f, :c, 12, 1500.5, null)"),
+                {"d": d, "f": d.replace(day=d.day + 6) if d.day < 24 else date(2026, 12, 6),
+                 "c": d != date(2026, 12, 7)})
+    r = client.get(f"{URL}/semana", headers=diretoria)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert [x["semana"] for x in j["semanas"]] == ["2026-12-07", "2026-11-30", "2026-11-23"]
+    assert j["semanas"][0]["semana_completa"] is False and j["semanas"][1]["semana_completa"] is True
+    assert j["semanas"][0]["pago_sem_tiny_valor"] == 1500.5
+    assert j["semanas"][0]["saldo_fim"] is None and j["semanas"][0]["movimentos"] == 12
+    assert len(j["semanas"][0]) == 32
+
+
+def test_mes_ordem_e_marcas(client, diretoria, gold, engine):
+    with engine.begin() as c:
+        for d, completo in ((date(2026, 11, 1), True), (date(2026, 12, 1), False)):
+            c.execute(text(
+                "INSERT INTO gold.caixa_x_competencia_mensal (mes, mes_completo, papel_provisorio,"
+                " diferenca_resultado, resultado_caixa) VALUES (:d, :c, :p, -250.25, 1000)"),
+                {"d": d, "c": completo, "p": not completo})
+    j = client.get(f"{URL}/mes", headers=diretoria).json()
+    assert [m["mes"] for m in j["meses"]] == ["2026-12-01", "2026-11-01"]
+    assert j["meses"][0]["mes_completo"] is False and j["meses"][0]["papel_provisorio"] is True
+    assert j["meses"][1]["diferenca_resultado"] == -250.25
+    assert len(j["meses"][0]) == 39
+
+
+def test_realizado_agrega_por_linha(client, diretoria, gold, engine):
+    with engine.begin() as c:
+        for mes, lado, linha, origem, mov, valor in (
+                (date(2026, 11, 1), "saida", "Aluguel", "tiny", 2, 100),
+                (date(2026, 11, 1), "saida", "Aluguel", "palpite", 1, 50.5),
+                (date(2026, 11, 1), "entrada", "Vendas", "tiny", 4, 900),
+                (date(2026, 10, 1), "saida", "Aluguel", "tiny", 1, 10),
+                (date(2025, 11, 1), "saida", "Aluguel", "tiny", 9, 999)):
+            c.execute(text(
+                "INSERT INTO gold.caixa_mensal_realizado VALUES (:m, :l, :ln, 'operacional', :o, :mv, :v, true)"),
+                {"m": mes, "l": lado, "ln": linha, "o": origem, "mv": mov, "v": valor})
+    j = client.get(f"{URL}/realizado?ano=2026", headers=diretoria).json()
+    assert j["linhas"] == [
+        {"mes": "2026-10-01", "lado": "saida", "linha_dre": "Aluguel", "valor": 10.0,
+         "movimentos": 1, "mes_completo": True},
+        {"mes": "2026-11-01", "lado": "entrada", "linha_dre": "Vendas", "valor": 900.0,
+         "movimentos": 4, "mes_completo": True},
+        {"mes": "2026-11-01", "lado": "saida", "linha_dre": "Aluguel", "valor": 150.5,
+         "movimentos": 3, "mes_completo": True}]
+
+
+def test_realizado_ano_invalido(client, diretoria, gold):
+    assert client.get(f"{URL}/realizado?ano=1999", headers=diretoria).status_code == 422
+    assert client.get(f"{URL}/realizado", headers=diretoria).status_code == 422
+
+
 def test_acesso(client, criar_usuario, login, gold, flag, chave_configurada):  # noqa: F811
     criar_usuario("dono", papel="admin")  # id 1
     criar_usuario("fulano", papel="admin", email="fulano@healthsafetytech.com")  # id 2, fora
@@ -143,4 +219,17 @@ def test_acesso(client, criar_usuario, login, gold, flag, chave_configurada):  #
         assert client.get(f"{URL}/{rota}", headers=login("dono")).status_code == 200
     criar_usuario("terceiro", papel="comum", email="terceiro@healthsafetytech.com")  # id 3, diretoria
     for rota in ("projecao", "alertas"):
+        assert client.get(f"{URL}/{rota}", headers=token(sub="terceiro@healthsafetytech.com")).status_code == 200
+
+
+ROTAS_PARTE_2 = ("semana", "mes", "realizado?ano=2026")
+
+
+def test_acesso_parte_2(client, criar_usuario, login, gold, flag, chave_configurada):  # noqa: F811
+    criar_usuario("dono", papel="admin")  # id 1
+    criar_usuario("fulano", papel="admin", email="fulano@healthsafetytech.com")  # id 2, fora
+    criar_usuario("terceiro", papel="comum", email="terceiro@healthsafetytech.com")  # id 3, diretoria
+    for rota in ROTAS_PARTE_2:
+        assert client.get(f"{URL}/{rota}", headers=login("fulano")).status_code == 403
+        assert client.get(f"{URL}/{rota}", headers=token(sub="fulano@healthsafetytech.com")).status_code == 403
         assert client.get(f"{URL}/{rota}", headers=token(sub="terceiro@healthsafetytech.com")).status_code == 200

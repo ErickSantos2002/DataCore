@@ -187,7 +187,8 @@ DIRETORIA = {"/notas_fiscais/locacao/", "/centro_custo/resumo_produto/",
              "/financeiro/bancos", "/financeiro/bancos/saldo-diario", "/financeiro/bancos/extrato",
              "/financeiro/conciliacao/resumo", "/financeiro/conciliacao/pendencias",
              "/financeiro/conciliacao/socio",
-             "/financeiro/caixa/projecao", "/financeiro/caixa/alertas"}
+             "/financeiro/caixa/projecao", "/financeiro/caixa/alertas",
+             "/financeiro/caixa/semana", "/financeiro/caixa/mes", "/financeiro/caixa/realizado"}
 FINANCEIRO = ROTAS_DO_AGENTE - LIVRES - COMERCIAL - SERVICOS - DIRETORIA
 ABRE = {
     "comum": LIVRES,
