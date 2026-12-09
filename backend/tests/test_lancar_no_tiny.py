@@ -84,10 +84,10 @@ def test_lista_filtra_lado_natureza_iof_e_data(db, mov):
     mov(natureza="imposto", natureza_regra="categoria Pluggy IOF")
     mov(data=date(2026, 9, 30))
     imposto = mov(natureza="imposto", natureza_regra="documento de órgão")
+    sem_regra = mov(natureza="outros", natureza_regra=None)  # NULL não é IOF: fica
     r = _lista(db)
-    assert set(_ids(r.lancar)) == {entra, importacao, imposto}
+    assert set(_ids(r.lancar)) == {entra, importacao, imposto, sem_regra}
     assert r.talvez_lancadas == []
-    assert r.conciliacao_rodada_em == RODADA
 
 
 def test_lista_padrao_e_alta_e_media(db, mov):
@@ -160,6 +160,22 @@ def test_totais_contam_so_lancar(db, mov, titulos):  # noqa: F811
         {"prioridade": "alta", "quantidade": 2, "valor": 32000},
         {"prioridade": "media", "quantidade": 1, "valor": 1500},
     ]
+    # prioridade pedida sem item vem zerada, na ordem alta, media, baixa
+    r = _lista(db, prioridades=["baixa", "alta"])
+    assert [t.model_dump() for t in r.totais] == [
+        {"prioridade": "alta", "quantidade": 2, "valor": 32000},
+        {"prioridade": "baixa", "quantidade": 0, "valor": 0},
+    ]
+
+
+def test_rodada_vem_da_conciliacao_mesmo_com_lista_vazia(db, mov, engine):
+    assert _lista(db).conciliacao_rodada_em is None
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO operacao.conciliacao_rodadas (iniciada_em, qualidade)"
+                       " VALUES (:r, '{}')"), {"r": RODADA})
+    r = _lista(db)
+    assert r.lancar == [] and r.talvez_lancadas == []
+    assert r.conciliacao_rodada_em == RODADA
 
 
 # ─────────────────────────────────────────────── rota

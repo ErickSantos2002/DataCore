@@ -62,7 +62,7 @@ class BancoParado(BaseModel):
 class LancarNoTiny(BaseModel):
     lancar: List[SaidaSemConta]            # sem título provável
     talvez_lancadas: List[SaidaSemConta]   # com título provável: conferir antes de lançar
-    totais: List[TotalDaPrioridade]        # só de `lancar`, ordem alta, media, baixa
+    totais: List[TotalDaPrioridade]        # só de `lancar`, uma por prioridade pedida (alta, media, baixa)
     conciliacao_rodada_em: Optional[datetime]
     bancos_parados: List[BancoParado]
 
@@ -115,14 +115,18 @@ def lancar_no_tiny(db: Session, *, prioridades: list[str], semana: Optional[date
         else:
             lancar.append(SaidaSemConta(**d))
 
+    # Uma linha por prioridade pedida, zerada se não tem item: a tela não deduz ausência.
     totais = []
     for p in PRIORIDADES:
+        if p not in prioridades:
+            continue
         da_prioridade = [s for s in lancar if s.prioridade == p]
-        if da_prioridade:
-            totais.append(TotalDaPrioridade(prioridade=p, quantidade=len(da_prioridade),
-                                            valor=round(sum(s.valor for s in da_prioridade), 2)))
+        totais.append(TotalDaPrioridade(prioridade=p, quantidade=len(da_prioridade),
+                                        valor=round(sum(s.valor for s in da_prioridade), 2)))
 
-    rodada_em = db.execute(text("SELECT max(conciliacao_rodada_em) FROM gold.banco_sem_tiny")).scalar()
+    # Da conciliação, não do gold: com a lista vazia ("nada para lançar") a data segue lá.
+    rodada_em = db.execute(text(
+        "SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas")).scalar()
     parados = db.execute(SQL_BANCOS_PARADOS, {"dias": DIAS_BANCO_PARADO}).mappings().all()
     return LancarNoTiny(lancar=lancar, talvez_lancadas=talvez, totais=totais,
                         conciliacao_rodada_em=rodada_em,

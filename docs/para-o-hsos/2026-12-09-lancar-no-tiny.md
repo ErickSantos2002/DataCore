@@ -22,9 +22,9 @@ HS.OS junto das outras rotas de `/contas_pagar/`.
 - `lancar[]` — saídas sem título provável: **lançar no Tiny**.
 - `talvez_lancadas[]` — saídas com título provável: a conta talvez já esteja no Tiny;
   **conferir** antes de lançar de novo.
-- `totais[]` — `prioridade`, `quantidade`, `valor`, **só de `lancar`**, na ordem alta,
-  media, baixa (prioridade sem item não aparece).
-- `conciliacao_rodada_em` — de quando é a conciliação que a lista reflete.
+- `totais[]` — `prioridade`, `quantidade`, `valor`, **só de `lancar`**: uma linha por
+  prioridade pedida, na ordem alta, media, baixa — zerada quando não há item.
+- `conciliacao_rodada_em` — a última rodada da conciliação (vem mesmo com a lista vazia).
 - `bancos_parados[]` — `banco`, `atualizado_em`: banco que a Pluggy não atualiza há mais
   de 3 dias (ou nunca).
 
