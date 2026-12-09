@@ -23,7 +23,17 @@ from sqlalchemy.orm import Session
 # tentativas (~10 min) depois de esperar uma carga agendada terminar (~6 min).
 ABANDONO = "1 hour"
 
-_COLUNAS = "id, pedido_em, pedido_por, iniciado_em, concluido_em, resultado, detalhe"
+# `completa` = botão "Atualizar dados agora"; `baixas_receber` = botão de puxar baixas.
+# Cada tipo tem a própria fila: um pedido aberto por tipo (migration 022).
+TIPOS = ("completa", "baixas_receber")
+
+_COLUNAS = ("id, pedido_em, pedido_por, iniciado_em, concluido_em, resultado, detalhe, "
+            "tipo")
+
+
+def _validar_tipo(tipo: str) -> None:
+    if tipo not in TIPOS:
+        raise ValueError(f"tipo de pedido inválido: {tipo!r}")
 
 
 class PedidoEmAndamento(Exception):
@@ -43,40 +53,46 @@ def _abandonar_velhos(db: Session) -> None:
     ))
 
 
-def ultimo(db: Session) -> Optional[dict[str, Any]]:
+def ultimo(db: Session, tipo: str = "completa") -> Optional[dict[str, Any]]:
+    _validar_tipo(tipo)
     linha = db.execute(text(
-        f"SELECT {_COLUNAS} FROM operacao.pedidos_atualizacao ORDER BY id DESC LIMIT 1"
-    )).mappings().first()
+        f"SELECT {_COLUNAS} FROM operacao.pedidos_atualizacao"
+        " WHERE tipo = :tipo ORDER BY id DESC LIMIT 1"
+    ), {"tipo": tipo}).mappings().first()
     return dict(linha) if linha else None
 
 
-def pedir(db: Session, usuario: str) -> dict[str, Any]:
-    """Grava um pedido novo. Se já houver um aberto, levanta `PedidoEmAndamento`."""
+def pedir(db: Session, usuario: str, tipo: str = "completa") -> dict[str, Any]:
+    """Grava um pedido novo. Se já houver um aberto do mesmo tipo, levanta
+    `PedidoEmAndamento`."""
+    _validar_tipo(tipo)
     _abandonar_velhos(db)
     db.commit()
     try:
         linha = db.execute(text(
-            "INSERT INTO operacao.pedidos_atualizacao (pedido_por) VALUES (:usuario)"
-            f" RETURNING {_COLUNAS}"
-        ), {"usuario": usuario}).mappings().one()
+            "INSERT INTO operacao.pedidos_atualizacao (pedido_por, tipo)"
+            f" VALUES (:usuario, :tipo) RETURNING {_COLUNAS}"
+        ), {"usuario": usuario, "tipo": tipo}).mappings().one()
         db.commit()
     except IntegrityError:
         # O índice único parcial é quem garante "um por vez", não um SELECT antes do
         # INSERT: dois cliques simultâneos passariam os dois pelo SELECT.
         db.rollback()
-        raise PedidoEmAndamento(ultimo(db))
+        raise PedidoEmAndamento(ultimo(db, tipo))
     return dict(linha)
 
 
-def pegar(db: Session) -> Optional[int]:
-    """Marca o pedido pendente como iniciado e devolve o id; None se não houver."""
+def pegar(db: Session, tipo: str = "completa") -> Optional[int]:
+    """Marca o pedido pendente do tipo como iniciado e devolve o id; None se não houver."""
+    _validar_tipo(tipo)
     pedido_id = db.execute(text(
         "UPDATE operacao.pedidos_atualizacao SET iniciado_em = now()"
         " WHERE id = (SELECT id FROM operacao.pedidos_atualizacao"
         "              WHERE iniciado_em IS NULL AND concluido_em IS NULL"
+        "                AND tipo = :tipo"
         "              ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)"
         " RETURNING id"
-    )).scalar()
+    ), {"tipo": tipo}).scalar()
     db.commit()
     return pedido_id
 

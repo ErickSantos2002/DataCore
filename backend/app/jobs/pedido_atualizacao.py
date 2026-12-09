@@ -2,6 +2,8 @@
 
     python -m app.jobs.pedido_atualizacao pegar
         imprime o id do pedido pendente (e o marca como iniciado); nada se não houver
+    python -m app.jobs.pedido_atualizacao pegar --tipo baixas_receber
+        idem, para a fila de baixas (o padrão é `completa`)
     python -m app.jobs.pedido_atualizacao concluir 42 sucesso
     python -m app.jobs.pedido_atualizacao concluir 42 falha "importar_nfse saiu com 1"
 
@@ -20,7 +22,8 @@ from app.services import pedidos_atualizacao
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Fila do botão de atualização manual.")
     sub = p.add_subparsers(dest="acao", required=True)
-    sub.add_parser("pegar")
+    g = sub.add_parser("pegar")
+    g.add_argument("--tipo", choices=pedidos_atualizacao.TIPOS, default="completa")
     c = sub.add_parser("concluir")
     c.add_argument("id", type=int)
     c.add_argument("resultado", choices=["sucesso", "falha"])
@@ -30,7 +33,7 @@ def main(argv=None) -> int:
     db = SessionLocal()
     try:
         if args.acao == "pegar":
-            pedido_id = pedidos_atualizacao.pegar(db)
+            pedido_id = pedidos_atualizacao.pegar(db, args.tipo)
             if pedido_id is not None:
                 print(pedido_id)
         else:

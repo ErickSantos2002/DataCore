@@ -9,7 +9,7 @@ URL = "/operacao/atualizacao-manual"
 
 @pytest.fixture(scope="module", autouse=True)
 def schema_operacao(engine):
-    """Aplica a migration 012 de verdade — o índice de "um por vez" é parte do contrato."""
+    """Aplica as migrations 012 e 022 de verdade — o índice de "um por vez" é parte do contrato."""
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS operacao CASCADE"))
         conn.execute(text("CREATE SCHEMA operacao"))
@@ -21,11 +21,11 @@ def schema_operacao(engine):
             " THEN CREATE ROLE dbt; END IF;"
             " END $$"
         ))
-    sql = (RAIZ / "migrations" / "012_pedidos_de_atualizacao.sql").read_text()
     raw = engine.raw_connection()
     try:
-        raw.cursor().execute(sql)
-        raw.commit()
+        for nome in ("012_pedidos_de_atualizacao.sql", "022_pedidos_por_tipo.sql"):
+            raw.cursor().execute((RAIZ / "migrations" / nome).read_text())
+            raw.commit()
     finally:
         raw.close()
 
@@ -34,6 +34,16 @@ def schema_operacao(engine):
 def fila_vazia(engine):
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE operacao.pedidos_atualizacao RESTART IDENTITY"))
+
+
+@pytest.fixture
+def db():
+    from app.models.database import SessionLocal
+    sessao = SessionLocal()
+    try:
+        yield sessao
+    finally:
+        sessao.close()
 
 
 def _fila(*args):
@@ -110,3 +120,47 @@ def test_pedido_esquecido_nao_trava_a_fila(client, admin, engine):
             "SELECT resultado FROM operacao.pedidos_atualizacao WHERE id = :id"
         ), {"id": antigo["id"]}).scalar_one()
     assert resultado == "abandonado"
+
+
+# --- tipos de pedido (022) ---------------------------------------------------
+
+def test_um_aberto_por_tipo(db):
+    from app.services import pedidos_atualizacao as fila
+    fila.pedir(db, "a", "completa")
+    fila.pedir(db, "b", "baixas_receber")
+    with pytest.raises(fila.PedidoEmAndamento) as e:
+        fila.pedir(db, "c", "baixas_receber")
+    assert e.value.pedido["tipo"] == "baixas_receber"
+
+
+def test_pegar_so_do_tipo(db):
+    from app.services import pedidos_atualizacao as fila
+    pedido = fila.pedir(db, "a", "baixas_receber")
+    assert fila.pegar(db) is None
+    assert fila.pegar(db, "baixas_receber") == pedido["id"]
+
+
+def test_ultimo_por_tipo(db):
+    from app.services import pedidos_atualizacao as fila
+    fila.pedir(db, "a", "baixas_receber")
+    assert fila.ultimo(db) is None
+    assert fila.ultimo(db, "baixas_receber")["tipo"] == "baixas_receber"
+
+
+def test_cli_pegar_tipo(db, capsys):
+    from app.services import pedidos_atualizacao as fila
+    pedido = fila.pedir(db, "a", "baixas_receber")
+    _fila("pegar", "--tipo", "baixas_receber")
+    assert capsys.readouterr().out.strip() == str(pedido["id"])
+
+
+def test_rota_existente_so_completa(client, admin, db):
+    from app.services import pedidos_atualizacao as fila
+    fila.pedir(db, "a", "baixas_receber")
+    assert client.get(URL, headers=admin.headers).json() is None
+
+
+def test_tipo_invalido(db):
+    from app.services import pedidos_atualizacao as fila
+    with pytest.raises(ValueError):
+        fila.pedir(db, "a", "outro")

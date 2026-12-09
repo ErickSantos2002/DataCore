@@ -228,6 +228,7 @@ class PedidoDeAtualizacao(BaseModel):
     id: int
     pedido_em: Any
     pedido_por: str
+    tipo: str = "completa"
     iniciado_em: Optional[Any] = None
     concluido_em: Optional[Any] = None
     resultado: Optional[str] = None
