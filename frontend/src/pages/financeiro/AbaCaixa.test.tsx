@@ -154,6 +154,32 @@ describe("AbaCaixa", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/abaixo do mínimo/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /semanas/i }));
+    expect(
+      await screen.findByText("Fluxo acumulado provável"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Fluxo acumulado pessimista")).toBeInTheDocument();
+    expect(screen.queryByText("Saldo provável")).not.toBeInTheDocument();
+  });
+
+  it("mostra quando o saldo foi lido e a confiança de cada semana", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue({
+      ...PROJECAO,
+      semanas: [
+        { ...semana(0, "2026-12-07"), confianca: "alta" },
+        semana(1, "2026-12-14"),
+      ],
+    });
+    render(<AbaCaixa />);
+    expect(
+      await screen.findByText("lido 09/12 09:00 · Itaú, Santander"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /semanas/i }));
+    expect(await screen.findByText("Confiança")).toBeInTheDocument();
+    const linhas = screen.getAllByRole("row");
+    expect(linhas[1]).toHaveTextContent("alta");
+    expect(linhas[2]).toHaveTextContent("—");
+    expect(screen.getByText("Saldo provável")).toBeInTheDocument();
   });
 
   it("erro de rede vira Alert", async () => {
@@ -246,7 +272,7 @@ describe("AlertasDeSaida", () => {
     expect(await screen.findByText("1 alto · 2 médios")).toBeInTheDocument();
   });
 
-  it("cada linha mostra gravidade, data, valor, banco e a explicação", async () => {
+  it("cada linha mostra gravidade, data, valor, contraparte, banco e a explicação", async () => {
     render(<AbaCaixa />);
     await screen.findByText("Explicação inteira do alerta a1");
     const linhas = screen.getAllByRole("row");
@@ -258,6 +284,7 @@ describe("AlertasDeSaida", () => {
     expect(primeira.textContent!.replace(/\s/g, " ")).toContain(
       moeda(12345.67),
     );
+    expect(primeira).toHaveTextContent("Fornecedora Exemplo Ltda");
     expect(primeira).toHaveTextContent("Itaú");
     expect(primeira).toHaveTextContent("Explicação inteira do alerta a1");
     expect(linhas[3]).toHaveTextContent("Média");

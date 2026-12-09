@@ -45,6 +45,10 @@ function horaDoDbt(iso: string): string {
   return `${hora} de ${dia}`;
 }
 
+function moedaOuTraco(v: number | null): string {
+  return v === null ? "—" : formatarMoeda(v);
+}
+
 /** O bloco de cima da aba: vai faltar dinheiro nas próximas semanas? */
 export default function BlocoDoCaixa({
   projecao,
@@ -59,6 +63,12 @@ export default function BlocoDoCaixa({
     ? textoDoMinimo(projecao.semana_abaixo_do_piso, semanas)
     : null;
   const piso = saldo?.piso_sugerido ?? null;
+  const lidoEm = [
+    saldo?.saldo_lido_em ? `lido ${diaEHora(saldo.saldo_lido_em)}` : null,
+    saldo?.bancos_somados ?? null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const agora = new Date();
   const pontos = pontosDoGrafico(semanas, comSaldo);
 
@@ -82,6 +92,9 @@ export default function BlocoDoCaixa({
             <p className="text-base">
               {saldo?.saldo_motivo ?? "Saldo de hoje indisponível"}
             </p>
+          )}
+          {comSaldo && lidoEm && (
+            <p className="text-xs text-conteudo-muted">{lidoEm}</p>
           )}
         </div>
         {comSaldo && piso !== null && (
@@ -127,7 +140,10 @@ export default function BlocoDoCaixa({
 
       <ResponsiveContainer width="100%" height={ALTURA_DO_GRAFICO}>
         <LineChart data={pontos}>
-          <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.grid.stroke} />
+          <CartesianGrid
+            strokeDasharray="3 3"
+            stroke={chartTheme.grid.stroke}
+          />
           <XAxis
             dataKey="rotulo"
             tick={{ fill: chartTheme.axis.stroke, fontSize: 12 }}
@@ -140,7 +156,10 @@ export default function BlocoDoCaixa({
           <Tooltip
             contentStyle={chartTheme.tooltip}
             itemStyle={chartTheme.tooltipItem}
-            formatter={(v: number, nome: string) => [formatarMoeda(v), nome]}
+            formatter={(v, nome) => [
+              typeof v === "number" ? formatarMoeda(v) : "—",
+              String(nome),
+            ]}
           />
           <Legend />
           {comSaldo && piso !== null && (
@@ -179,7 +198,7 @@ export default function BlocoDoCaixa({
 
       <button
         type="button"
-        className="mt-4 text-sm font-medium text-primary-600 hover:underline"
+        className="mt-4 rounded text-sm font-medium text-primary-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         aria-expanded={tabelaAberta}
         onClick={() => setTabelaAberta((a) => !a)}
       >
@@ -192,8 +211,13 @@ export default function BlocoDoCaixa({
               <TableHeaderCell>Semana de</TableHeaderCell>
               <TableHeaderCell>Entra</TableHeaderCell>
               <TableHeaderCell>Sai</TableHeaderCell>
-              <TableHeaderCell>Saldo provável</TableHeaderCell>
-              <TableHeaderCell>Saldo pessimista</TableHeaderCell>
+              <TableHeaderCell>
+                {comSaldo ? "Saldo provável" : "Fluxo acumulado provável"}
+              </TableHeaderCell>
+              <TableHeaderCell>
+                {comSaldo ? "Saldo pessimista" : "Fluxo acumulado pessimista"}
+              </TableHeaderCell>
+              <TableHeaderCell>Confiança</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -202,8 +226,9 @@ export default function BlocoDoCaixa({
                 <TableCell>{diaEMes(s.inicio_semana)}</TableCell>
                 <TableCell>{formatarMoeda(s.entrada_total)}</TableCell>
                 <TableCell>{formatarMoeda(s.saida_total)}</TableCell>
-                <TableCell>{formatarMoeda(pontos[i].provavel)}</TableCell>
-                <TableCell>{formatarMoeda(pontos[i].pessimista)}</TableCell>
+                <TableCell>{moedaOuTraco(pontos[i].provavel)}</TableCell>
+                <TableCell>{moedaOuTraco(pontos[i].pessimista)}</TableCell>
+                <TableCell>{s.confianca ?? "—"}</TableCell>
               </TableRow>
             ))}
           </TableBody>

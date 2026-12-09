@@ -64,9 +64,7 @@ export interface AlertasDeSaida {
 }
 
 export async function fetchProjecaoDoCaixa(): Promise<ProjecaoDoCaixa> {
-  const resposta = await api.get<ProjecaoDoCaixa>(
-    "/financeiro/caixa/projecao",
-  );
+  const resposta = await api.get<ProjecaoDoCaixa>("/financeiro/caixa/projecao");
   return resposta.data;
 }
 

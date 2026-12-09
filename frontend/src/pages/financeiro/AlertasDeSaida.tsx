@@ -34,7 +34,9 @@ export default function AlertasDeSaida({
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const visiveis =
-    filtro === "altas" ? alertas.filter((a) => a.gravidade === "alta") : alertas;
+    filtro === "altas"
+      ? alertas.filter((a) => a.gravidade === "alta")
+      : alertas;
 
   return (
     <Card>
@@ -73,6 +75,7 @@ export default function AlertasDeSaida({
               <TableHeaderCell>Gravidade</TableHeaderCell>
               <TableHeaderCell>Data</TableHeaderCell>
               <TableHeaderCell>Valor</TableHeaderCell>
+              <TableHeaderCell>Contraparte</TableHeaderCell>
               <TableHeaderCell>Banco</TableHeaderCell>
               <TableHeaderCell>O que chamou atenção</TableHeaderCell>
             </TableRow>
@@ -81,12 +84,15 @@ export default function AlertasDeSaida({
             {visiveis.map((a) => (
               <TableRow key={a.alerta_id}>
                 <TableCell>
-                  <Badge variant={a.gravidade === "alta" ? "danger" : "warning"}>
+                  <Badge
+                    variant={a.gravidade === "alta" ? "danger" : "warning"}
+                  >
                     {a.gravidade === "alta" ? "Alta" : "Média"}
                   </Badge>
                 </TableCell>
                 <TableCell>{diaEMes(a.data)}</TableCell>
                 <TableCell>{formatarMoeda(a.valor)}</TableCell>
+                <TableCell>{a.contraparte_nome ?? "—"}</TableCell>
                 <TableCell>{a.banco ?? "—"}</TableCell>
                 <TableCell>{a.explicacao}</TableCell>
               </TableRow>

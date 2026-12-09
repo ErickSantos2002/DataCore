@@ -63,4 +63,14 @@ describe("pontosDoGrafico", () => {
       { rotulo: "14/12", provavel: 101, pessimista: 51 },
     ]);
   });
+  it("saldo projetado nulo fica nulo (lacuna no gráfico)", () => {
+    const s = {
+      ...SEMANAS[0],
+      saldo_projetado: null,
+      saldo_projetado_conservador: null,
+    };
+    expect(pontosDoGrafico([s], true)).toEqual([
+      { rotulo: "07/12", provavel: null, pessimista: null },
+    ]);
+  });
 });

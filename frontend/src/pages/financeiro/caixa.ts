@@ -32,8 +32,8 @@ export function naoLidoHoje(atualizadoEm: string | null, agora: Date): boolean {
 
 export interface PontoDoCaixa {
   rotulo: string;
-  provavel: number;
-  pessimista: number;
+  provavel: number | null;
+  pessimista: number | null;
 }
 
 /** Com saldo, o gráfico traça o saldo projetado; sem saldo, só o fluxo somado. */
@@ -43,9 +43,9 @@ export function pontosDoGrafico(
 ): PontoDoCaixa[] {
   return semanas.map((s) => ({
     rotulo: diaEMes(s.inicio_semana),
-    provavel: comSaldo ? (s.saldo_projetado ?? 0) : s.fluxo_acumulado,
+    provavel: comSaldo ? s.saldo_projetado : s.fluxo_acumulado,
     pessimista: comSaldo
-      ? (s.saldo_projetado_conservador ?? 0)
+      ? s.saldo_projetado_conservador
       : s.fluxo_acumulado_conservador,
   }));
 }
