@@ -13,6 +13,7 @@ from app.core.contas_agregado import (
     pagina_de_contas,
     resumo_de_contas,
 )
+from app.core.lancar_no_tiny import PRIORIDADES, LancarNoTiny, lancar_no_tiny
 from app.core.paginacao import Pagina, limite_query, offset_query, paginar
 
 from app.models.contas_pagar import ContasPagar as ContasPagarModel
@@ -190,3 +191,33 @@ def pagina_contas_pagar(
         prazo=prazo,
         colunas_extras=["ocorrencia"],
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Lançar no Tiny: o que saiu do banco e não tem conta a pagar
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@router.get("/lancar-no-tiny", dependencies=[Depends(acesso.FINANCEIRO)], response_model=LancarNoTiny)
+def lancar_no_tiny_contas_pagar(
+    prioridade: List[str] = Query(
+        ["alta", "media"], description="Prioridades (repetível): `alta`, `media`, `baixa`"
+    ),
+    semana: Optional[date] = Query(
+        None, description="Qualquer dia da semana (segunda a domingo) a recortar"
+    ),
+    db: Session = Depends(get_db),
+):
+    """Saídas do banco desde 01/10/2026 sem conta no Tiny, com a categoria sugerida.
+
+    As que têm título provável vão em `talvez_lancadas` (conferir antes de lançar). A
+    lista esvazia sozinha quando a conta entra no Tiny e a conciliação roda.
+    `bancos_parados` avisa banco que a Pluggy não atualiza há mais de 3 dias.
+    """
+    invalidas = [p for p in prioridade if p not in PRIORIDADES]
+    if invalidas:
+        raise HTTPException(
+            status_code=422,
+            detail=f"`prioridade` deve ser uma de: {', '.join(PRIORIDADES)}.",
+        )
+    return lancar_no_tiny(db, prioridades=prioridade, semana=semana)
