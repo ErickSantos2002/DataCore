@@ -20,6 +20,12 @@ _n = count(1)
 def conciliacao_pronta(engine, migration_018):  # noqa: F811
     """Tabelas da Pluggy (018) e da conciliação (019), vazias. Não mexe nos títulos."""
     _aplicar(engine, "019_conciliacao.sql")
+    # `pagos-no-banco` lê `fim`/`contagens` (frescor do Tiny); a `execucoes_job` dos testes
+    # costuma ser só o esqueleto com `id`, criado para copiar o dono nas migrations.
+    with engine.begin() as c:
+        for coluna, tipo in (("job", "text"), ("fim", "timestamptz"), ("resultado", "text"),
+                             ("contagens", "jsonb NOT NULL DEFAULT '{}'::jsonb")):
+            c.execute(text(f"ALTER TABLE operacao.execucoes_job ADD COLUMN IF NOT EXISTS {coluna} {tipo}"))
     limpar_conciliacao(engine)
 
 

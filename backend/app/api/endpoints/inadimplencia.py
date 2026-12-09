@@ -21,7 +21,8 @@ from app.core.paginacao import limite_query, offset_query
 from app.core.security import DIRETORIA_IDS, PAPEIS_FINANCEIRO, exigir_papeis
 from app.models.database import SessionLocal
 from app.models.usuario import Usuario
-from app.services import anexos, cobranca
+from app.api.endpoints.operacao import PedidoDeAtualizacao
+from app.services import anexos, cobranca, pedidos_atualizacao
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +118,27 @@ def pagos_no_banco(usuario: Usuario = Depends(FINANCEIRO), db: Session = Depends
     """Títulos pagos no banco e ainda abertos no Tiny (a lista de baixas). Os campos de
     gestão (critério, extrato, rodada) só vão para a diretoria."""
     return consultas.pagos_no_banco(db, hoje_na_empresa(), diretoria=usuario.id in DIRETORIA_IDS)
+
+
+@router.post("/puxar-baixas", response_model=PedidoDeAtualizacao, status_code=202)
+def puxar_baixas(usuario: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
+    """Pede à VPS que releia o contas a receber no Tiny (as baixas dadas por lá). Só grava
+    o pedido (202); a leitura roda no timer da fila e a tela acompanha pelo GET. Não entra
+    na lista do agente. Com um pedido do mesmo tipo aberto, 409 com ele no corpo."""
+    try:
+        return pedidos_atualizacao.pedir(db, usuario.username, tipo="baixas_receber")
+    except pedidos_atualizacao.PedidoEmAndamento as aberto:
+        raise HTTPException(status_code=409, detail={
+            "mensagem": "Já existe uma leitura de baixas em andamento.",
+            "pedido": PedidoDeAtualizacao(**aberto.pedido).model_dump(mode="json")
+            if aberto.pedido else None,
+        })
+
+
+@router.get("/puxar-baixas", response_model=Optional[PedidoDeAtualizacao])
+def ultimo_puxar_baixas(_u: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
+    """O pedido mais recente de baixas, aberto ou não; `null` se o botão nunca foi usado."""
+    return pedidos_atualizacao.ultimo(db, tipo="baixas_receber")
 
 
 @router.get("/fila-do-dia", response_model=consultas.FilaDoDia)

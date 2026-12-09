@@ -201,3 +201,55 @@ def test_indicadores_periodo_invalido_422(client, financeiro, params):
     r = client.get("/inadimplencia/indicadores", params=params, headers=financeiro.headers)
     assert r.status_code == 422
     assert isinstance(r.json()["detail"], str)
+
+
+# ───────────────────────────────────────────── puxar baixas do Tiny (onda 1.3)
+
+URL_PUXAR = "/inadimplencia/puxar-baixas"
+
+
+@pytest.fixture
+def fila(engine):
+    """A fila `operacao.pedidos_atualizacao` com as migrations 012 e 022 de verdade, vazia."""
+    with engine.begin() as conn:
+        conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        conn.execute(text("DROP TABLE IF EXISTS operacao.pedidos_atualizacao"))
+        conn.execute(text(
+            "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"
+            " THEN CREATE ROLE dbt; END IF; END $$"))
+    rodar_migracao(engine, "012_pedidos_de_atualizacao.sql")
+    rodar_migracao(engine, "022_pedidos_por_tipo.sql")
+
+
+def test_puxar_baixas_cria_pedido(client, financeiro, fila):
+    r = client.post(URL_PUXAR, headers=financeiro.headers)
+    assert r.status_code == 202, r.text
+    assert r.json()["tipo"] == "baixas_receber" and r.json()["pedido_por"] == "ana"
+    r2 = client.post(URL_PUXAR, headers=financeiro.headers)
+    assert r2.status_code == 409
+    assert r2.json()["detail"]["pedido"]["id"] == r.json()["id"]
+    atual = client.get(URL_PUXAR, headers=financeiro.headers).json()
+    assert atual["id"] == r.json()["id"] and atual["resultado"] is None
+
+
+def test_puxar_baixas_sem_pedido_devolve_null(client, financeiro, fila):
+    r = client.get(URL_PUXAR, headers=financeiro.headers)
+    assert r.status_code == 200 and r.json() is None
+
+
+def test_puxar_baixas_nao_trava_completa(client, financeiro, admin, fila):
+    assert client.post(URL_PUXAR, headers=financeiro.headers).status_code == 202
+    r = client.post("/operacao/atualizacao-manual", headers=admin.headers)
+    assert r.status_code == 202 and r.json()["tipo"] == "completa"
+
+
+def test_puxar_baixas_papel(client, comum, fila):
+    assert client.post(URL_PUXAR, headers=comum.headers).status_code == 403
+    assert client.get(URL_PUXAR, headers=comum.headers).status_code == 403
+    assert client.post(URL_PUXAR).status_code == 401
+
+
+def test_puxar_baixas_fora_do_alcance_do_agente():
+    from app.core.security import ROTAS_DO_AGENTE
+    assert URL_PUXAR not in ROTAS_DO_AGENTE

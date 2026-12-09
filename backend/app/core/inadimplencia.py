@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.lancar_no_tiny import DIAS_BANCO_PARADO, SQL_BANCOS_PARADOS, BancoParado
 from app.core.contas_agregado import (
     COLUNAS_DA_TELA,
     QUITADAS_A_RECEBER,
@@ -702,6 +703,7 @@ class TituloPagoNoBanco(BaseModel):
 class EstadoDaConciliacao(BaseModel):
     atualizada: bool
     rodada_em: Optional[datetime] = None   # só diretoria
+    bancos_parados: List[BancoParado] = []  # a Pluggy não os atualiza: a lista pode estar incompleta
 
 
 class PagosNoBanco(BaseModel):
@@ -709,6 +711,9 @@ class PagosNoBanco(BaseModel):
     quantidade: int
     valor: float
     conciliacao: EstadoDaConciliacao
+    # Fim da última leitura do contas a receber no Tiny que reconferiu os abertos
+    # (botão "Puxar baixas"); nulo se nunca houve. Ver `extrair_contas --so-reconferir`.
+    tiny_lido_em: Optional[datetime] = None
 
 
 # Todos os pagos no banco sem baixa no Tiny, vencidos ou não: é a lista de baixas do
@@ -730,6 +735,13 @@ SELECT t.id, t.cliente_nome AS cliente, t.cliente_cpf_cnpj AS documento,
 _CAMPOS_DA_GESTAO = ("criterio", "contraparte", "descricao", "valor_movimento")
 
 
+# `fim` e não `resultado`: a reconferência completa vale mesmo se o job falhou depois dela.
+SQL_TINY_LIDO_EM = """
+SELECT max(fim) FROM operacao.execucoes_job
+ WHERE job = 'extrair_contas' AND contagens ? 'receber: reconferida'
+"""
+
+
 def pagos_no_banco(db: Session, hoje: date, *, diretoria: bool) -> PagosNoBanco:
     """O card "Pago no banco, falta baixar no Tiny". O corte por papel é aqui, não na rota:
     o financeiro (operacional) só recebe o que usa para dar a baixa. Decisão de 08/12/2026."""
@@ -746,10 +758,14 @@ def pagos_no_banco(db: Session, hoje: date, *, diretoria: bool) -> PagosNoBanco:
     atualizada = bool(db.execute(text(
         "SELECT CAST(:r AS timestamptz) >= now() - make_interval(days => CAST(:f AS int))"),
         {"r": rodada_em, "f": FRESCOR_DA_CONCILIACAO_DIAS}).scalar()) if rodada_em else False
+    tiny_lido_em = db.execute(text(SQL_TINY_LIDO_EM)).scalar()
+    parados = db.execute(SQL_BANCOS_PARADOS, {"dias": DIAS_BANCO_PARADO}).mappings().all()
     return PagosNoBanco(
         titulos=titulos, quantidade=len(titulos), valor=sum(t.valor for t in titulos),
         conciliacao=EstadoDaConciliacao(atualizada=atualizada,
-                                        rodada_em=rodada_em if diretoria else None))
+                                        rodada_em=rodada_em if diretoria else None,
+                                        bancos_parados=[BancoParado(**p) for p in parados]),
+        tiny_lido_em=tiny_lido_em)
 
 
 # ─────────────────────────────────────────────────────────────── indicadores

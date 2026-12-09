@@ -4,6 +4,7 @@ Spec: docs/superpowers/specs/2026-12-08-cobranca-pela-conciliacao-design.md
 Dados fictícios — repo público.
 """
 from datetime import date, datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -246,7 +247,7 @@ def test_pagos_no_banco_financeiro_nao_recebe_campos_da_gestao(client, financeir
     assert t["id"] == tid and t["cliente"] == "Beta" and t["banco"] == "Santander"
     assert t["pago_em"] == str(HOJE - timedelta(days=35))
     assert all(t[c] is None for c in GESTAO)
-    assert j["conciliacao"] == {"atualizada": True, "rodada_em": None}
+    assert (j["conciliacao"]["atualizada"], j["conciliacao"]["rodada_em"]) == (True, None)
 
 
 def test_pagos_no_banco_diretoria_recebe_tudo(client, diretoria, contas, engine):
@@ -281,13 +282,13 @@ def test_rodada_velha_marca_desatualizada(client, diretoria, financeiro_operacio
     assert j["quantidade"] == 0 and j["conciliacao"]["atualizada"] is False
     assert j["conciliacao"]["rodada_em"] is not None
     jf = client.get(URL, headers=financeiro_operacional).json()
-    assert jf["conciliacao"] == {"atualizada": False, "rodada_em": None}
+    assert (jf["conciliacao"]["atualizada"], jf["conciliacao"]["rodada_em"]) == (False, None)
 
 
 def test_sem_rodada_nenhuma_e_desatualizada(client, diretoria):
     j = client.get(URL, headers=diretoria).json()
-    assert j == {"titulos": [], "quantidade": 0, "valor": 0,
-                 "conciliacao": {"atualizada": False, "rodada_em": None}}
+    assert j == {"titulos": [], "quantidade": 0, "valor": 0, "tiny_lido_em": None,
+                 "conciliacao": {"atualizada": False, "rodada_em": None, "bancos_parados": []}}
 
 
 def test_parcial_com_liquidacao_usa_a_data_do_banco_na_safra(db, contas, engine):
@@ -329,3 +330,50 @@ def test_lista_de_baixas_traz_cnpj_historico_e_nota(client, financeiro_operacion
     assert t["documento"] == DOC
     assert t["historico"] == "Ref. a NF nº 7751, Beta"
     assert t["nota"] == "NF 7751"
+
+
+# ─────────────────────────────────────── frescor da lista (onda 1.3)
+
+def _execucao(engine, *, fim, reconferida, resultado="sucesso", job="extrair_contas"):
+    contagens = '{"receber: reconferida": 1}' if reconferida else "{}"
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO operacao.execucoes_job (job, fim, resultado, contagens)"
+            " VALUES (:j, :f, :r, CAST(:c AS jsonb))"),
+            {"j": job, "f": fim, "r": resultado, "c": contagens})
+
+
+@pytest.fixture
+def sem_execucoes(engine):
+    _execucao(engine, fim=None, reconferida=False, job="__semente__")
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM operacao.execucoes_job"))
+
+
+def test_tiny_lido_em_e_a_ultima_reconferencia(client, financeiro_operacional, sem_execucoes, engine):
+    antiga = datetime(2026, 12, 8, 10, 0, tzinfo=timezone.utc)
+    _execucao(engine, fim=antiga, reconferida=True, resultado="falha")
+    _execucao(engine, fim=datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc), reconferida=False)
+    _execucao(engine, fim=datetime(2026, 12, 9, 11, 0, tzinfo=timezone.utc), reconferida=True, job="outro")
+    j = client.get(URL, headers=financeiro_operacional).json()
+    assert datetime.fromisoformat(j["tiny_lido_em"]) == antiga
+
+
+def test_tiny_lido_em_nulo_sem_reconferencia(client, financeiro_operacional, sem_execucoes, engine):
+    _execucao(engine, fim=datetime(2026, 12, 9, 10, 0, tzinfo=timezone.utc), reconferida=False)
+    assert client.get(URL, headers=financeiro_operacional).json()["tiny_lido_em"] is None
+
+
+def test_bancos_parados_no_estado(client, financeiro_operacional, sem_execucoes, engine):
+    agora = datetime.now(timezone.utc)
+    with engine.begin() as c:
+        for banco, quando in [("Santander", agora - timedelta(days=5)), ("Itaú", agora - timedelta(days=1))]:
+            iid = str(uuid4())
+            c.execute(text(
+                "INSERT INTO operacao.pluggy_itens (item_id, banco, status, atualizado_na_pluggy)"
+                " VALUES (:i, :b, 'UPDATED', :a)"), {"i": iid, "b": banco, "a": quando})
+            c.execute(text(
+                "INSERT INTO operacao.pluggy_contas (conta_id, item_id, nome, tipo, saldo)"
+                " VALUES (:c, :i, 'Conta', 'BANK', 0)"), {"c": f"c-{iid}", "i": iid})
+    j = client.get(URL, headers=financeiro_operacional).json()
+    assert [b["banco"] for b in j["conciliacao"]["bancos_parados"]] == ["Santander"]
