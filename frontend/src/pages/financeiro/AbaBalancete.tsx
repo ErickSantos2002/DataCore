@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Bar,
   BarChart,
@@ -12,6 +13,7 @@ import {
 import {
   Card,
   CardTitle,
+  RadioGroup,
   Table,
   TableBody,
   TableCell,
@@ -25,6 +27,7 @@ import {
   useTemaDoGrafico,
 } from "../../design-system/chartTheme";
 import { formatarDinheiroAbreviado } from "../../lib/dinheiro";
+import { BalancetePeloBanco } from "./BalancetePeloBanco";
 import { SeletorDeAno } from "./SeletorDeAno";
 import {
   GRUPOS_DE_CATEGORIA,
@@ -74,6 +77,31 @@ function rotuloDaLinha(chave: string): string {
  * balancete fechava com um valor que nada explicava.
  */
 export function AbaBalancete({ ano, onAno, balancete }: AbaBalanceteProps) {
+  const [visao, setVisao] = useState<"competencia" | "banco">("competencia");
+  return (
+    <div className="flex flex-col gap-4">
+      <Card>
+        <RadioGroup
+          name="visao-do-balancete"
+          direction="row"
+          value={visao}
+          onChange={(v) => setVisao(v as "competencia" | "banco")}
+          options={[
+            { value: "competencia", label: "Competência" },
+            { value: "banco", label: "Pelo banco" },
+          ]}
+        />
+      </Card>
+      {visao === "banco" ? (
+        <BalancetePeloBanco ano={ano} onAno={onAno} />
+      ) : (
+        <BalanceteDeCompetencia ano={ano} onAno={onAno} balancete={balancete} />
+      )}
+    </div>
+  );
+}
+
+function BalanceteDeCompetencia({ ano, onAno, balancete }: AbaBalanceteProps) {
   useTemaDoGrafico();
   return (
     <div className="flex flex-col gap-4">

@@ -64,6 +64,35 @@ export const GRUPOS_DE_CATEGORIA: Record<string, string> = {
   "12": "12 - RECEITAS - SERVIÇO",
 };
 
+/** Rótulo das linhas do balancete pelo banco (`linha_dre` do gold do caixa). */
+export const ROTULO_DA_LINHA_DO_BANCO: Record<string, string> = {
+  recebimento_de_clientes: "Recebimento de clientes",
+  aplicacao_financeira: "Aplicação financeira",
+  cartao: "Cartão",
+  estorno: "Estorno",
+  sem_classificacao: "Sem classificação",
+  amortizacao_de_divida: "Amortização de dívida",
+  dividendos: "Dividendos",
+  encargos_da_folha: "Encargos da folha",
+  equipamentos: "Equipamentos",
+  gerais: "Gerais",
+  importacao: "Importação",
+  impostos: "Impostos",
+  impostos_sobre_lucro: "Impostos sobre o lucro",
+  impostos_sobre_venda: "Impostos sobre a venda",
+  materiais: "Materiais",
+  outros_tributos_diretos: "Outros tributos diretos",
+  pessoal: "Pessoal",
+  sede: "Sede",
+  servicos_de_apoio: "Serviços de apoio",
+  tarifas_bancarias: "Tarifas bancárias",
+};
+
+/** Chave desconhecida vira ela mesma, com espaço no lugar do `_`. */
+export function rotuloDaLinhaDoBanco(chave: string): string {
+  return ROTULO_DA_LINHA_DO_BANCO[chave] ?? chave.replace(/_/g, " ");
+}
+
 /** Rótulo das duas linhas de entrada, que não vêm do plano de contas. */
 export const ROTULO_DE_ENTRADA: Record<string, string> = {
   vendas: "RECEITAS - VENDAS",
