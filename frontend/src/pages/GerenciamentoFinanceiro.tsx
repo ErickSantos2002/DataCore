@@ -11,7 +11,7 @@ import {
 } from "../design-system/ui";
 import { useContasPagar } from "../context/ContasPagarContext";
 import AbaCentroCusto from "./financeiro/AbaCentroCusto";
-import AbaBancos from "./financeiro/AbaBancos";
+import AbaBancos, { type FiltroInicialDoExtrato } from "./financeiro/AbaBancos";
 import AbaCaixa from "./financeiro/AbaCaixa";
 import AbaConciliacao from "./financeiro/AbaConciliacao";
 import AbaMeta from "./financeiro/AbaMeta";
@@ -31,6 +31,7 @@ import {
   type Ano,
   type TipoDeReceita,
 } from "./financeiro/financeiro";
+import type { AlertaDeSaida } from "../services/caixa";
 import { useFaturamento } from "./financeiro/useFaturamento";
 
 /** As abas da tela, na ordem em que aparecem. */
@@ -94,6 +95,25 @@ const GerenciamentoFinanceiro: React.FC = () => {
   const [tipo, setTipo] = useState<TipoDeReceita>("combinado");
   const [anoBalancete, setAnoBalancete] = useState<number>(2026);
   const [anoCentro, setAnoCentro] = useState(2025);
+  // Filtro com que o extrato abre ao vir de um alerta do Caixa; `chave` muda a
+  // cada clique para a aba Bancos remontar com o filtro novo.
+  const [filtroDoExtrato, setFiltroDoExtrato] = useState<{
+    chave: number;
+    filtro?: FiltroInicialDoExtrato;
+  }>({ chave: 0 });
+
+  function verNoExtrato(alerta: AlertaDeSaida) {
+    setFiltroDoExtrato((atual) => ({
+      chave: atual.chave + 1,
+      filtro: {
+        de: alerta.data,
+        ate: alerta.data,
+        ...(alerta.contraparte_nome ? { busca: alerta.contraparte_nome } : {}),
+        ...(alerta.banco ? { banco: alerta.banco } : {}),
+      },
+    }));
+    setAbaAtiva("bancos");
+  }
 
   const total = useMemo(
     () => combinarPorTipo(tipo, vendasPorAnoMes, servicosPorAnoMes),
@@ -227,7 +247,10 @@ const GerenciamentoFinanceiro: React.FC = () => {
         </TabsContent>
 
         <TabsContent value="bancos">
-          <AbaBancos />
+          <AbaBancos
+            key={filtroDoExtrato.chave}
+            filtroInicial={filtroDoExtrato.filtro}
+          />
         </TabsContent>
 
         <TabsContent value="conciliacao">
@@ -235,7 +258,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
         </TabsContent>
 
         <TabsContent value="caixa">
-          <AbaCaixa />
+          <AbaCaixa onVerNoExtrato={verNoExtrato} />
         </TabsContent>
       </Tabs>
     </div>

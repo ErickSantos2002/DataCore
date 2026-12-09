@@ -91,6 +91,27 @@ vi.mock("./financeiro/AbaCentroCusto", () => ({
   ),
 }));
 
+vi.mock("./financeiro/AbaBancos", () => ({
+  default: ({
+    filtroInicial,
+  }: {
+    filtroInicial?: Record<string, string | undefined>;
+  }) => <p>bancos · filtro {JSON.stringify(filtroInicial ?? null)}</p>,
+}));
+
+const alertasDoCaixa = vi.hoisted(() => ({ lista: [] as unknown[] }));
+vi.mock("./financeiro/AbaCaixa", () => ({
+  default: ({ onVerNoExtrato }: { onVerNoExtrato: (a: unknown) => void }) => (
+    <div>
+      {alertasDoCaixa.lista.map((a, i) => (
+        <button key={i} type="button" onClick={() => onVerNoExtrato(a)}>
+          ver alerta {i}
+        </button>
+      ))}
+    </div>
+  ),
+}));
+
 vi.mock("./financeiro/AbaComissao", () => ({
   default: () => <p>calculadora de comissão</p>,
 }));
@@ -931,5 +952,39 @@ describe("Financeiro — o que a página entrega para a aba Meta", () => {
     abrirAba("Meta");
 
     expect(screen.getByText(/^meta ·/).textContent).toContain("faturamento 0");
+  });
+});
+
+describe("Financeiro — Ver no extrato", () => {
+  it("troca para Bancos com data, contraparte e banco do alerta", () => {
+    alertasDoCaixa.lista = [
+      {
+        data: "2026-11-30",
+        contraparte_nome: "Fornecedora Exemplo",
+        banco: "Itaú",
+      },
+    ];
+    render(<GerenciamentoFinanceiro />);
+    fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
+    fireEvent.click(screen.getByText("ver alerta 0"));
+    expect(
+      screen.getByText(
+        'bancos · filtro {"de":"2026-11-30","ate":"2026-11-30","busca":"Fornecedora Exemplo","banco":"Itaú"}',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("contraparte nula fica sem busca", () => {
+    alertasDoCaixa.lista = [
+      { data: "2026-11-30", contraparte_nome: null, banco: null },
+    ];
+    render(<GerenciamentoFinanceiro />);
+    fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
+    fireEvent.click(screen.getByText("ver alerta 0"));
+    expect(
+      screen.getByText(
+        'bancos · filtro {"de":"2026-11-30","ate":"2026-11-30"}',
+      ),
+    ).toBeInTheDocument();
   });
 });

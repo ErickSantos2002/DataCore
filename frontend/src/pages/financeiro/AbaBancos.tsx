@@ -196,9 +196,19 @@ function SaldoPorDia({ saldos }: { saldos: SaldoDoDia[] }) {
 /**
  * Bancos — a base bancária vinda do Open Finance (Pluggy): posição por banco,
  * saldo disponível por dia e extrato unificado. Busca os próprios dados ao
- * montar e não depende do carregamento das outras abas.
+ * montar e não depende do carregamento das outras abas. `filtroInicial` só vale
+ * na montagem (quem quiser outro filtro remonta a aba com outra `key`).
  */
-const AbaBancos: React.FC = () => {
+export interface FiltroInicialDoExtrato {
+  de?: string;
+  ate?: string;
+  busca?: string;
+  banco?: string;
+}
+
+const AbaBancos: React.FC<{ filtroInicial?: FiltroInicialDoExtrato }> = ({
+  filtroInicial,
+}) => {
   useTemaDoGrafico();
   const [posicao, setPosicao] = useState<PosicaoBancaria | null>(null);
   const [posicaoFalhou, setPosicaoFalhou] = useState(false);
@@ -208,12 +218,12 @@ const AbaBancos: React.FC = () => {
     dados: SaldoDoDia[] | null;
   } | null>(null);
 
-  const [banco, setBanco] = useState("");
+  const [banco, setBanco] = useState(filtroInicial?.banco ?? "");
   const [sentido, setSentido] = useState("");
-  const [de, setDe] = useState("");
-  const [ate, setAte] = useState("");
-  const [digitado, setDigitado] = useState("");
-  const [busca, setBusca] = useState("");
+  const [de, setDe] = useState(filtroInicial?.de ?? "");
+  const [ate, setAte] = useState(filtroInicial?.ate ?? "");
+  const [digitado, setDigitado] = useState(filtroInicial?.busca ?? "");
+  const [busca, setBusca] = useState(filtroInicial?.busca ?? "");
   const [pagina, setPagina] = useState(1);
   const [extrato, setExtrato] = useState<{
     chave: string;

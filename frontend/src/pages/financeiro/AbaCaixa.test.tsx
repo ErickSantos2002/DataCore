@@ -173,7 +173,7 @@ beforeEach(() => {
 describe("AbaCaixa", () => {
   it("com saldo: saldo, mínimo, aviso e bancos não lidos hoje", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
     expect(screen.getByText(moeda(350000))).toBeInTheDocument();
     expect(
@@ -214,7 +214,7 @@ describe("AbaCaixa", () => {
       },
       semana_abaixo_do_piso: null,
     });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText("Santander sem leitura recente"),
     ).toBeInTheDocument();
@@ -240,7 +240,7 @@ describe("AbaCaixa", () => {
         semana(1, "2026-12-14"),
       ],
     });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText("lido 09/12 09:00 · Itaú, Santander"),
     ).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe("AbaCaixa", () => {
 
   it("erro de rede vira Alert", async () => {
     fetchProjecaoDoCaixa.mockRejectedValue(new Error("rede"));
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText(
         "Não foi possível carregar o caixa. Tente de novo em instantes.",
@@ -264,7 +264,7 @@ describe("AbaCaixa", () => {
 
   it("cabeçalho com a hora do dbt em Brasília", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText("Dados montados às 11:05 de 09/12"),
     ).toBeInTheDocument();
@@ -272,14 +272,14 @@ describe("AbaCaixa", () => {
 
   it("dbt_em nulo: sem cabeçalho", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue({ ...PROJECAO, dbt_em: null });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     await screen.findByText(moeda(287000));
     expect(screen.queryByText(/Dados montados/)).not.toBeInTheDocument();
   });
 
   it("tabela das semanas recolhida por padrão", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     await screen.findByText(moeda(287000));
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /semanas/i }));
@@ -290,7 +290,7 @@ describe("AbaCaixa", () => {
   it("falha dos alertas não derruba o bloco do caixa", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     fetchAlertasDeSaida.mockRejectedValue(new Error("rede"));
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText(
         "Não foi possível carregar os alertas de saída. Tente de novo em instantes.",
@@ -305,7 +305,7 @@ describe("AbaCaixa", () => {
   it("falha da projeção não derruba os alertas", async () => {
     fetchProjecaoDoCaixa.mockRejectedValue(new Error("rede"));
     fetchAlertasDeSaida.mockResolvedValue(ALERTAS);
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText(
         "Não foi possível carregar o caixa. Tente de novo em instantes.",
@@ -324,7 +324,7 @@ describe("AlertasDeSaida", () => {
   });
 
   it("cabeçalho com a contagem por gravidade", async () => {
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(await screen.findByText("Alertas de saída")).toBeInTheDocument();
     expect(screen.getByText("2 altos · 1 médio")).toBeInTheDocument();
   });
@@ -338,12 +338,12 @@ describe("AlertasDeSaida", () => {
       ],
       dbt_em: null,
     });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(await screen.findByText("1 alto · 2 médios")).toBeInTheDocument();
   });
 
   it("cada linha mostra gravidade, data, valor, contraparte, banco e a explicação", async () => {
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     await screen.findByText("Explicação inteira do alerta a1");
     const linhas = screen.getAllByRole("row");
     // cabeçalho + 3 alertas (a tabela das semanas está recolhida)
@@ -361,7 +361,7 @@ describe("AlertasDeSaida", () => {
   });
 
   it("filtro Só altas esconde as médias e Todas as traz de volta", async () => {
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     await screen.findByText("Explicação inteira do alerta a3");
     fireEvent.click(screen.getByLabelText("Só altas"));
     expect(
@@ -378,7 +378,7 @@ describe("AlertasDeSaida", () => {
 
   it("lista vazia mostra a mensagem", async () => {
     fetchAlertasDeSaida.mockResolvedValue({ alertas: [], dbt_em: null });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText("Nenhuma saída fora do padrão."),
     ).toBeInTheDocument();
@@ -389,7 +389,7 @@ describe("AlertasDeSaida", () => {
       alertas: [alerta("a3", "media")],
       dbt_em: null,
     });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     await screen.findByText("Explicação inteira do alerta a3");
     fireEvent.click(screen.getByLabelText("Só altas"));
     expect(
@@ -400,7 +400,7 @@ describe("AlertasDeSaida", () => {
   it("semana pelo banco: comparação, pendências e alertas", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     fetchSemanaPeloBanco.mockResolvedValue(SEMANAS_BANCO);
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(await screen.findByText("Semana pelo banco")).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -426,7 +426,7 @@ describe("AlertasDeSaida", () => {
       semanas: [pelaSemana("2026-11-30", "2026-12-06", true)],
       dbt_em: null,
     });
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText("Sem histórico para comparar."),
     ).toBeInTheDocument();
@@ -435,7 +435,7 @@ describe("AlertasDeSaida", () => {
   it("falha da semana pelo banco vira Alert e os outros blocos seguem", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     fetchSemanaPeloBanco.mockRejectedValue(new Error("rede"));
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText(
         "Não foi possível carregar a semana pelo banco. Tente de novo em instantes.",
@@ -447,7 +447,7 @@ describe("AlertasDeSaida", () => {
   it("mes pelo banco: banco contra Tiny, selos e qualidade", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     fetchMesPeloBanco.mockResolvedValue(MESES_BANCO);
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText("Mês pelo banco × Tiny"),
     ).toBeInTheDocument();
@@ -475,12 +475,24 @@ describe("AlertasDeSaida", () => {
   it("falha do mes pelo banco vira Alert e os outros blocos seguem", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     fetchMesPeloBanco.mockRejectedValue(new Error("rede"));
-    render(<AbaCaixa />);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
     expect(
       await screen.findByText(
         "Não foi possível carregar o mês pelo banco. Tente de novo em instantes.",
       ),
     ).toBeInTheDocument();
     expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
+  });
+
+  it("o botão Ver no extrato de cada linha entrega o alerta", async () => {
+    const aoVer = vi.fn();
+    render(<AbaCaixa onVerNoExtrato={aoVer} />);
+    await screen.findByText("Explicação inteira do alerta a1");
+    const botoes = screen.getAllByRole("button", { name: "Ver no extrato" });
+    expect(botoes).toHaveLength(3);
+    fireEvent.click(botoes[1]);
+    expect(aoVer).toHaveBeenCalledWith(
+      expect.objectContaining({ alerta_id: "a2", banco: "Santander" }),
+    );
   });
 });

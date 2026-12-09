@@ -6,6 +6,7 @@ import {
   fetchProjecaoDoCaixa,
   fetchMesPeloBanco,
   fetchSemanaPeloBanco,
+  type AlertaDeSaida,
   type AlertasDeSaida,
   type MesesPeloBanco,
   type ProjecaoDoCaixa,
@@ -20,7 +21,11 @@ import SemanaPeloBancoBloco from "./SemanaPeloBanco";
  * Aba Caixa: o bloco do caixa projetado no topo e, abaixo, os alertas de saída e a semana pelo banco.
  * Busca as rotas uma vez, ao montar; cada bloco tem o próprio erro.
  */
-export default function AbaCaixa() {
+export default function AbaCaixa({
+  onVerNoExtrato,
+}: {
+  onVerNoExtrato: (alerta: AlertaDeSaida) => void;
+}) {
   const [projecao, setProjecao] = useState<ProjecaoDoCaixa | null>(null);
   const [alertas, setAlertas] = useState<AlertasDeSaida | null>(null);
   const [semanas, setSemanas] = useState<SemanasPeloBanco | null>(null);
@@ -73,7 +78,10 @@ export default function AbaCaixa() {
           instantes.
         </Alert>
       ) : alertas ? (
-        <AlertasDeSaidaBloco alertas={alertas.alertas} />
+        <AlertasDeSaidaBloco
+          alertas={alertas.alertas}
+          onVerNoExtrato={onVerNoExtrato}
+        />
       ) : (
         !projecaoFalhou && projecao && carregando
       )}

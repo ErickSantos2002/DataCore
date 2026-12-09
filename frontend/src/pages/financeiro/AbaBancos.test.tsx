@@ -251,4 +251,24 @@ describe("AbaBancos", () => {
     render(<AbaBancos />);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
+
+  it("filtroInicial preenche os campos e já consulta o extrato com eles", async () => {
+    render(
+      <AbaBancos
+        filtroInicial={{
+          de: "2026-11-30",
+          ate: "2026-11-30",
+          busca: "Fornecedora",
+        }}
+      />,
+    );
+    await waitFor(() => expect(fetchExtrato).toHaveBeenCalled());
+    expect(fetchExtrato.mock.calls[0][0]).toMatchObject({
+      de: "2026-11-30",
+      ate: "2026-11-30",
+      busca: "Fornecedora",
+    });
+    expect(screen.getByDisplayValue("Fornecedora")).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue("2026-11-30")).toHaveLength(2);
+  });
 });

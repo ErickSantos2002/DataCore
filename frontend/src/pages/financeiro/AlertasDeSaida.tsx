@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import {
   Badge,
+  Button,
   Card,
   CardTitle,
   RadioGroup,
@@ -29,8 +30,10 @@ function contagem(alertas: AlertaDeSaida[]): string {
 /** Saídas que fogem do padrão, da mais grave para a menos (a ordem vem da API). */
 export default function AlertasDeSaida({
   alertas,
+  onVerNoExtrato,
 }: {
   alertas: AlertaDeSaida[];
+  onVerNoExtrato: (alerta: AlertaDeSaida) => void;
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const visiveis =
@@ -78,6 +81,9 @@ export default function AlertasDeSaida({
               <TableHeaderCell>Contraparte</TableHeaderCell>
               <TableHeaderCell>Banco</TableHeaderCell>
               <TableHeaderCell>O que chamou atenção</TableHeaderCell>
+              <TableHeaderCell>
+                <span className="sr-only">Ações</span>
+              </TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -95,6 +101,15 @@ export default function AlertasDeSaida({
                 <TableCell>{a.contraparte_nome ?? "—"}</TableCell>
                 <TableCell>{a.banco ?? "—"}</TableCell>
                 <TableCell>{a.explicacao}</TableCell>
+                <TableCell>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onVerNoExtrato(a)}
+                  >
+                    Ver no extrato
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
