@@ -26,7 +26,7 @@ saidas as (
         m.forte_titulo_id is not null or m.provavel_titulo_id is not null as tem_conta_no_tiny
     from {{ ref('stg_movimentos_banco') }} m
     where m.lado = 'pagar'
-      and m.data >= current_date - interval '12 months'
+      and m.data >= {{ hoje_sp() }} - interval '12 months'
 
 ),
 
@@ -39,6 +39,17 @@ por_contraparte as (
 ),
 
 -- ------------------------------------------------------------- duplicidade
+-- Meses em que a (contraparte, valor) teve 2+ saídas no mesmo dia. Quem faz isso todo mês
+-- (duas apólices, dois boletos iguais) não está duplicando: é o padrão da contraparte.
+meses_com_par as (
+
+    select chave, valor, date_trunc('month', data) as mes
+    from por_contraparte
+    group by chave, valor, data, date_trunc('month', data)
+    having count(*) >= 2
+
+),
+
 duplicidade as (
 
     select
@@ -58,7 +69,12 @@ duplicidade as (
         limit 1
     ) ant
     where s.valor >= 500
-      and s.data >= current_date - 90
+      and s.data >= {{ hoje_sp() }} - 90
+      -- par recorrente: 2+ meses ANTERIORES ao do movimento com o mesmo par no mesmo dia.
+      -- O primeiro mês (e o segundo) de um par continua sendo alerta.
+      and (select count(*) from meses_com_par p
+            where p.chave = s.chave and p.valor = s.valor
+              and p.mes < date_trunc('month', s.data)) < 2
 
 ),
 
@@ -81,7 +97,7 @@ contraparte_nova as (
       on h.lado = 'pagar' and h.chave_doc = s.chave
     where h.chave_doc is null
       and s.valor >= 5000
-      and s.data >= current_date - 90
+      and s.data >= {{ hoje_sp() }} - 90
 
 ),
 
@@ -98,7 +114,7 @@ acima as (
         where a.chave = s.chave
           and a.data < s.data and a.data >= s.data - interval '6 months'
     ) hist
-    where s.data >= current_date - 90
+    where s.data >= {{ hoje_sp() }} - 90
       and s.valor >= 1000
       and hist.pagamentos >= 3
       and s.valor >= 2 * hist.mediana
@@ -116,7 +132,7 @@ pessoa_fisica as (
     where length(s.contraparte_documento) = 11
       and s.valor >= 5000
       and s.natureza <> 'folha'
-      and s.data >= current_date - 90
+      and s.data >= {{ hoje_sp() }} - 90
 
 ),
 
@@ -136,7 +152,8 @@ por_movimento as (
     select 'acima_do_normal', transacao_id, null, data, valor, contraparte_nome,
            contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null::boolean,
            round(mediana::numeric, 2), round((valor / nullif(mediana, 0))::numeric, 1),
-           round((valor / nullif(mediana, 0))::numeric, 1) || '× a mediana dos '
+           replace(to_char(round((valor / nullif(mediana, 0))::numeric, 1), 'FM9990.0'), '.', ',')
+             || '× a mediana dos '
              || pagamentos || ' pagamentos dos 6 meses anteriores'
     from acima
     union all
@@ -161,8 +178,8 @@ recorrentes as (
         percentile_cont(0.5) within group (order by extract(day from data)) as dia_costume,
         percentile_cont(0.5) within group (order by valor)              as valor_mediano
     from por_contraparte
-    where data >= date_trunc('month', current_date) - interval '4 months'
-      and data <  date_trunc('month', current_date)
+    where data >= date_trunc('month', {{ hoje_sp() }}) - interval '4 months'
+      and data <  date_trunc('month', {{ hoje_sp() }})
     group by chave
 
 ),
@@ -170,16 +187,16 @@ recorrentes as (
 recorrente_faltou as (
 
     select r.*,
-           round((extract(day from current_date) - r.dia_costume)::numeric) as dias_atraso
+           round((extract(day from {{ hoje_sp() }}) - r.dia_costume)::numeric) as dias_atraso
     from recorrentes r
     where r.meses >= 3
       -- carência de 7 dias, mas no máximo até o penúltimo dia do mês: quem paga dia 25
       -- seria cobrado no dia 32, que não existe (o alerta some quando o mês vira)
-      and extract(day from current_date) > least(r.dia_costume + 7,
-                 extract(day from (date_trunc('month', current_date) + interval '1 month - 1 day')) - 1)
+      and extract(day from {{ hoje_sp() }}) > least(r.dia_costume + 7,
+                 extract(day from (date_trunc('month', {{ hoje_sp() }}) + interval '1 month - 1 day')) - 1)
       and not exists (select 1 from por_contraparte p
                        where p.chave = r.chave
-                         and p.data >= date_trunc('month', current_date))
+                         and p.data >= date_trunc('month', {{ hoje_sp() }}))
 
 ),
 
@@ -188,7 +205,7 @@ meses as (
 
     select generate_series(
                (select date_trunc('month', min(data)) from saidas),
-               date_trunc('month', current_date),
+               date_trunc('month', {{ hoje_sp() }}),
                interval '1 month')::date                                as mes
 
 ),
@@ -222,9 +239,9 @@ curva as (
           where b.natureza = a.natureza
             and b.mes <  a.mes and b.mes >= a.mes - interval '6 months')  as meses_base
     from soma_mes a
-    where (a.mes <  date_trunc('month', current_date)
-           and a.mes >= date_trunc('month', current_date) - interval '3 months')
-       or (a.mes = date_trunc('month', current_date) and extract(day from current_date) > 20)
+    where (a.mes <  date_trunc('month', {{ hoje_sp() }})
+           and a.mes >= date_trunc('month', {{ hoje_sp() }}) - interval '3 months')
+       or (a.mes = date_trunc('month', {{ hoje_sp() }}) and extract(day from {{ hoje_sp() }}) > 20)
 
 ),
 
@@ -240,7 +257,7 @@ natureza_fora as (
 
 por_mes as (
 
-    select 'recorrente_faltou' as tipo, chave, date_trunc('month', current_date)::date as data,
+    select 'recorrente_faltou' as tipo, chave, date_trunc('month', {{ hoje_sp() }})::date as data,
            round(valor_mediano::numeric, 2) as valor, contraparte_nome, contraparte_documento,
            natureza, banco, descricao, round(valor_mediano::numeric, 2) as normal,
            dias_atraso::numeric as desvio,
@@ -253,7 +270,8 @@ por_mes as (
            null, null, round(mediana::numeric, 2), round((valor / mediana)::numeric, 1),
            'saídas de ' || natureza || ' em ' || to_char(mes, 'MM/YYYY') || ': R$ '
              || replace(to_char(round(valor), 'FM999,999,990'), ',', '.') || ', '
-             || round((valor / mediana)::numeric, 1) || '× a mediana dos 6 meses anteriores (R$ '
+             || replace(to_char(round((valor / mediana)::numeric, 1), 'FM9990.0'), '.', ',')
+             || '× a mediana dos 6 meses anteriores (R$ '
              || replace(to_char(round(mediana::numeric), 'FM999,999,990'), ',', '.') || ')'
     from natureza_fora
 
