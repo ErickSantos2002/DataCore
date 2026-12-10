@@ -14,16 +14,13 @@ import type { CartaoPosicao, GastoDeCartao } from "../../services/custos";
 import {
   maioresCategorias,
   mesCompletoMaisRecente,
+  moedaOuTraco,
   nomeDoCartao,
   rotuloDoMesCurto,
   ultimosSeisMeses,
 } from "./custos";
 import { formatarMoeda } from "./financeiro";
 import RodapeDoDbt from "./RodapeDoDbt";
-
-function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
-}
 
 function tomDaBarra(pct: number): "ontrack" | "attention" | "breached" {
   return pct >= 90 ? "breached" : pct >= 70 ? "attention" : "ontrack";
@@ -45,6 +42,11 @@ export default function CartoesDaEmpresa({
     gastos
       .filter((g) => g.mes === mes && nomeDoCartao(g) === nome)
       .reduce((t, g) => t + g.valor, 0);
+  // Linha ausente é cartão sem gasto no mês: "—", não R$ 0,00.
+  const celula = (mes: string, nome: string) =>
+    gastos.some((g) => g.mes === mes && nomeDoCartao(g) === nome)
+      ? formatarMoeda(valorDe(mes, nome))
+      : "—";
   const mesDasCategorias = mesCompletoMaisRecente(gastos, new Date());
   const categorias = mesDasCategorias
     ? maioresCategorias(gastos, mesDasCategorias)
@@ -119,9 +121,7 @@ export default function CartoesDaEmpresa({
                     <TableRow key={mes}>
                       <TableCell>{rotuloDoMesCurto(mes)}</TableCell>
                       {nomes.map((n) => (
-                        <TableCell key={n}>
-                          {formatarMoeda(valorDe(mes, n))}
-                        </TableCell>
+                        <TableCell key={n}>{celula(mes, n)}</TableCell>
                       ))}
                       <TableCell>
                         {formatarMoeda(

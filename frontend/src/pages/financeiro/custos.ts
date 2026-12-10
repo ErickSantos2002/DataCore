@@ -5,7 +5,7 @@ import type {
   LinhaBancaria,
   PosicaoInvestimento,
 } from "../../services/custos";
-import { MESES } from "./financeiro";
+import { MESES, formatarMoeda } from "./financeiro";
 
 // A Task 3 (custo bancário e investimentos) consome tudo daqui: tipos, chamadas e rótulos.
 export type {
@@ -26,6 +26,11 @@ export {
   fetchDivida,
   fetchInvestimentos,
 } from "../../services/custos";
+
+/** Moeda, ou "—" quando não há valor. */
+export function moedaOuTraco(v: number | null): string {
+  return v === null ? "—" : formatarMoeda(v);
+}
 
 const ROTULO_DA_ORIGEM: Record<string, string> = {
   pluggy: "Banco (Pluggy)",

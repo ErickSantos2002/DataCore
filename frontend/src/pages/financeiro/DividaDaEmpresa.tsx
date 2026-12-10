@@ -11,17 +11,12 @@ import {
 } from "../../design-system/ui";
 import { dataDeCalendario } from "../../lib/datas";
 import type { Divida } from "../../services/custos";
-import { rotuloDaOrigem } from "./custos";
-import { formatarMoeda } from "./financeiro";
+import { moedaOuTraco, rotuloDaOrigem } from "./custos";
 import RodapeDoDbt from "./RodapeDoDbt";
 
 const AVISO =
   "Não some as linhas: o mesmo contrato pode aparecer no Tiny e no extrato.";
 const DICA_DO_VENCIMENTO = "parcela paga no banco e não baixada no Tiny?";
-
-function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
-}
 
 const diaDeBrasilia = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Sao_Paulo",

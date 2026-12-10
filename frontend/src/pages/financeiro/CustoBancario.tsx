@@ -41,6 +41,9 @@ export default function CustoBancario({
   ];
   const soma = (f: (l: LinhaBancaria) => boolean) =>
     noPeriodo.filter(f).reduce((t, l) => t + l.valor, 0);
+  // Linha ausente é mês sem movimento: a célula vazia mostra "—", não R$ 0,00.
+  const somaOuTraco = (f: (l: LinhaBancaria) => boolean) =>
+    noPeriodo.some(f) ? formatarMoeda(soma(f)) : "—";
   const corrente = mesCorrente(new Date());
   const bancos = [...new Set(noPeriodo.map((l) => l.banco))].sort();
 
@@ -78,9 +81,7 @@ export default function CustoBancario({
                   </TableCell>
                   {tipos.map((t) => (
                     <TableCell key={t}>
-                      {formatarMoeda(
-                        soma((l) => l.mes === mes && l.tipo_custo === t),
-                      )}
+                      {somaOuTraco((l) => l.mes === mes && l.tipo_custo === t)}
                     </TableCell>
                   ))}
                   <TableCell>
@@ -96,7 +97,7 @@ export default function CustoBancario({
                 </TableCell>
                 {tipos.map((t) => (
                   <TableCell key={t}>
-                    {formatarMoeda(soma((l) => l.tipo_custo === t))}
+                    {somaOuTraco((l) => l.tipo_custo === t)}
                   </TableCell>
                 ))}
                 <TableCell>{formatarMoeda(soma(() => true))}</TableCell>

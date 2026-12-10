@@ -7,6 +7,7 @@ import {
   fetchCustoBancario,
   fetchDivida,
   fetchInvestimentos,
+  moedaOuTraco,
   type Cartoes,
   type CustoBancario as RespostaDeCusto,
   type Dividas,
@@ -15,12 +16,7 @@ import {
 import CartoesDaEmpresa from "./CartoesDaEmpresa";
 import CustoBancario from "./CustoBancario";
 import DividaDaEmpresa from "./DividaDaEmpresa";
-import { formatarMoeda } from "./financeiro";
 import InvestimentosDaEmpresa from "./InvestimentosDaEmpresa";
-
-function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
-}
 
 const carregando = (
   <div className="flex justify-center py-12">

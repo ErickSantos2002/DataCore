@@ -269,11 +269,19 @@ describe("AbaCustos", () => {
     const dez = t.getByText("Dez/26").closest("tr")!;
     expect(within(dez).getAllByText(moeda(30)).length).toBe(2);
     const totais = t.getByText("Total", { selector: "span" }).closest("tr")!;
-    expect(within(totais).getByText(moeda(430))).toBeInTheDocument(); // juros 350 + ...
+    expect(within(totais).getByText(moeda(430))).toBeInTheDocument(); // juros 350 + iof 50 + tarifa da conta 30
     expect(
       screen.getByText("Pagamento de fatura não é custo; está em Cartões."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Banco C")).toBeInTheDocument();
+    const porBanco = screen.getByText("Total por banco nos meses da tabela")
+      .nextElementSibling as HTMLElement;
+    const doBanco = (nome: string) =>
+      within(within(porBanco).getByText(nome).closest("tr")!);
+    expect(doBanco("Banco C").getByText(moeda(100))).toBeInTheDocument();
+    expect(doBanco("Banco B").getByText(moeda(330))).toBeInTheDocument();
+    // Célula sem movimento: "—", não R$ 0,00.
+    expect(within(nov).getAllByText("—").length).toBeGreaterThan(0);
+    expect(within(tabela).queryByText(/R\$\s*0,00/)).not.toBeInTheDocument();
   });
 
   it("investimentos: taxa legível, traços em nulos e posição DD/MM", async () => {
@@ -330,5 +338,26 @@ describe("AbaCustos", () => {
       await screen.findByText(/Não foi possível carregar os investimentos/),
     ).toBeInTheDocument();
     expect(await screen.findByText("Tarifa da conta")).toBeInTheDocument();
+  });
+
+  it("gastos de cartão: mês sem gasto no cartão mostra traço, não zero", async () => {
+    fetchCartoes.mockResolvedValue({
+      ...CARTOES,
+      gastos: [
+        ...CARTOES.gastos,
+        {
+          ...CARTOES.gastos[0],
+          conta_id: "c2",
+          cartao: "Cartão Beta",
+          valor: 90,
+        },
+      ],
+    });
+    render(<AbaCustos />);
+    const cab = await screen.findByText("Cartão Beta", { selector: "th" });
+    const tabela = cab.closest("table")!;
+    const out = within(tabela).getByText("Out/26").closest("tr")!;
+    expect(within(out).getByText("—")).toBeInTheDocument(); // Beta não gastou em out
+    expect(within(tabela).queryByText(/R\$\s*0,00/)).not.toBeInTheDocument();
   });
 });

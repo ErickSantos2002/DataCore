@@ -25,18 +25,17 @@ import {
 } from "../../design-system/chartTheme";
 import { dataDeCalendario, diaEMes } from "../../lib/datas";
 import { formatarDinheiroAbreviado } from "../../lib/dinheiro";
-import type { PosicaoInvestimento, SaldoDiario } from "../../services/custos";
-import { taxaLegivel } from "./custos";
-import { formatarMoeda } from "./financeiro";
+import {
+  moedaOuTraco,
+  taxaLegivel,
+  type PosicaoInvestimento,
+  type SaldoDiario,
+} from "./custos";
 import RodapeDoDbt from "./RodapeDoDbt";
 
 const MINIMO_DE_DATAS = 7;
 const ALTURA_DO_GRAFICO = 220;
 const SERIE_SALDO = 1;
-
-function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
-}
 
 /** Saldo somado de todos os investimentos, por data, da mais antiga à mais nova. */
 function pontosDoDiario(diario: SaldoDiario[]) {
