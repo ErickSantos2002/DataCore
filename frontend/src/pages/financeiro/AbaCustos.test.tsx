@@ -194,6 +194,9 @@ describe("AbaCustos", () => {
     expect(screen.getAllByText(moeda(5000)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(moeda(400)).length).toBeGreaterThan(0);
     expect(
+      screen.getByText("12 meses fechados (sem o mês corrente)"),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(`${moeda(2500)} de ${moeda(10000)}`),
     ).toBeInTheDocument();
   });
@@ -359,5 +362,60 @@ describe("AbaCustos", () => {
     const out = within(tabela).getByText("Out/26").closest("tr")!;
     expect(within(out).getByText("—")).toBeInTheDocument(); // Beta não gastou em out
     expect(within(tabela).queryByText(/R\$\s*0,00/)).not.toBeInTheDocument();
+  });
+
+  it("dois cartões de mesmo nome em bancos diferentes viram duas colunas", async () => {
+    fetchCartoes.mockResolvedValue({
+      ...CARTOES,
+      gastos: [
+        ...CARTOES.gastos,
+        {
+          ...CARTOES.gastos[0],
+          conta_id: "c9",
+          banco: "Banco Outro",
+          valor: 90,
+        },
+      ],
+    });
+    render(<AbaCustos />);
+    const a = await screen.findByText("Cartão Alfa (Banco Exemplo)", {
+      selector: "th",
+    });
+    expect(
+      within(a.closest("table")!).getByText("Cartão Alfa (Banco Outro)", {
+        selector: "th",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("sem cartão vigente mas com gastos: mostra a frase no lugar da posição", async () => {
+    fetchCartoes.mockResolvedValue({ ...CARTOES, cartoes: [] });
+    render(<AbaCustos />);
+    expect(
+      await screen.findByText("Nenhum cartão vigente."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Gastos dos últimos 6 meses")).toBeInTheDocument();
+    expect(screen.queryByText("Vencimento da fatura")).not.toBeInTheDocument();
+  });
+
+  it("cartão com limite, usado e percentual nulos mostra traço", async () => {
+    fetchCartoes.mockResolvedValue({
+      ...CARTOES,
+      cartoes: [
+        {
+          ...CARTOES.cartoes[0],
+          limite: null,
+          usado: null,
+          pct_usado: null,
+          vencimento_fatura: null,
+        },
+      ],
+    });
+    render(<AbaCustos />);
+    const linha = (
+      await screen.findByText("Cartão Alfa", { selector: "span" })
+    ).closest("tr")!;
+    expect(within(linha).getAllByText("—").length).toBeGreaterThanOrEqual(3);
+    expect(within(linha).queryByText(/% usado/)).not.toBeInTheDocument();
   });
 });

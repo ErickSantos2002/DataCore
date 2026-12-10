@@ -10,8 +10,8 @@ import {
   TableRow,
 } from "../../design-system/ui";
 import { dataDeCalendario } from "../../lib/datas";
-import type { Divida } from "../../services/custos";
 import { moedaOuTraco, rotuloDaOrigem } from "./custos";
+import type { Divida } from "./custos";
 import RodapeDoDbt from "./RodapeDoDbt";
 
 const AVISO =

@@ -168,7 +168,17 @@ export interface CategoriaDoMes {
   maiorEstabelecimento: string | null;
 }
 
-/** As 5 maiores categorias do mês (somando os cartões), com o maior estabelecimento. */
+/** Categoria como aparece na tela: `sem_categoria` (do dbt) vira "Sem categoria". */
+export function rotuloDaCategoria(categoria: string | null): string {
+  return categoria === null || categoria === "sem_categoria"
+    ? "Sem categoria"
+    : categoria;
+}
+
+/**
+ * As 5 maiores categorias do mês (somando os cartões). O maior estabelecimento
+ * vem da linha cartão × categoria de maior valor, não da maior compra.
+ */
 export function maioresCategorias(
   gastos: GastoDeCartao[],
   mes: string,
@@ -178,7 +188,7 @@ export function maioresCategorias(
     { valor: number; maior: number; estab: string | null }
   >();
   for (const g of gastos.filter((x) => x.mes === mes)) {
-    const chave = g.categoria_pluggy ?? "Sem categoria";
+    const chave = rotuloDaCategoria(g.categoria_pluggy);
     const atual = porCategoria.get(chave) ?? {
       valor: 0,
       maior: -Infinity,

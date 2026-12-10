@@ -10,7 +10,6 @@ import {
   TableRow,
 } from "../../design-system/ui";
 import { dataDeCalendario } from "../../lib/datas";
-import type { CartaoPosicao, GastoDeCartao } from "../../services/custos";
 import {
   maioresCategorias,
   mesCompletoMaisRecente,
@@ -19,6 +18,7 @@ import {
   rotuloDoMesCurto,
   ultimosSeisMeses,
 } from "./custos";
+import type { CartaoPosicao, GastoDeCartao } from "./custos";
 import { formatarMoeda } from "./financeiro";
 import RodapeDoDbt from "./RodapeDoDbt";
 
@@ -37,15 +37,29 @@ export default function CartoesDaEmpresa({
   dbtEm: string | null;
 }) {
   const meses = ultimosSeisMeses(gastos);
-  const nomes = [...new Set(gastos.map(nomeDoCartao))].sort();
-  const valorDe = (mes: string, nome: string) =>
+  // Uma coluna por conta (conta_id); o nome do cartão é só o rótulo, e o
+  // banco entra nele quando dois cartões têm o mesmo nome.
+  const colunas = [...new Set(gastos.map((g) => g.conta_id))]
+    .map((id) => {
+      const g = gastos.find((x) => x.conta_id === id)!;
+      return { id, nome: nomeDoCartao(g), banco: g.banco };
+    })
+    .sort((x, y) => x.nome.localeCompare(y.nome) || x.id.localeCompare(y.id))
+    .map((c, _, todas) => ({
+      ...c,
+      rotulo:
+        c.banco && todas.filter((o) => o.nome === c.nome).length > 1
+          ? `${c.nome} (${c.banco})`
+          : c.nome,
+    }));
+  const valorDe = (mes: string, id: string) =>
     gastos
-      .filter((g) => g.mes === mes && nomeDoCartao(g) === nome)
+      .filter((g) => g.mes === mes && g.conta_id === id)
       .reduce((t, g) => t + g.valor, 0);
   // Linha ausente é cartão sem gasto no mês: "—", não R$ 0,00.
-  const celula = (mes: string, nome: string) =>
-    gastos.some((g) => g.mes === mes && nomeDoCartao(g) === nome)
-      ? formatarMoeda(valorDe(mes, nome))
+  const celula = (mes: string, id: string) =>
+    gastos.some((g) => g.mes === mes && g.conta_id === id)
+      ? formatarMoeda(valorDe(mes, id))
       : "—";
   const mesDasCategorias = mesCompletoMaisRecente(gastos, new Date());
   const categorias = mesDasCategorias
@@ -61,45 +75,53 @@ export default function CartoesDaEmpresa({
         </p>
       ) : (
         <>
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell>Cartão</TableHeaderCell>
-                <TableHeaderCell>Limite</TableHeaderCell>
-                <TableHeaderCell>Usado</TableHeaderCell>
-                <TableHeaderCell>% usado</TableHeaderCell>
-                <TableHeaderCell>Vencimento da fatura</TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {cartoes.map((c) => (
-                <TableRow key={c.conta_id}>
-                  <TableCell>
-                    <span className="font-medium text-conteudo-heading">
-                      {c.nome ?? "—"}
-                    </span>
-                    <p className="text-xs text-conteudo-muted">
-                      {c.banco ?? "—"}
-                    </p>
-                  </TableCell>
-                  <TableCell>{moedaOuTraco(c.limite)}</TableCell>
-                  <TableCell>{moedaOuTraco(c.usado)}</TableCell>
-                  <TableCell className="min-w-40">
-                    {c.pct_usado === null ? (
-                      "—"
-                    ) : (
-                      <Progress
-                        value={c.pct_usado}
-                        tone={tomDaBarra(c.pct_usado)}
-                        label={`${Math.round(c.pct_usado)}% usado`}
-                      />
-                    )}
-                  </TableCell>
-                  <TableCell>{dataDeCalendario(c.vencimento_fatura)}</TableCell>
+          {cartoes.length === 0 ? (
+            <p className="text-sm text-conteudo-muted">
+              Nenhum cartão vigente.
+            </p>
+          ) : (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Cartão</TableHeaderCell>
+                  <TableHeaderCell>Limite</TableHeaderCell>
+                  <TableHeaderCell>Usado</TableHeaderCell>
+                  <TableHeaderCell>% usado</TableHeaderCell>
+                  <TableHeaderCell>Vencimento da fatura</TableHeaderCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {cartoes.map((c) => (
+                  <TableRow key={c.conta_id}>
+                    <TableCell>
+                      <span className="font-medium text-conteudo-heading">
+                        {c.nome ?? "—"}
+                      </span>
+                      <p className="text-xs text-conteudo-muted">
+                        {c.banco ?? "—"}
+                      </p>
+                    </TableCell>
+                    <TableCell>{moedaOuTraco(c.limite)}</TableCell>
+                    <TableCell>{moedaOuTraco(c.usado)}</TableCell>
+                    <TableCell className="min-w-40">
+                      {c.pct_usado === null ? (
+                        "—"
+                      ) : (
+                        <Progress
+                          value={c.pct_usado}
+                          tone={tomDaBarra(c.pct_usado)}
+                          label={`${Math.round(c.pct_usado)}% usado`}
+                        />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {dataDeCalendario(c.vencimento_fatura)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
 
           {meses.length > 0 && (
             <>
@@ -110,8 +132,8 @@ export default function CartoesDaEmpresa({
                 <TableHead>
                   <TableRow>
                     <TableHeaderCell>Mês</TableHeaderCell>
-                    {nomes.map((n) => (
-                      <TableHeaderCell key={n}>{n}</TableHeaderCell>
+                    {colunas.map((c) => (
+                      <TableHeaderCell key={c.id}>{c.rotulo}</TableHeaderCell>
                     ))}
                     <TableHeaderCell>Total</TableHeaderCell>
                   </TableRow>
@@ -120,12 +142,12 @@ export default function CartoesDaEmpresa({
                   {meses.map((mes) => (
                     <TableRow key={mes}>
                       <TableCell>{rotuloDoMesCurto(mes)}</TableCell>
-                      {nomes.map((n) => (
-                        <TableCell key={n}>{celula(mes, n)}</TableCell>
+                      {colunas.map((c) => (
+                        <TableCell key={c.id}>{celula(mes, c.id)}</TableCell>
                       ))}
                       <TableCell>
                         {formatarMoeda(
-                          nomes.reduce((t, n) => t + valorDe(mes, n), 0),
+                          colunas.reduce((t, c) => t + valorDe(mes, c.id), 0),
                         )}
                       </TableCell>
                     </TableRow>

@@ -94,7 +94,7 @@ export default function AbaCustos() {
         <KpiCard
           label="Custo bancário"
           value={moedaOuTraco(faixa.custoBancario12m)}
-          note="últimos 12 meses"
+          note="12 meses fechados (sem o mês corrente)"
         />
       </div>
 

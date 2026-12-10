@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   faixaDeNumeros,
+  rotuloDaCategoria,
   rotuloDaOrigem,
   rotuloDoTipoDeCusto,
   taxaLegivel,
@@ -89,5 +90,13 @@ describe("faixaDeNumeros", () => {
     expect(f.giroPeloExtrato).toBeNull();
     expect(f.cartoesLimite).toBeNull();
     expect(f.custoBancario12m).toBeNull();
+  });
+});
+
+describe("rotuloDaCategoria", () => {
+  it("sem_categoria do dbt vira Sem categoria; as demais ficam como vêm", () => {
+    expect(rotuloDaCategoria("sem_categoria")).toBe("Sem categoria");
+    expect(rotuloDaCategoria(null)).toBe("Sem categoria");
+    expect(rotuloDaCategoria("Viagens")).toBe("Viagens");
   });
 });
