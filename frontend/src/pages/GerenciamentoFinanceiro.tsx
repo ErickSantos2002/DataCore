@@ -13,6 +13,7 @@ import { useContasPagar } from "../context/ContasPagarContext";
 import AbaCentroCusto from "./financeiro/AbaCentroCusto";
 import AbaBancos, { type FiltroInicialDoExtrato } from "./financeiro/AbaBancos";
 import AbaCaixa from "./financeiro/AbaCaixa";
+import AbaCustos from "./financeiro/AbaCustos";
 import AbaConciliacao from "./financeiro/AbaConciliacao";
 import AbaMeta from "./financeiro/AbaMeta";
 import AbaNotasEntrada from "./financeiro/AbaNotasEntrada";
@@ -44,6 +45,7 @@ const ABAS = [
   { valor: "bancos", rotulo: "Bancos" },
   { valor: "conciliacao", rotulo: "Conciliação" },
   { valor: "caixa", rotulo: "Caixa" },
+  { valor: "custos", rotulo: "Custos e dívida" },
 ] as const;
 
 /**
@@ -263,6 +265,10 @@ const GerenciamentoFinanceiro: React.FC = () => {
 
         <TabsContent value="caixa">
           <AbaCaixa onVerNoExtrato={verNoExtrato} />
+        </TabsContent>
+
+        <TabsContent value="custos">
+          <AbaCustos />
         </TabsContent>
       </Tabs>
     </div>

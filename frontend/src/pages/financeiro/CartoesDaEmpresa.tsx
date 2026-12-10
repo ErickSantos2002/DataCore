@@ -1,0 +1,168 @@
+import {
+  Card,
+  CardTitle,
+  Progress,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from "../../design-system/ui";
+import { dataDeCalendario } from "../../lib/datas";
+import type { CartaoPosicao, GastoDeCartao } from "../../services/custos";
+import {
+  maioresCategorias,
+  mesCompletoMaisRecente,
+  nomeDoCartao,
+  rotuloDoMesCurto,
+  ultimosSeisMeses,
+} from "./custos";
+import { formatarMoeda } from "./financeiro";
+import RodapeDoDbt from "./RodapeDoDbt";
+
+function moedaOuTraco(v: number | null): string {
+  return v === null ? "—" : formatarMoeda(v);
+}
+
+function tomDaBarra(pct: number): "ontrack" | "attention" | "breached" {
+  return pct >= 90 ? "breached" : pct >= 70 ? "attention" : "ontrack";
+}
+
+/** Cartões da empresa: posição de cada um e o que foi gasto nos últimos meses. */
+export default function CartoesDaEmpresa({
+  cartoes,
+  gastos,
+  dbtEm,
+}: {
+  cartoes: CartaoPosicao[];
+  gastos: GastoDeCartao[];
+  dbtEm: string | null;
+}) {
+  const meses = ultimosSeisMeses(gastos);
+  const nomes = [...new Set(gastos.map(nomeDoCartao))].sort();
+  const valorDe = (mes: string, nome: string) =>
+    gastos
+      .filter((g) => g.mes === mes && nomeDoCartao(g) === nome)
+      .reduce((t, g) => t + g.valor, 0);
+  const mesDasCategorias = mesCompletoMaisRecente(gastos, new Date());
+  const categorias = mesDasCategorias
+    ? maioresCategorias(gastos, mesDasCategorias)
+    : [];
+
+  return (
+    <Card>
+      <CardTitle className="mb-4">Cartões</CardTitle>
+      {cartoes.length === 0 && gastos.length === 0 ? (
+        <p className="text-sm text-conteudo-muted">
+          Ainda sem dados do dbt para os cartões.
+        </p>
+      ) : (
+        <>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Cartão</TableHeaderCell>
+                <TableHeaderCell>Limite</TableHeaderCell>
+                <TableHeaderCell>Usado</TableHeaderCell>
+                <TableHeaderCell>% usado</TableHeaderCell>
+                <TableHeaderCell>Vencimento da fatura</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {cartoes.map((c) => (
+                <TableRow key={c.conta_id}>
+                  <TableCell>
+                    <span className="font-medium text-conteudo-heading">
+                      {c.nome ?? "—"}
+                    </span>
+                    <p className="text-xs text-conteudo-muted">
+                      {c.banco ?? "—"}
+                    </p>
+                  </TableCell>
+                  <TableCell>{moedaOuTraco(c.limite)}</TableCell>
+                  <TableCell>{moedaOuTraco(c.usado)}</TableCell>
+                  <TableCell className="min-w-40">
+                    {c.pct_usado === null ? (
+                      "—"
+                    ) : (
+                      <Progress
+                        value={c.pct_usado}
+                        tone={tomDaBarra(c.pct_usado)}
+                        label={`${Math.round(c.pct_usado)}% usado`}
+                      />
+                    )}
+                  </TableCell>
+                  <TableCell>{dataDeCalendario(c.vencimento_fatura)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          {meses.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-6 text-sm font-medium text-conteudo-heading">
+                Gastos dos últimos 6 meses
+              </h3>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Mês</TableHeaderCell>
+                    {nomes.map((n) => (
+                      <TableHeaderCell key={n}>{n}</TableHeaderCell>
+                    ))}
+                    <TableHeaderCell>Total</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {meses.map((mes) => (
+                    <TableRow key={mes}>
+                      <TableCell>{rotuloDoMesCurto(mes)}</TableCell>
+                      {nomes.map((n) => (
+                        <TableCell key={n}>
+                          {formatarMoeda(valorDe(mes, n))}
+                        </TableCell>
+                      ))}
+                      <TableCell>
+                        {formatarMoeda(
+                          nomes.reduce((t, n) => t + valorDe(mes, n), 0),
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          )}
+
+          {mesDasCategorias && categorias.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-6 text-sm font-medium text-conteudo-heading">
+                Maiores categorias de {rotuloDoMesCurto(mesDasCategorias)}
+              </h3>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Categoria</TableHeaderCell>
+                    <TableHeaderCell>Valor</TableHeaderCell>
+                    <TableHeaderCell>Maior estabelecimento</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {categorias.map((c) => (
+                    <TableRow key={c.categoria}>
+                      <TableCell>{c.categoria}</TableCell>
+                      <TableCell>{formatarMoeda(c.valor)}</TableCell>
+                      <TableCell>{c.maiorEstabelecimento ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </>
+          )}
+        </>
+      )}
+      <RodapeDoDbt dbtEm={dbtEm} />
+    </Card>
+  );
+}
