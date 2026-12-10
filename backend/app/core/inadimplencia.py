@@ -221,8 +221,9 @@ t AS (
 ),
 empresas AS (
     SELECT empresa,
-           (array_agg(cliente_nome ORDER BY emissao DESC, id DESC)
-               FILTER (WHERE em_aberto))[1]                          AS nome,
+           -- nome nunca vazio: o do título aberto mais novo que tem nome (senão, o de qualquer título)
+           (array_agg(NULLIF(trim(cliente_nome), '') ORDER BY em_aberto DESC, emissao DESC, id DESC)
+               FILTER (WHERE NULLIF(trim(cliente_nome), '') IS NOT NULL))[1] AS nome,
            count(DISTINCT doc) FILTER (WHERE atraso > 0)             AS filiais,
            min(cliente_cpf_cnpj) FILTER (WHERE atraso > 0)           AS cnpj_unico,
            count(*) FILTER (WHERE atraso > 0)                        AS titulos,
@@ -591,7 +592,8 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
 
     filiais = [Filial(cnpj=f["doc"], nome=f["nome"], titulos=f["titulos"],
                       valor_vencido=float(f["valor"])) for f in db.execute(text(SQL_BASE + """
-        SELECT doc, (array_agg(cliente_nome ORDER BY emissao DESC, id DESC))[1] AS nome,
+        SELECT doc, (array_agg(NULLIF(trim(cliente_nome), '') ORDER BY emissao DESC, id DESC)
+                    FILTER (WHERE NULLIF(trim(cliente_nome), '') IS NOT NULL))[1] AS nome,
                count(*) AS titulos, COALESCE(sum(saldo), 0) AS valor
         FROM t WHERE empresa = :empresa AND atraso > 0
         GROUP BY doc ORDER BY valor DESC, doc
@@ -955,18 +957,25 @@ class FilaDoDia(BaseModel):
 
 
 SQL_FILA = f"""
-, candidatos AS (
+, por_empresa AS (
+    -- uma passada só em `t` (antes eram duas subconsultas correlatas por empresa)
+    SELECT empresa,
+           max(atraso) FILTER (WHERE atraso > CAST(:carencia AS int)
+               AND atraso - (CAST(:hoje AS date) - CAST(:ultimo_util AS date))
+                   <= CAST(:carencia AS int))                         AS virou_com,
+           (array_agg(cliente_fone ORDER BY emissao DESC, id DESC))[1]  AS fone,
+           (array_agg(cliente_email ORDER BY emissao DESC, id DESC))[1] AS email
+    FROM t
+    WHERE em_aberto
+    GROUP BY empresa
+),
+candidatos AS (
     SELECT e.*,
            {STATUS_DA_EMPRESA} AS status,
            c.promessa_data, c.ultimo_contato_em AS ultimo_contato,
-           (SELECT max(t.atraso) FROM t WHERE t.empresa = e.empresa AND t.em_aberto
-               AND t.atraso > CAST(:carencia AS int)
-               AND t.atraso - (CAST(:hoje AS date) - CAST(:ultimo_util AS date)) <= CAST(:carencia AS int))
-               AS virou_com,
-           (SELECT array[t.cliente_fone, t.cliente_email] FROM t
-             WHERE t.empresa = e.empresa AND t.em_aberto
-             ORDER BY t.emissao DESC, t.id DESC LIMIT 1) AS contato
+           pe.virou_com, pe.fone, pe.email
     FROM empresas e
+    LEFT JOIN por_empresa pe ON pe.empresa = e.empresa
     LEFT JOIN tiny.cobranca_ciclos c ON c.empresa = e.empresa AND c.encerrado_em IS NULL
 ),
 motivados AS (
@@ -1024,7 +1033,6 @@ def fila_do_dia(db: Session, hoje: date) -> FilaDoDia:
     linhas = db.execute(text(SQL_BASE + SQL_FILA), p).mappings().all()
     itens = []
     for l in linhas:
-        contato = l["contato"] or [None, None]
         itens.append(ItemDaFila(
             empresa=l["empresa"], nome=l["nome"] or "",
             documento=documento_exibido(l["empresa"], l["filiais"], l["cnpj_unico"]),
@@ -1032,5 +1040,5 @@ def fila_do_dia(db: Session, hoje: date) -> FilaDoDia:
             valor_vencido=float(l["valor_vencido"]), valor_inadimplente=float(l["valor_inadimplente"]),
             titulos=l["titulos"], maior_atraso=l["maior_atraso"], status=l["status"],
             promessa_data=l["promessa_data"], ultimo_contato=l["ultimo_contato"],
-            fone=contato[0], email=contato[1]))
+            fone=l["fone"], email=l["email"]))
     return FilaDoDia(dia=hoje, itens=itens, total_candidatos=linhas[0]["total"] if linhas else 0)

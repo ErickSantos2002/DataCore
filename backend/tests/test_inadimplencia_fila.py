@@ -146,3 +146,29 @@ def test_promessa_de_ontem_antes_do_sincronizar_e_quebrada(db, contas, engine):
     contas(nome="Prometeu ontem", doc="11.111.111/0001-11", venceu_ha=60, valor=100, hoje=QUARTA)
     ciclo(engine, "11111111", "promessa", promessa=QUARTA - timedelta(days=1), contato_ha=3)
     assert _motivos(_fila(db)) == {"11111111": "promessa_quebrada"}
+
+
+def test_nome_vem_do_titulo_com_nome(db, engine, contas):
+    contas(nome="Beta Comercio Ltda", doc="44.444.444/0001-44", venceu_ha=80, valor=100, hoje=QUARTA)
+    novo = contas(nome="x", doc="44.444.444/0001-44", venceu_ha=40, valor=200, hoje=QUARTA)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tiny.contas_receber SET cliente_nome = '' WHERE id = :i"), {"i": novo})
+    itens = _fila(db).itens
+    assert [i.nome for i in itens] == ["Beta Comercio Ltda"]
+
+
+def test_contato_vem_do_aberto_mais_novo(db, engine, contas):
+    # emissão = vencimento - 10 dias: o título que vence depois é o mais novo
+    velho = contas(nome="Gama Ltda", doc="55.555.555/0001-55", venceu_ha=80, valor=100, hoje=QUARTA)
+    novo = contas(nome="Gama Ltda", doc="55.555.555/0001-55", venceu_ha=40, valor=200, hoje=QUARTA)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tiny.contas_receber SET cliente_fone = '(81) 1111-1111',"
+                          " cliente_email = 'velho@exemplo.com' WHERE id = :i"), {"i": velho})
+        conn.execute(text("UPDATE tiny.contas_receber SET cliente_fone = '(81) 2222-2222',"
+                          " cliente_email = 'novo@exemplo.com' WHERE id = :i"), {"i": novo})
+    i = _fila(db).itens[0]
+    assert (i.fone, i.email) == ("(81) 2222-2222", "novo@exemplo.com")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tiny.contas_receber SET cliente_fone = NULL WHERE id = :i"), {"i": novo})
+    i = _fila(db).itens[0]
+    assert i.fone is None and i.email == "novo@exemplo.com"

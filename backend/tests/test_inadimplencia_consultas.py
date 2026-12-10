@@ -579,3 +579,13 @@ def test_nome_com_numeros_nao_vira_busca_por_documento(db, contas):
     contas(hoje=FIXO, nome="Alfa 2024 0001", doc="33.333.333/0001-33", venceu_ha=40, valor=200)
     assert _ind(db, cliente="Alfa 2024 0001").total.valor == 200
     assert _ind(db, cliente="20.240.001").total.valor == 100
+
+
+def test_nome_vem_do_titulo_com_nome(db, engine, contas):
+    # o título aberto mais novo veio sem nome: o mais antigo, com nome, é quem dá o nome da empresa
+    contas(nome="Beta Comercio Ltda", doc="44.444.444/0001-44", venceu_ha=80, valor=100, emissao_ha=10)
+    novo = contas(nome="x", doc="44.444.444/0001-44", venceu_ha=40, valor=200, emissao_ha=10)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tiny.contas_receber SET cliente_nome = '  ' WHERE id = :i"), {"i": novo})
+    e = _pagina(db).itens[0]
+    assert e.nome == "Beta Comercio Ltda"
