@@ -23,7 +23,7 @@ Trava a build. Reservado para o que **corrompe o dado ou o esconde**:
 | `rateio_reconcilia_com_a_nota` | rateio que não fecha com a nota (tolerância R$ 0,01) |
 | `achatamento_nao_multiplicou_nota` | as 43 notas multi-marcador duplicando o faturamento |
 | `regra_valores_nao_sao_negativos` | dinheiro negativo em fato |
-| `regra_datas_nao_sao_futuras` | emissão/liquidação no futuro (erro de digitação de ano) |
+| `regra_datas_futuras_absurdas` | emissão/liquidação a mais de 30 dias no futuro (erro de digitação de ano) |
 | `nota_fora_da_quarentena_esta_completa` | nota quebrada **nova** (as conhecidas estão na 6.3) |
 | `pascoa_bate_com_datas_conhecidas` | Páscoa errada move três feriados por ano |
 | `dia_util_operacional_e_subconjunto_do_legal` | as duas flags de dia útil invertidas |
@@ -39,6 +39,7 @@ Aparece no relatório, não trava:
 |---|---|
 | `marcador_com_grafia_nova` | grafia nova é evento esperado; exige decisão humana, não correção de código |
 | `marcador_ambiguo_apos_o_padrao` | ambiguidade é do negócio, e a decisão do dono foi deixar contando |
+| `regra_datas_nao_sao_futuras` | data futura até 30 dias é lançamento adiantado; em 09/12 como `error` pulou 23 modelos em 4 builds |
 | `curadoria_de_tipo_fora_da_seed` | alguém curou na tela e não exportou — lembrete, não defeito |
 | `curadoria_de_nfse_cancelada_fora_da_seed` | idem |
 | `cliente_com_nome_divergente_nao_revisado` | par novo precisa de olho humano antes de fundir |
