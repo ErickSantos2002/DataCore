@@ -983,3 +983,31 @@ models:
           Valor líquido (compras − estornos); pode ficar negativo no raro mês em que um estorno,
           por exemplo de compra do mês anterior, supera o gasto da categoria que o recebe.
         data_tests: [not_null]
+
+  - name: divida_posicao
+    description: >
+      Posição da dívida, uma linha por dívida, por origem (`pluggy`, `tiny_parcelamento`,
+      `extrato_giro`). NÃO somar entre origens: o giro do extrato é o mesmo contrato das
+      parcelas do Tiny (`sobrepoe_tiny`). Regras no cabeçalho.
+    columns:
+      - name: divida_id
+        data_tests: [not_null, unique]
+      - name: origem
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pluggy', 'tiny_parcelamento', 'extrato_giro']
+      - name: credor
+        data_tests: [not_null]
+      - name: saldo
+        description: Saldo devedor. No `extrato_giro` é estimado (restantes × parcela, sem juros).
+        data_tests: [not_null]
+      - name: estimado
+        data_tests: [not_null]
+      - name: sobrepoe_tiny
+        description: >
+          Verdadeiro quando a dívida do extrato já está nas parcelas abertas do Tiny (mesmo
+          valor de parcela). Falso nas linhas do Tiny; nulo na Pluggy (não conferido).
+      - name: referencia
+        description: Data a que a posição se refere (leitura, emissão do lote ou última parcela).
