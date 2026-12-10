@@ -6,8 +6,7 @@
   - Fonte: transações de contas `CREDIT` de item escolhido, `classe = 'externo'`. O pagamento
     da fatura (`fatura_cartao`) fica fora: não é gasto.
   - Em conta CREDIT a compra tem `valor_caixa` negativo e o estorno, positivo.
-  - `compras` = nº de compras (saídas); `valor` = compras − estornos, positivo quando houve
-    gasto; categoria nula vira `sem_categoria`.
+  - `compras` = nº de compras (saídas); `valor` = valor líquido (compras − estornos); pode ficar negativo no raro mês em que um estorno, por exemplo de compra do mês anterior, supera o gasto da categoria que o recebe; categoria nula vira `sem_categoria`.
   - Estorno abate o gasto, não vira gasto negativo isolado: se a categoria do estorno tem compra
     no mesmo (mês, conta), abate ela; se não tem, abate a categoria de maior gasto da conta no
     mês; só fica numa linha própria (`compras = 0`) se a conta não teve compra nenhuma no mês.

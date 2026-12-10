@@ -979,5 +979,7 @@ models:
       - name: compras
         data_tests: [not_null]
       - name: valor
-        description: Compras menos estornos; positivo quando houve gasto.
+        description: >
+          Valor líquido (compras − estornos); pode ficar negativo no raro mês em que um estorno,
+          por exemplo de compra do mês anterior, supera o gasto da categoria que o recebe.
         data_tests: [not_null]
