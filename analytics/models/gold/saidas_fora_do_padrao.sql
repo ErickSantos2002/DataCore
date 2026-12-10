@@ -152,7 +152,7 @@ por_movimento as (
     select 'acima_do_normal', transacao_id, null, data, valor, contraparte_nome,
            contraparte_documento, natureza, banco, descricao, tem_conta_no_tiny, null::boolean,
            round(mediana::numeric, 2), round((valor / nullif(mediana, 0))::numeric, 1),
-           replace(to_char(round((valor / nullif(mediana, 0))::numeric, 1), 'FM9990.0'), '.', ',')
+           replace(round((valor / nullif(mediana, 0))::numeric, 1)::text, '.', ',')
              || '× a mediana dos '
              || pagamentos || ' pagamentos dos 6 meses anteriores'
     from acima
@@ -270,7 +270,7 @@ por_mes as (
            null, null, round(mediana::numeric, 2), round((valor / mediana)::numeric, 1),
            'saídas de ' || natureza || ' em ' || to_char(mes, 'MM/YYYY') || ': R$ '
              || replace(to_char(round(valor), 'FM999,999,990'), ',', '.') || ', '
-             || replace(to_char(round((valor / mediana)::numeric, 1), 'FM9990.0'), '.', ',')
+             || replace(round((valor / mediana)::numeric, 1)::text, '.', ',')
              || '× a mediana dos 6 meses anteriores (R$ '
              || replace(to_char(round(mediana::numeric), 'FM999,999,990'), ',', '.') || ')'
     from natureza_fora

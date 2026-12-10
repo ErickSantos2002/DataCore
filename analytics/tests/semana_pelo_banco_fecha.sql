@@ -1,5 +1,3 @@
--- A semana fecha com o extrato: variação = soma dos baldes (com sinal), e a variação é a
--- mesma do silver de movimentos. Pega linha nova que não caia em balde nenhum.
 -- A semana fecha com o extrato: a variação semanal bate com a soma do CRU
 -- (`operacao.pluggy_transacoes`: contas BANK dos itens escolhidos, fora transferência entre
 -- contas nossas, `valor_caixa <> 0`), independente do silver; e a variação é a soma dos baldes

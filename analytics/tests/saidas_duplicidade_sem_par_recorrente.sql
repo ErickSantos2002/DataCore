@@ -6,9 +6,13 @@
 
 with saidas as (
 
+    -- mesmo universo do modelo (`saidas` + `por_contraparte`): janela de 12 meses e fora
+    -- das naturezas que o modelo não vigia por contraparte
     select coalesce(contraparte_raiz, contraparte_documento) as chave, valor, data
     from {{ ref('stg_movimentos_banco') }}
     where lado = 'pagar'
+      and data >= {{ hoje_sp() }} - interval '12 months'
+      and natureza not in ('imposto', 'folha', 'tarifa', 'divida', 'importacao', 'cartao')
 
 ),
 
