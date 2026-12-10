@@ -8,13 +8,16 @@
     no mesmo dia regrava a mesma linha, não duplica.
   - Parte de `investimentos_posicao` (saldo > 0, última leitura, item escolhido).
   - `data_posicao` = a data da Pluggy; se vier nula, a data da leitura (`lido_em::date`).
+  - `lido_em` mostra a última leitura do dia (o merge regrava a linha a cada build).
   - Um dia sem build não tem linha: não se inventa saldo.
+  ⚠️ histórico irrecuperável; full_refresh travado; para recriar a tabela é preciso tirar a trava de propósito.
 #}
 
 {{ config(
     materialized = 'incremental',
     unique_key = ['investimento_id', 'data_posicao'],
-    incremental_strategy = 'merge'
+    incremental_strategy = 'merge',
+    full_refresh = false
 ) }}
 
 select

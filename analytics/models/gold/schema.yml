@@ -1021,7 +1021,10 @@ models:
         data_tests: [not_null, unique]
       - name: banco
         data_tests: [not_null]
+      - name: data_posicao
+        description: Data da posição informada pela Pluggy (não a do build).
       - name: saldo
+        description: Saldo do investimento na posição, em reais.
         data_tests: [not_null]
 
   - name: investimentos_diario
@@ -1032,6 +1035,8 @@ models:
       - name: investimento_id
         data_tests: [not_null]
       - name: data_posicao
+        description: Data da posição informada pela Pluggy (não a do build).
         data_tests: [not_null]
       - name: saldo
+        description: Saldo do investimento na posição, em reais.
         data_tests: [not_null]
