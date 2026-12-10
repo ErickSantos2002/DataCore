@@ -948,3 +948,36 @@ models:
       - name: valor
         description: Custo do mês, positivo.
         data_tests: [not_null]
+
+  - name: cartao_posicao
+    description: >
+      Posição dos cartões de crédito vigentes (item escolhido): limite, disponível, usado e
+      vencimento da fatura. Um por cartão. Regras no cabeçalho.
+    columns:
+      - name: conta_id
+        data_tests: [not_null, unique]
+      - name: banco
+        data_tests: [not_null]
+      - name: usado
+        description: Limite menos disponível.
+      - name: pct_usado
+        description: Percentual do limite usado, 0 a 100.
+
+  - name: cartao_gastos_mensal
+    description: >
+      Gastos no cartão por mês, cartão e categoria Pluggy (compras menos estornos, positivo).
+      Fatura paga fica fora. Regras no cabeçalho.
+    columns:
+      - name: mes
+        data_tests: [not_null]
+      - name: conta_id
+        data_tests: [not_null]
+      - name: banco
+        data_tests: [not_null]
+      - name: categoria_pluggy
+        data_tests: [not_null]
+      - name: compras
+        data_tests: [not_null]
+      - name: valor
+        description: Compras menos estornos; positivo quando houve gasto.
+        data_tests: [not_null]
