@@ -7,7 +7,7 @@ with cru as (
     select t.conta_id, date_trunc('month', t.data)::date as mes, -sum(t.valor_caixa) as valor
     from {{ source('operacao', 'pluggy_transacoes') }} t
     join {{ source('operacao', 'pluggy_contas') }} c on c.conta_id = t.conta_id and c.tipo = 'CREDIT'
-    join {{ source('operacao', 'itens_escolhidos') }} e on e.item_id = t.item_id
+    join {{ source('operacao', 'itens_escolhidos') }} e on e.item_id = c.item_id
     where t.classe = 'externo' and t.valor_caixa <> 0
     group by 1, 2
 ),
@@ -34,3 +34,10 @@ where conta_id not in (
     select c.conta_id from {{ source('operacao', 'pluggy_contas') }} c
     join {{ source('operacao', 'itens_escolhidos') }} e on e.item_id = c.item_id
     where c.tipo = 'CREDIT')
+union all
+-- estorno nunca vira linha isolada (compras = 0) se a conta teve compra no mês
+select m.conta_id, m.mes, m.valor, null
+from {{ ref('cartao_gastos_mensal') }} m
+where m.compras = 0
+  and exists (select 1 from {{ ref('cartao_gastos_mensal') }} o
+              where o.conta_id = m.conta_id and o.mes = m.mes and o.compras > 0)
