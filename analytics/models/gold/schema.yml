@@ -927,3 +927,24 @@ models:
       - name: saldo_fim
         description: Disponível no fim da semana (foto do domingo; corrente = foto mais recente). Nulo antes de 07/12/2026.
 
+
+  - name: custo_bancario_mensal
+    description: >
+      O que os bancos cobraram por mês, banco e tipo de custo (tarifa de conta, tarifa de
+      cartão, juros, IOF). Valor positivo. Só contas dos itens escolhidos. Regras no cabeçalho.
+    columns:
+      - name: mes
+        data_tests: [not_null]
+      - name: banco
+        data_tests: [not_null]
+      - name: tipo_custo
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['tarifa_conta', 'tarifa_cartao', 'juros', 'iof']
+      - name: movimentos
+        data_tests: [not_null]
+      - name: valor
+        description: Custo do mês, positivo.
+        data_tests: [not_null]
