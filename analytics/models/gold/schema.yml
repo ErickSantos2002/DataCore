@@ -1006,6 +1006,12 @@ models:
       - name: saldo
         description: Saldo devedor. No `extrato_giro` é estimado (restantes × parcela, sem juros).
         data_tests: [not_null]
+      - name: proximo_vencimento
+        description: >
+          Próximo vencimento da dívida. No `tiny_parcelamento` é o menor vencimento em aberto
+          do lote e pode estar no passado: parcela paga no banco e ainda não baixada no Tiny
+          continua em aberto. No `extrato_giro` é estimado (última parcela + 1 mês); nulo na
+          Pluggy.
       - name: estimado
         data_tests: [not_null]
       - name: sobrepoe_tiny
@@ -1025,7 +1031,9 @@ models:
       - name: banco
         data_tests: [not_null]
       - name: data_posicao
-        description: Data da posição informada pela Pluggy (não a do build).
+        description: >
+          Data da posição informada pela Pluggy (não a do build) ou, se nula, a data da
+          leitura.
       - name: saldo
         description: Saldo do investimento na posição, em reais.
         data_tests: [not_null]
@@ -1038,7 +1046,10 @@ models:
       - name: investimento_id
         data_tests: [not_null]
       - name: data_posicao
-        description: Data da posição informada pela Pluggy (não a do build).
+        description: >
+          Data da posição informada pela Pluggy (não a do build) ou, se nula, a data da
+          leitura. A Pluggy pode trazer a posição com dias de atraso, o que deixa buracos no
+          histórico (dias sem linha): não ler dia sem linha como saldo zero.
         data_tests: [not_null]
       - name: saldo
         description: Saldo do investimento na posição, em reais.
