@@ -930,8 +930,11 @@ models:
 
   - name: custo_bancario_mensal
     description: >
-      O que os bancos cobraram por mês, banco e tipo de custo (tarifa de conta, tarifa de
-      cartão, juros, IOF). Valor positivo. Só contas dos itens escolhidos. Regras no cabeçalho.
+      O que os bancos cobraram por mês, banco e tipo de custo (tarifa de conta, juros e IOF
+      da conta corrente; tarifa e IOF do cartão). Valor positivo. Só contas dos itens
+      escolhidos. Débito da conta com categoria Pluggy "Credit card fees" é fatura do cartão
+      e fica fora. Tarifa e IOF do cartão também aparecem em `cartao_gastos_mensal`: não
+      somar os dois. Regras no cabeçalho.
     columns:
       - name: mes
         data_tests: [not_null]
@@ -942,7 +945,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['tarifa_conta', 'tarifa_cartao', 'juros', 'iof']
+                values: ['tarifa_conta', 'tarifa_cartao', 'juros', 'iof', 'iof_cartao']
       - name: movimentos
         data_tests: [not_null]
       - name: valor

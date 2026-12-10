@@ -11,6 +11,9 @@
     no mesmo (mês, conta), abate ela; se não tem, abate a categoria de maior gasto da conta no
     mês; só fica numa linha própria (`compras = 0`) se a conta não teve compra nenhuma no mês.
   - `maior_estabelecimento` = contraparte (ou descrição) da maior compra do grupo.
+  - As categorias `Credit card fees` e `Tax on financial operations` (tarifa e IOF do cartão)
+    também entram em `custo_bancario_mensal` (`tarifa_cartao`, `iof_cartao`): visões
+    diferentes do mesmo dinheiro, não somar uma com a outra.
   - Uma linha por (mes, conta_id, categoria_pluggy).
 #}
 
