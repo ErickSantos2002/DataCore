@@ -2,6 +2,7 @@ ordem,lado,campo,padrao,natureza,regra
 10,pagar,categoria,Salary,folha,categoria Pluggy Salary
 11,pagar,descricao,%PAGSAL%,folha,descricao de debito de folha (PAGSAL)
 12,pagar,descricao,%SALARIO%,folha,descricao com SALARIO
+15,pagar,descricao,TARIFA %,tarifa,descricao TARIFA (Pluggy rotula tarifa de titulo vencido como IOF)
 19,pagar,descricao,%IMPOSTO DE RENDA SOBRE OPER CAMBIO%,imposto,descricao IR sobre cambio
 20,pagar,categoria,Taxes,imposto,categoria Pluggy Taxes
 21,pagar,categoria,Income taxes,imposto,categoria Pluggy Income taxes
