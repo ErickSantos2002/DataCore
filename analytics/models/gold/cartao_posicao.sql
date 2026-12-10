@@ -5,6 +5,9 @@
 
   - Fonte: `operacao.pluggy_contas` com `tipo = 'CREDIT'`, só de item escolhido
     (`itens_escolhidos`): cartão de item abandonado não aparece.
+  - Só cartão vigente (`contas_bancarias.vigente`, view 023: lido na última sincronização do
+    item): cartão que sumiu da Pluggy ficaria com a última foto para sempre, porque o sync
+    não apaga conta.
   - `usado` = limite − disponível; `pct_usado` em 0–100 (nulo se não há limite).
   - Uma linha por cartão (`conta_id`).
 #}
@@ -22,4 +25,6 @@ select
     c.lido_em
 from {{ source('operacao', 'pluggy_contas') }} c
 join {{ source('operacao', 'itens_escolhidos') }} e on e.item_id = c.item_id
+join {{ source('operacao', 'contas_bancarias') }} cb on cb.conta_id = c.conta_id
 where c.tipo = 'CREDIT'
+  and cb.vigente

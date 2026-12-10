@@ -14,6 +14,9 @@
     (`pluggy_contas.cheque_especial_usado > 0`, conta corrente). O empréstimo do produto
     `CHEQUE_ESPECIAL` fica de fora: o uso real do cheque especial é o da conta, e contar os
     dois dobraria a mesma dívida. `parcela_valor` = próxima parcela informada pelo banco.
+    Foto velha não entra (o sync só faz upsert, nunca apaga): o empréstimo precisa ter
+    `lido_em` a até 1 dia do `max(lido_em)` do item (como `investimentos_posicao`), e o
+    cheque especial precisa ser de conta vigente (`contas_bancarias.vigente`, view 023).
   - **`tiny_parcelamento`** — cada LOTE de parcelamento do Tiny que ainda tem conta em
     aberto: saldo aberto, número de contas abertas, próximo e último vencimento abertos. O
     lote e a marca de parcelamento são os do `fato_contas_pagar` (`parcela_de_parcelamento`,
@@ -69,6 +72,15 @@
 with
 
 -- ---------------------------------------------------------------- pluggy
+emprestimos_lidos as (
+
+    select
+        m.*,
+        max(m.lido_em) over (partition by m.item_id)                    as ultima_leitura
+    from {{ source('operacao', 'pluggy_emprestimos') }} m
+
+),
+
 emprestimos as (
 
     select
@@ -85,10 +97,11 @@ emprestimos as (
         null::boolean                                                   as sobrepoe_tiny,
         m.lido_em,
         m.lido_em::date                                                 as referencia
-    from {{ source('operacao', 'pluggy_emprestimos') }} m
+    from emprestimos_lidos m
     join {{ source('operacao', 'itens_escolhidos') }} i on i.item_id = m.item_id
     where m.saldo_devedor > 0
       and m.produto <> 'CHEQUE_ESPECIAL'
+      and m.lido_em >= m.ultima_leitura - interval '1 day'
 
 ),
 
@@ -110,7 +123,9 @@ cheque_especial as (
         c.lido_em::date                                                 as referencia
     from {{ source('operacao', 'pluggy_contas') }} c
     join {{ source('operacao', 'itens_escolhidos') }} i on i.item_id = c.item_id
+    join {{ source('operacao', 'contas_bancarias') }} cb on cb.conta_id = c.conta_id
     where c.tipo = 'BANK'
+      and cb.vigente
       and c.cheque_especial_usado > 0
 
 ),

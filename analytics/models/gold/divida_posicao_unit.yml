@@ -25,6 +25,10 @@ unit_tests:
         format: sql
         rows: |
           select null::uuid as item_id, null::text as banco where false
+      - input: source('operacao', 'contas_bancarias')
+        format: sql
+        rows: |
+          select null::text as conta_id, null::boolean as vigente where false
       - input: ref('fato_contas_pagar')
         format: sql
         rows: |
