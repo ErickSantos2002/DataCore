@@ -63,3 +63,6 @@ docs/superpowers/plans/2026-12-07-conciliacao.md|, CNPJ_EMPRESA, [], ["
 backend/tests/test_pluggy_sincronizacao.py|CNPJ_FICTICIO_CLIENTE = "
 backend/tests/test_pluggy_sincronizacao.py|assert ts["t1"].contraparte_documento == "
 frontend/src/pages/financeiro/AbaConciliacao.test.tsx|        documento: "
+
+# Entrega 5 (dez/2026): CNPJ fictício de zeros em fixture de teste unitário do dbt.
+analytics/models/gold/saidas_fora_do_padrao_unit.yml|select 'pagar'::text as lado, '000
