@@ -72,7 +72,7 @@ duplicidade as (
       and s.data >= {{ hoje_sp() }} - 90
       -- par recorrente: 2+ meses ANTERIORES ao do movimento com o mesmo par no mesmo dia.
       -- O primeiro mês (e o segundo) de um par continua sendo alerta.
-      and (select count(*) from meses_com_par p
+      and (select count(distinct p.mes) from meses_com_par p
             where p.chave = s.chave and p.valor = s.valor
               and p.mes < date_trunc('month', s.data)) < 2
 
