@@ -1011,3 +1011,27 @@ models:
           valor de parcela). Falso nas linhas do Tiny; nulo na Pluggy (não conferido).
       - name: referencia
         description: Data a que a posição se refere (leitura, emissão do lote ou última parcela).
+
+  - name: investimentos_posicao
+    description: >
+      Posição atual dos investimentos (item escolhido, saldo > 0, lidos na última leitura do
+      item). Um por investimento. Regras no cabeçalho.
+    columns:
+      - name: investimento_id
+        data_tests: [not_null, unique]
+      - name: banco
+        data_tests: [not_null]
+      - name: saldo
+        data_tests: [not_null]
+
+  - name: investimentos_diario
+    description: >
+      Foto do saldo de cada investimento por data de posição (incremental; o histórico começa
+      no primeiro build em prod). Uma linha por investimento e data. Regras no cabeçalho.
+    columns:
+      - name: investimento_id
+        data_tests: [not_null]
+      - name: data_posicao
+        data_tests: [not_null]
+      - name: saldo
+        data_tests: [not_null]

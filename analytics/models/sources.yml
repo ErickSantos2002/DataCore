@@ -350,6 +350,11 @@ sources:
           `conta_id` muda, a chave não. `escolhida` = o item está em `itens_escolhidos`;
           `vigente` = escolhida e lida na última sincronização do item (conta que sumiu da
           Pluggy sai). Saldo e histórico por conta agrupam por `chave`, não por `conta_id`.
+      - name: pluggy_investimentos
+        description: >
+          Investimentos de cada item (Open Finance), um por `investimento_id`. O sync só faz
+          upsert: investimento resgatado e retirado da Pluggy fica com o último saldo; o que
+          vale é `lido_em` igual ao da última leitura do item.
       - name: pluggy_emprestimos
         description: >
           Empréstimos de cada item (Open Finance). `saldo_devedor` zerado = quitado; o
