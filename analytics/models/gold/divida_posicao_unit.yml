@@ -1,0 +1,65 @@
+version: 2
+
+unit_tests:
+  # Contratos de giro fora de compasso: um novo (início set/2026, em 3/57) ao lado de dois
+  # antigos com o mesmo início (jan/2026, em 11/57). O início do contrato separa os
+  # de compasso diferente; a ordem do débito desempata só os de mesmo início.
+  - name: giro_contratos_fora_de_compasso
+    model: divida_posicao
+    given:
+      - input: source('operacao', 'pluggy_emprestimos')
+        format: sql
+        rows: |
+          select null::text as emprestimo_id, null::uuid as item_id, null::text as produto,
+                 null::numeric as saldo_devedor, null::integer as parcelas_total,
+                 null::integer as parcelas_pagas, null::date as vencimento_final,
+                 null::jsonb as payload, null::timestamptz as lido_em
+          where false
+      - input: source('operacao', 'pluggy_contas')
+        format: sql
+        rows: |
+          select null::text as conta_id, null::uuid as item_id, null::text as tipo,
+                 null::numeric as cheque_especial_usado, null::timestamptz as lido_em
+          where false
+      - input: source('operacao', 'itens_escolhidos')
+        format: sql
+        rows: |
+          select null::uuid as item_id, null::text as banco where false
+      - input: ref('fato_contas_pagar')
+        format: sql
+        rows: |
+          select null::text as sk_conta, null::text as fornecedor_nome, null::text as categoria_codigo,
+                 null::text as categoria, null::date as data_emissao, null::date as data_vencimento,
+                 null::numeric as valor, null::numeric as saldo,
+                 null::boolean as parcela_de_parcelamento, null::boolean as em_aberto
+          where false
+      - input: ref('stg_contas_pagar')
+        format: sql
+        rows: |
+          select null::text as id, null::text as fornecedor_nome_normalizado,
+                 null::timestamptz as updated_at
+          where false
+      - input: ref('stg_movimentos_banco')
+        format: sql
+        rows: |
+          select t.transacao_id::text, t.data::date, 'pagar'::text as lado, t.valor::numeric,
+                 'Banco X'::text as banco, t.descricao::text
+          from (values
+              ('a10', '2026-10-14', 1000, 'PARCELA GIRO 10/57'),
+              ('a11', '2026-11-14', 1000, 'PARCELA GIRO 11/57'),
+              ('c10', '2026-10-21', 2000, 'PARCELA GIRO 10/57'),
+              ('c11', '2026-11-21', 2000, 'PARCELA GIRO  11/57'),
+              ('b02', '2026-10-20', 500,  'PARCELA GIRO 02/57'),
+              ('b03', '2026-11-20', 500,  'PARCELA GIRO 03/57')
+          ) as t(transacao_id, data, valor, descricao)
+      - input: source('operacao', 'pluggy_transacoes')
+        format: sql
+        rows: |
+          select t.transacao_id::text, 'POSTED'::text as status,
+                 '2026-11-22 12:00+00'::timestamptz as lido_em
+          from (values ('a10'), ('a11'), ('c10'), ('c11'), ('b02'), ('b03')) as t(transacao_id)
+    expect:
+      rows:
+        - {divida_id: "giro|Banco X|57|2026-01|1", parcelas_restantes: 46, parcela_valor: 1000}
+        - {divida_id: "giro|Banco X|57|2026-01|2", parcelas_restantes: 46, parcela_valor: 2000}
+        - {divida_id: "giro|Banco X|57|2026-09|1", parcelas_restantes: 54, parcela_valor: 500}

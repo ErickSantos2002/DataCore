@@ -31,12 +31,16 @@
 
   ## Um contrato de giro ou dois
 
-  O extrato não traz número de contrato. Medido em 10/12/2026, o Itaú debita DUAS "PARCELA
-  GIRO" com o mesmo n/57 todo mês: uma por volta do dia 14 (~R$ 32 mil) e outra por volta do
-  dia 21 (~R$ 34 mil), em compasso desde dez/2025. São dois contratos. O modelo os separa
-  pela ordem dentro do mesmo n/N e banco: o 1º débito daquele número é o contrato 1, o 2º é
-  o contrato 2. Contrato cuja última parcela está a mais de 62 dias do extrato mais recente
-  sai (parou de debitar: quitado ou renegociado).
+  O extrato não traz número de contrato. O contrato é identificado por banco + N + MÊS DE
+  INÍCIO (mês do débito menos n − 1 meses): um giro novo com o mesmo N e outro n (3/57 ao
+  lado de um 14/57) é outro contrato, não some no mais adiantado. Medido em 10/12/2026, o
+  Itaú debita DUAS "PARCELA GIRO" com o mesmo n/57 todo mês: uma por volta do dia 14
+  (~R$ 32 mil) e outra por volta do dia 21 (~R$ 34 mil), em compasso desde dez/2025 — mesmo
+  início. Só nesse caso a ordem do débito dentro do mesmo n desempata: o 1º débito daquele
+  número é o contrato 1, o 2º é o contrato 2 (`divida_posicao_unit.yml` tranca os dois
+  casos). Limite: débito que escorrega para o mês seguinte (parcela do dia 30 paga no dia
+  1º) muda o início calculado daquele débito. Contrato cuja última parcela está a mais de
+  62 dias do extrato mais recente sai (parou de debitar: quitado ou renegociado).
 
   ## Sobreposição Tiny × extrato (conferida em 10/12/2026)
 
@@ -175,31 +179,44 @@ parcelas_giro as (
 
 ),
 
--- dois contratos debitam o mesmo n/N no mês: a ordem dentro do número separa (ver cabeçalho)
+-- o contrato = banco + N + mês de início (mês da parcela menos n − 1); a ordem do débito
+-- só desempata contratos com o mesmo início (ver cabeçalho)
+giro_com_inicio as (
+
+    select
+        *,
+        (date_trunc('month', data) - (n - 1) * interval '1 month')::date     as inicio
+    from parcelas_giro
+
+),
+
 giro_por_contrato as (
 
     select
         *,
-        row_number() over (partition by banco, total, n order by data, transacao_id) as contrato
-    from parcelas_giro
+        row_number() over (partition by banco, total, inicio, n
+                           order by data, transacao_id)                       as contrato
+    from giro_com_inicio
 
 ),
 
 ultima_giro as (
 
-    select distinct on (banco, total, contrato) *
+    select distinct on (banco, total, inicio, contrato) *
     from giro_por_contrato
-    order by banco, total, contrato, n desc, data desc
+    order by banco, total, inicio, contrato, n desc, data desc
 
 ),
 
 giro as (
 
     select
-        'giro|' || g.banco || '|' || g.total || '|' || g.contrato       as divida_id,
+        'giro|' || g.banco || '|' || g.total || '|' || to_char(g.inicio, 'YYYY-MM')
+            || '|' || g.contrato                                        as divida_id,
         'extrato_giro'                                                  as origem,
         g.banco                                                         as credor,
-        'Capital de giro, contrato ' || g.contrato || ' — última parcela '
+        'Capital de giro iniciado em ' || to_char(g.inicio, 'MM/YYYY')
+            || ', contrato ' || g.contrato || ' — última parcela '
             || g.n || '/' || g.total || ' em ' || to_char(g.data, 'DD/MM/YYYY')
                                                                         as descricao,
         (g.total - g.n) * g.valor                                       as saldo,
