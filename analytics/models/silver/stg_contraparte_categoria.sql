@@ -27,7 +27,7 @@ titulos as (
              else documento_sacado end,
         categoria, null, null, data_emissao, valor
     from {{ ref('stg_contas_receber') }}
-    where situacao <> 'cancelada' and documento_sacado is not null
+    where coalesce(situacao, '') <> 'cancelada' and documento_sacado is not null
       and not excluida_na_origem
       and data_emissao >= current_date - interval '12 months'
 

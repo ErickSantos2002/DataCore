@@ -12,6 +12,10 @@
     bate; senão fornecedor/cliente com documento, outros sem.
 #}
 
+{# Tabela, não view: a view com LATERAL sobre o seed faz o planner estimar 1 linha no join
+   do `stg_movimentos_classificados` e reavaliar a view por linha (211 s). Refeita a cada build. #}
+{{ config(materialized = 'table') }}
+
 with
 
 movimentos as (
@@ -42,7 +46,7 @@ casamentos as (
         min(titulo_id) filter (where forca = 'forte')                    as forte_titulo_id,
         min(titulo_id) filter (where forca = 'provavel')                 as provavel_titulo_id,
         min(criterio)  filter (where forca = 'provavel')                 as provavel_criterio,
-        sum(valor_titulo) filter (where forca = 'provavel')              as provavel_valor
+        max(valor_titulo) filter (where forca = 'provavel')              as provavel_valor
     from {{ source('operacao', 'conciliacao_casamentos') }}
     where transacao_id is not null
     group by 1

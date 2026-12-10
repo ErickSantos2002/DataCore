@@ -63,8 +63,8 @@ fortes as (
 
     select
         cc.transacao_id, cc.lado as lado_titulo, cc.titulo_id,
-        coalesce(cc.valor_titulo, 0)                                    as peso,
-        sum(coalesce(cc.valor_titulo, 0)) over (partition by cc.transacao_id) as peso_total,
+        greatest(coalesce(cc.valor_titulo, 0), 0)                      as peso,
+        sum(greatest(coalesce(cc.valor_titulo, 0), 0)) over (partition by cc.transacao_id) as peso_total,
         count(*) over (partition by cc.transacao_id)                    as titulos
     from {{ source('operacao', 'conciliacao_casamentos') }} cc
     where cc.forca = 'forte'
