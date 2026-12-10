@@ -181,16 +181,42 @@ export function tempoAte(
 export function descreverContagens(
   contagens: Record<string, unknown> | null | undefined,
 ): string {
-  if (!contagens) return "—";
+  const partes = partesDasContagens(contagens);
+  if (partes.length === 0) return "—";
+  return partes.map((parte) => parte.texto).join(" · ");
+}
+
+export interface ParteDaContagem {
+  texto: string;
+  /** Só o `avisos` do dbt tem: os nomes dos nós, para o tooltip. */
+  dica?: string;
+}
+
+/**
+ * As mesmas partes de `descreverContagens`, uma a uma, para a tela poder pôr
+ * `title` em uma delas. `nos_com_aviso` (lista, não número) não vira parte —
+ * ela só alimenta a dica do `avisos`. Execuções antigas não têm a chave: sem
+ * dica, e a frase fica como sempre foi.
+ */
+export function partesDasContagens(
+  contagens: Record<string, unknown> | null | undefined,
+): ParteDaContagem[] {
+  if (!contagens) return [];
   const pares = Object.entries(contagens).filter(
     ([, valor]) => typeof valor === "number",
   ) as [string, number][];
-  if (pares.length === 0) return "—";
+
+  const nomes = Array.isArray(contagens.nos_com_aviso)
+    ? contagens.nos_com_aviso.filter((n): n is string => typeof n === "string")
+    : [];
 
   return pares
     .sort((a, b) => b[1] - a[1])
-    .map(([chave, valor]) => `${valor.toLocaleString("pt-BR")} ${chave}`)
-    .join(" · ");
+    .map(([chave, valor]) => ({
+      texto: `${valor.toLocaleString("pt-BR")} ${chave}`,
+      dica:
+        chave === "avisos" && nomes.length > 0 ? nomes.join(", ") : undefined,
+    }));
 }
 
 /**

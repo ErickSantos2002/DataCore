@@ -25,6 +25,7 @@
 {%- set nos_com_erro = [] -%}
 {%- set erros = [] -%}
 {%- set avisos = [] -%}
+{%- set nos_com_aviso = [] -%}
 {%- set concluidos = [] -%}
 {%- for r in results -%}
     {%- if r.status in ['error', 'fail'] -%}
@@ -32,6 +33,7 @@
         {%- do nos_com_erro.append(r.node.name) -%}
     {%- elif r.status == 'warn' -%}
         {%- do avisos.append(1) -%}
+        {%- do nos_com_aviso.append(r.node.name) -%}
     {%- elif r.status in ['success', 'pass'] -%}
         {%- do concluidos.append(1) -%}
     {%- endif -%}
@@ -59,10 +61,24 @@ values (
         "nos": {{ results | length }},
         "concluidos": {{ concluidos | length }},
         "avisos": {{ avisos | length }},
+        "nos_com_aviso": {{ json_lista_de_nomes(nos_com_aviso) }},
         "erros": {{ qtd_erros }}
      }'::jsonb,
     {% if qtd_erros > 0 %}'{{ detalhe }}'{% else %}null{% endif %},
     'dbt build',
     '{{ origem }}'
 )
+{% endmacro %}
+
+{% macro json_lista_de_nomes(nomes) %}
+{#-
+  Lista de nomes como array JSON, pronta para ir DENTRO de uma string SQL entre aspas
+  simples (o `contagens` e montado como texto e depois convertido com `::jsonb`).
+  `tojson` cuida das aspas duplas e barras; o `replace` dobra a aspa simples para ela
+  nao fechar a string do SQL. Nome de no do dbt so tem letras, numeros e `_`, entao
+  isto e cinto e suspensorio. Lista vazia vira `[]` - nunca uma virgula solta.
+  Sai o nome de teste/modelo em `contagens.nos_com_aviso`, que a tela de Importacoes
+  mostra ao passar o mouse sobre "N avisos".
+-#}
+{{- tojson(nomes | list) | replace("'", "''") -}}
 {% endmacro %}

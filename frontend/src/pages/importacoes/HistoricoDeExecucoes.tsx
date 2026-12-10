@@ -19,7 +19,7 @@ import {
 import type { Execucao, Importacao } from "../../services/operacao";
 import {
   agruparPorDia,
-  descreverContagens,
+  partesDasContagens,
   formatarDuracao,
   formatarInstante,
   rotuloDaExecucao,
@@ -205,7 +205,18 @@ export function HistoricoDeExecucoes({
                           {formatarDuracao(execucao.duracao_seg)}
                         </TableCell>
                         <TableCell className="text-conteudo-muted">
-                          {descreverContagens(execucao.contagens)}
+                          {(() => {
+                            const partes = partesDasContagens(
+                              execucao.contagens,
+                            );
+                            if (partes.length === 0) return "—";
+                            return partes.map((parte, i) => (
+                              <React.Fragment key={parte.texto}>
+                                {i > 0 && " · "}
+                                <span title={parte.dica}>{parte.texto}</span>
+                              </React.Fragment>
+                            ));
+                          })()}
                         </TableCell>
                         <TableCell className="text-conteudo-muted">
                           {execucao.origem === "agendada"
