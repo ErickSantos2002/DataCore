@@ -31,7 +31,12 @@ import { diaEMes } from "../../lib/datas";
 import { formatarDinheiroAbreviado } from "../../lib/dinheiro";
 import type { ProjecaoDoCaixa } from "../../services/caixa";
 import { diaEHora, diaEMesDeBrasilia } from "../contas/lancarNoTiny";
-import { naoLidoHoje, pontosDoGrafico, textoDoMinimo } from "./caixa";
+import {
+  naoLidoHoje,
+  pontosDoGrafico,
+  rotuloDaConfianca,
+  textoDoMinimo,
+} from "./caixa";
 import { formatarMoeda } from "./financeiro";
 
 /** Índices da rampa de séries do `chartTheme`: provável em azul, pessimista em vermelho. */
@@ -228,7 +233,7 @@ export default function BlocoDoCaixa({
                 <TableCell>{formatarMoeda(s.saida_total)}</TableCell>
                 <TableCell>{moedaOuTraco(pontos[i].provavel)}</TableCell>
                 <TableCell>{moedaOuTraco(pontos[i].pessimista)}</TableCell>
-                <TableCell>{s.confianca ?? "—"}</TableCell>
+                <TableCell>{rotuloDaConfianca(s.confianca)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

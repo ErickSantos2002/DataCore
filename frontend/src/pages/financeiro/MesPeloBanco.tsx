@@ -139,8 +139,8 @@ export default function MesPeloBanco({ meses }: { meses: Mes[] }) {
                   />
                   <Tooltip
                     contentStyle={chartTheme.tooltip}
-                    formatter={(valor: number, nome: string) => [
-                      formatarMoeda(valor),
+                    formatter={(valor, nome) => [
+                      moedaOuTraco(typeof valor === "number" ? valor : null),
                       nome,
                     ]}
                   />

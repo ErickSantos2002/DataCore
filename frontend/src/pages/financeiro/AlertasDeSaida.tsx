@@ -15,13 +15,14 @@ import {
 } from "../../design-system/ui";
 import { diaEMes } from "../../lib/datas";
 import type { AlertaDeSaida } from "../../services/caixa";
+import { rotuloDaConfianca } from "./caixa";
 import { formatarMoeda } from "./financeiro";
 
 type Filtro = "todas" | "altas";
 
 function contagem(alertas: AlertaDeSaida[]): string {
   const altos = alertas.filter((a) => a.gravidade === "alta").length;
-  const medios = alertas.length - altos;
+  const medios = alertas.filter((a) => a.gravidade === "media").length;
   return `${altos} ${altos === 1 ? "alto" : "altos"} · ${medios} ${
     medios === 1 ? "médio" : "médios"
   }`;
@@ -91,9 +92,15 @@ export default function AlertasDeSaida({
               <TableRow key={a.alerta_id}>
                 <TableCell>
                   <Badge
-                    variant={a.gravidade === "alta" ? "danger" : "warning"}
+                    variant={
+                      a.gravidade === "alta"
+                        ? "danger"
+                        : a.gravidade === "media"
+                          ? "warning"
+                          : "muted"
+                    }
                   >
-                    {a.gravidade === "alta" ? "Alta" : "Média"}
+                    {rotuloDaConfianca(a.gravidade)}
                   </Badge>
                 </TableCell>
                 <TableCell>{diaEMes(a.data)}</TableCell>

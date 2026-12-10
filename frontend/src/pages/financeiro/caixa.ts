@@ -135,8 +135,10 @@ export function textoDaVariacao(v: number | null): string {
 
 export interface PontoDoMes {
   rotulo: string;
-  banco: number;
-  papel: number;
+  // null = mês sem resultado: o Recharts deixa a lacuna em vez de uma barra
+  // em zero, que diria "fechou no zero" quando na verdade falta dado.
+  banco: number | null;
+  papel: number | null;
 }
 
 /** "2026-11-01" -> "Nov/26", sem passar por Date (sem deslocar de fuso). */
@@ -153,12 +155,24 @@ export function pontosDoMes(meses: MesPeloBanco[]): PontoDoMes[] {
     .slice(-12)
     .map((m) => ({
       rotulo: rotuloDoMesCurto(m.mes),
-      banco: m.resultado_caixa ?? 0,
-      papel: m.resultado_papel_sem_cmv ?? 0,
+      banco: m.resultado_caixa ?? null,
+      papel: m.resultado_papel_sem_cmv ?? null,
     }));
 }
 
 /** Percentual inteiro de uma fração (0,81 -> "81%"); sem dado, "—". */
 export function percentualInteiro(fracao: number | null): string {
   return fracao === null ? "—" : `${Math.round(fracao * 100)}%`;
+}
+
+const ROTULO_DA_CONFIANCA: Record<string, string> = {
+  alta: "Alta",
+  media: "Média",
+  baixa: "Baixa",
+};
+
+/** Confiança da semana como vem do banco (`alta|media|baixa`) em texto de tela. */
+export function rotuloDaConfianca(confianca: string | null): string {
+  if (confianca === null) return "—";
+  return ROTULO_DA_CONFIANCA[confianca] ?? confianca;
 }

@@ -242,6 +242,8 @@ describe("AbaCaixa", () => {
       semanas: [
         { ...semana(0, "2026-12-07"), confianca: "alta" },
         semana(1, "2026-12-14"),
+        { ...semana(2, "2026-12-21"), confianca: "media" },
+        { ...semana(3, "2026-12-28"), confianca: "baixa" },
       ],
     });
     render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
@@ -251,8 +253,10 @@ describe("AbaCaixa", () => {
     fireEvent.click(screen.getByRole("button", { name: /semanas/i }));
     expect(await screen.findByText("Confiança")).toBeInTheDocument();
     const linhas = screen.getAllByRole("row");
-    expect(linhas[1]).toHaveTextContent("alta");
+    expect(linhas[1]).toHaveTextContent("Alta");
     expect(linhas[2]).toHaveTextContent("—");
+    expect(linhas[3]).toHaveTextContent("Média");
+    expect(linhas[4]).toHaveTextContent("Baixa");
     expect(screen.getByText("Saldo provável")).toBeInTheDocument();
   });
 
@@ -322,6 +326,19 @@ describe("AbaCaixa", () => {
 });
 
 describe("AlertasDeSaida", () => {
+  it("gravidade baixa não entra na contagem de médios", async () => {
+    fetchAlertasDeSaida.mockResolvedValue({
+      alertas: [
+        alerta("a1", "alta"),
+        alerta("a3", "media"),
+        alerta("a5", "baixa"),
+      ],
+      dbt_em: null,
+    });
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(await screen.findByText("1 alto · 1 médio")).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     fetchAlertasDeSaida.mockResolvedValue(ALERTAS);

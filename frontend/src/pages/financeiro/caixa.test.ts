@@ -162,4 +162,17 @@ describe("pontosDoMes", () => {
     expect(pontos[0]).toEqual({ rotulo: "Jan/25", banco: 0, papel: 0 });
     expect(pontos[11]).toEqual({ rotulo: "Dez/25", banco: 110, papel: 55 });
   });
+
+  it("mes sem resultado vira null (lacuna), nao zero", () => {
+    const m = {
+      ...mes(0, true),
+      resultado_caixa: null,
+      resultado_papel_sem_cmv: null,
+    } as MesPeloBanco;
+    expect(pontosDoMes([m])[0]).toEqual({
+      rotulo: "Jan/25",
+      banco: null,
+      papel: null,
+    });
+  });
 });
