@@ -36,6 +36,15 @@ export interface TabelaDeEmpresasProps {
   carregando?: boolean;
 }
 
+/**
+ * Bateu com o banco por casamento provável: supostamente pago, falta conferir. A API manda
+ * essas empresas para o fim da lista (spec 2026-12-10-possivel-pagamento-em-cor-design.md).
+ */
+export const COR_DO_POSSIVEL_PAGAMENTO = "bg-tint-success";
+
+const toda_coberta = (e: EmpresaDaLista) =>
+  e.valor_possivel_pagamento > 0 && e.valor_possivel_pagamento >= e.valor_devido;
+
 /** Até 30 dias é atraso (âmbar); depois disso é inadimplência (vermelho). */
 function SeloDeAtraso({ dias }: { dias: number }) {
   return <Badge variant={dias > 30 ? "danger" : "warning"}>{dias} dias</Badge>;
@@ -106,7 +115,12 @@ export function TabelaDeEmpresas(props: TabelaDeEmpresasProps) {
             <TableEmpty colSpan={COLUNAS.length} message={carregando ? "Carregando..." : "Nenhuma empresa encontrada."} />
           ) : (
             empresas.map((e) => (
-              <TableRow key={e.empresa} clickable onClick={() => onAbrir(e.empresa)}>
+              <TableRow
+                key={e.empresa}
+                clickable
+                onClick={() => onAbrir(e.empresa)}
+                className={toda_coberta(e) ? COR_DO_POSSIVEL_PAGAMENTO : undefined}
+              >
                 <TableCell className="min-w-[200px]">
                   <button
                     type="button"
@@ -125,6 +139,11 @@ export function TabelaDeEmpresas(props: TabelaDeEmpresasProps) {
                 <TableCell className="font-mono">{e.titulos}</TableCell>
                 <TableCell className="whitespace-nowrap font-mono font-semibold text-action">
                   {formatarMoeda(e.valor_devido)}
+                  {e.valor_possivel_pagamento > 0 ? (
+                    <p className="text-xs font-normal text-conteudo-muted">
+                      possível pagamento {formatarMoeda(e.valor_possivel_pagamento)}
+                    </p>
+                  ) : null}
                 </TableCell>
                 <TableCell><SeloDeAtraso dias={e.maior_atraso} /></TableCell>
                 <TableCell>

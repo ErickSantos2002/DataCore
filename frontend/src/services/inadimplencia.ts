@@ -43,6 +43,8 @@ export interface EmpresaDaLista {
   titulos: number;
   valor_devido: number;
   valor_inadimplente: number;
+  /** Quanto do vencido tem casamento provável no banco: bateu, falta conferir. */
+  valor_possivel_pagamento: number;
   maior_atraso: number;
   status: CodigoDeStatus | null;
   proxima_data: string | null;

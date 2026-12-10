@@ -21,6 +21,7 @@ import {
 } from "../../design-system/ui";
 import { dataDeCalendario } from "../../lib/datas";
 import { formatarDinheiro } from "../../lib/dinheiro";
+import { COR_DO_POSSIVEL_PAGAMENTO } from "../inadimplencia/TabelaDeEmpresas";
 import {
   fetchPendencias,
   fetchResumoConciliacao,
@@ -173,8 +174,11 @@ function TabelaDeQualidade({
 
 function LinhaDaPendencia({ item }: { item: ItemDePendencia }) {
   const { titulo, movimento } = item;
+  // provável: bateu, falta conferir — a API já o manda para o fim da lista
   return (
-    <TableRow>
+    <TableRow
+      className={item.forca === "provavel" ? COR_DO_POSSIVEL_PAGAMENTO : undefined}
+    >
       <TableCell>
         {titulo ? (
           <div className="flex flex-col">

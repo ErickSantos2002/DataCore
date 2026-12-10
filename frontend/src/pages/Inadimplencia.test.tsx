@@ -65,7 +65,7 @@ const RESUMO: ResumoDeInadimplencia = {
 
 function empresa(campos: Partial<EmpresaDaLista> & { empresa: string; nome: string }): EmpresaDaLista {
   return { documento: "11.111.111/0001-11", filiais: 1, titulos: 1, valor_devido: 100,
-           valor_inadimplente: 100, maior_atraso: 40, status: "sem_contato", proxima_data: null,
+           valor_inadimplente: 100, valor_possivel_pagamento: 0, maior_atraso: 40, status: "sem_contato", proxima_data: null,
            ultimo_contato: null, ...campos };
 }
 

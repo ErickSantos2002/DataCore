@@ -366,3 +366,19 @@ def test_busca_por_documento_e_numero(client, diretoria, base, titulos, engine):
     assert ids("321/02") == [a]
     assert ids("44.444.444") == [a]
     assert ids("44444444") == [a]   # só os dígitos também acha o documento formatado
+
+
+def test_provavel_vai_para_o_fim(client, diretoria, base, titulos, engine):  # noqa: F811
+    """Pedido do Nicholson: o que bateu mas falta conferir vai para baixo, cada grupo por valor."""
+    base.lanc(date(2026, 12, 1), 1500)
+    base.lanc(date(2026, 12, 2), 200)
+    base.lanc(date(2026, 12, 3), 90)
+    grande = titulos.receber(1500, date(2026, 12, 1))
+    medio = titulos.receber(200, date(2026, 12, 2))
+    pequeno = titulos.receber(90, date(2026, 12, 3))
+    rodar()
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.conciliacao_casamentos SET forca = 'provavel'"
+                       " WHERE lado = 'receber' AND titulo_id = ANY(:ids)"), {"ids": [grande, pequeno]})
+    p = pend(client, diretoria, "recebido_aberto")
+    assert [i["titulo"]["id"] for i in p["itens"]] == [medio, grande, pequeno]

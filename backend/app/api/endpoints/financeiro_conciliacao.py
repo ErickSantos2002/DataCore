@@ -294,7 +294,10 @@ def pendencias(
     total = _contagem(db, CONSULTAS[tipo], p, onde)["quantidade"]
     linhas = db.execute(text(
         f"{_BASE} SELECT * FROM ({CONSULTAS[tipo]}) x WHERE {onde}"
-        " ORDER BY x.ordem DESC NULLS LAST, x.t_lado, x.t_numero, x.t_id, x.m_id"
+        # o provável (bateu, falta conferir) vai para o fim; cada grupo do maior valor ao menor
+        # (spec 2026-12-10-possivel-pagamento-em-cor-design.md). Só os casados têm forca.
+        " ORDER BY x.forca = 'provavel' NULLS FIRST, x.ordem DESC NULLS LAST,"
+        " x.t_lado, x.t_numero, x.t_id, x.m_id"
         " LIMIT :lim OFFSET :off"),
         {**p, "lim": TAMANHO, "off": (pagina - 1) * TAMANHO}).mappings().all()
     return {**vazio, "itens": [_item(l) for l in linhas], "total": total}

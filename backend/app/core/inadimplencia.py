@@ -227,6 +227,10 @@ empresas AS (
            min(cliente_cpf_cnpj) FILTER (WHERE atraso > 0)           AS cnpj_unico,
            count(*) FILTER (WHERE atraso > 0)                        AS titulos,
            COALESCE(sum(saldo) FILTER (WHERE atraso > 0), 0)         AS valor_vencido,
+           -- o provável não quita: só diz quanto do vencido o banco talvez já pagou
+           COALESCE(sum(saldo) FILTER (WHERE atraso > 0
+                                       AND possivel_pagamento_em IS NOT NULL), 0)
+                                                                      AS valor_possivel,
            COALESCE(sum(saldo) FILTER (WHERE atraso > CAST(:carencia AS int)), 0)
                                                                       AS valor_inadimplente,
            COALESCE(max(atraso), 0)                                  AS maior_atraso
@@ -411,6 +415,7 @@ class EmpresaDaLista(BaseModel):
     titulos: int
     valor_devido: float
     valor_inadimplente: float
+    valor_possivel_pagamento: float = 0
     maior_atraso: int
     status: Optional[str]
     proxima_data: Optional[date]
@@ -424,16 +429,20 @@ class PaginaDeEmpresas(BaseModel):
     offset: int
 
 
-# Ordenação por lista fechada: o ORDER BY não aceita bind param.
-ORDENACOES_DE_EMPRESAS = {
-    "valor": "valor_vencido {d}, empresa",
+# Ordenação por lista fechada: o ORDER BY não aceita bind param. A empresa com todo o
+# vencido coberto por possível pagamento vai para o fim em qualquer ordem (pedido do
+# Nicholson, spec 2026-12-10-possivel-pagamento-em-cor-design.md); no valor, vale o que
+# sobra a cobrar.
+COBERTA_NO_FIM = "(valor_possivel >= valor_vencido), "
+ORDENACOES_DE_EMPRESAS = {k: COBERTA_NO_FIM + v for k, v in {
+    "valor": "valor_vencido - valor_possivel {d}, empresa",
     "maior_atraso": "maior_atraso {d}, valor_vencido DESC",
     "titulos": "titulos {d}, valor_vencido DESC",
     "nome": "nome {d}, empresa",
     "status": "status {d} NULLS LAST, valor_vencido DESC",
     "proxima_data": "proxima_data {d} NULLS LAST, valor_vencido DESC",
     "ultimo_contato": "ultimo_contato {d} NULLS FIRST, valor_vencido DESC",
-}
+}.items()}
 
 SQL_LISTA = f"""
 , lista AS (
@@ -478,6 +487,7 @@ def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status:
             documento=documento_exibido(l["empresa"], l["filiais"], l["cnpj_unico"]),
             filiais=l["filiais"], titulos=l["titulos"], valor_devido=float(l["valor_vencido"]),
             valor_inadimplente=float(l["valor_inadimplente"]), maior_atraso=l["maior_atraso"],
+            valor_possivel_pagamento=float(l["valor_possivel"]),
             status=l["status"], proxima_data=l["proxima_data"], ultimo_contato=l["ultimo_contato"],
         )
         for l in linhas

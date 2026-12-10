@@ -47,7 +47,7 @@ describe("inadimplência — regra pura", () => {
     const [linha] = linhasDaPlanilhaDeEmpresas([
       {
         empresa: "11111111", nome: "Alfa", documento: null, filiais: 1, titulos: 1, valor_devido: 1,
-        valor_inadimplente: 1, maior_atraso: 31, status: "promessa", proxima_data: null,
+        valor_inadimplente: 1, valor_possivel_pagamento: 0, maior_atraso: 31, status: "promessa", proxima_data: null,
         ultimo_contato: "2026-10-02T01:30:00Z",
       },
     ]);
@@ -60,7 +60,7 @@ describe("inadimplência — regra pura", () => {
     const [linha] = linhasDaPlanilhaDeEmpresas([
       {
         empresa: "11111111", nome: "Alfa", documento: "11.111.111/0001-11", filiais: 1,
-        titulos: 2, valor_devido: 300, valor_inadimplente: 200, maior_atraso: 45,
+        titulos: 2, valor_devido: 300, valor_inadimplente: 200, valor_possivel_pagamento: 0, maior_atraso: 45,
         status: "promessa", proxima_data: "2026-10-15", ultimo_contato: null,
       },
     ]);

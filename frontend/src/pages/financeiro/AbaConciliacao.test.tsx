@@ -161,6 +161,20 @@ describe("AbaConciliacao", () => {
     );
   });
 
+  it("pinta a linha do provável e deixa a do forte sem cor", async () => {
+    fetchPendencias.mockResolvedValue({
+      ...PENDENCIAS,
+      itens: [
+        { ...PENDENCIAS.itens[0], forca: "forte", criterio: "R1",
+          titulo: { ...PENDENCIAS.itens[0].titulo, id: 2, nome: "Cliente Forte" } },
+        PENDENCIAS.itens[0],
+      ],
+    });
+    render(<AbaConciliacao />);
+    expect((await screen.findByText("Cliente Alfa")).closest("tr")).toHaveClass("bg-tint-success");
+    expect(screen.getByText("Cliente Forte").closest("tr")).not.toHaveClass("bg-tint-success");
+  });
+
   it("casamento forte tem o selo 'forte' e o critério, nunca 'certo'", async () => {
     fetchPendencias.mockResolvedValue({
       ...PENDENCIAS,

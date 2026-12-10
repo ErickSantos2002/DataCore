@@ -399,3 +399,42 @@ def test_bancos_parados_no_estado(client, financeiro_operacional, sem_execucoes,
                 " VALUES (:c, :i, 'Conta', 'BANK', 0)"), {"c": f"c-{iid}", "i": iid})
     j = client.get(URL, headers=financeiro_operacional).json()
     assert [b["banco"] for b in j["conciliacao"]["bancos_parados"]] == ["Santander"]
+
+
+# ── possível pagamento em cor própria (spec 2026-12-10-possivel-pagamento-em-cor-design.md)
+
+def _ordenada(db, campo, direcao="desc"):
+    from app.core.inadimplencia import pagina_de_empresas
+
+    return pagina_de_empresas(db, HOJE, busca=None, status=None, faixa=None, incluir_atraso=False,
+                              ordenar_por=campo, direcao=direcao, limite=15, offset=0)
+
+
+def test_lista_traz_valor_do_possivel_pagamento(db, contas, engine):
+    a = contas(nome="Beta", doc=DOC, venceu_ha=40, valor=300)
+    contas(nome="Beta", doc=DOC, venceu_ha=40, valor=200)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
+    e = _pagina(db).itens[0]
+    assert (e.valor_devido, e.valor_possivel_pagamento) == (500, 300)
+
+
+def test_sem_possivel_pagamento_vem_zero(db, contas):
+    contas(nome="Beta", doc=DOC, venceu_ha=40, valor=300)
+    assert _pagina(db).itens[0].valor_possivel_pagamento == 0
+
+
+@pytest.mark.parametrize("campo, direcao", [("valor", "desc"), ("nome", "asc"), ("maior_atraso", "desc")])
+def test_empresa_toda_coberta_vai_para_o_fim(db, contas, engine, campo, direcao):
+    a = contas(nome="Aaa Coberta", doc="33.333.333/0001-33", venceu_ha=90, valor=9000)
+    contas(nome="Zzz Devendo", doc=DOC, venceu_ha=40, valor=100)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
+    assert [e.nome for e in _ordenada(db, campo, direcao).itens] == ["Zzz Devendo", "Aaa Coberta"]
+
+
+def test_ordem_por_valor_usa_o_que_sobra_a_cobrar(db, contas, engine):
+    a = contas(nome="Parcial", doc="33.333.333/0001-33", venceu_ha=40, valor=450)
+    contas(nome="Parcial", doc="33.333.333/0001-33", venceu_ha=40, valor=50)
+    contas(nome="Cheia", doc=DOC, venceu_ha=40, valor=100)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
+    assert [e.nome for e in _ordenada(db, "valor").itens] == ["Cheia", "Parcial"]
+    assert [e.nome for e in _ordenada(db, "valor", "asc").itens] == ["Parcial", "Cheia"]

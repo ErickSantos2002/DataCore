@@ -5,6 +5,7 @@ import { formatarMoeda } from "../contas/contas";
 import { SeloDeSituacao } from "../contas/TabelaDeContas";
 import { diasDeAtraso } from "./inadimplencia";
 import { ROTULO_PAGOS_NO_BANCO } from "./PagosNoBanco";
+import { COR_DO_POSSIVEL_PAGAMENTO } from "./TabelaDeEmpresas";
 
 const DIALETO = { chaveQuitado: "recebido" };
 const CABECALHO = ["ID Tiny", "Vencimento", "Emissão", "Cliente", "Categoria", "Valor", "Saldo", "Situação", "Atraso"];
@@ -24,6 +25,10 @@ export function TitulosDaEmpresa({ titulos, hoje }: { titulos: TituloDaCobranca[
     // a mesma filial pode vir com o CNPJ pontuado e sem pontuação: agrupa pelos dígitos
     const chave = (t.cliente_cpf_cnpj ?? "").replace(/\D/g, "") || (t.cliente_nome ?? "");
     porFilial.set(chave, [...(porFilial.get(chave) ?? []), t]);
+  }
+  // dentro da filial, o possível pagamento (bateu, falta conferir) vai para o fim; o sort é estável
+  for (const [chave, g] of porFilial) {
+    porFilial.set(chave, [...g].sort((a, b) => Number(!!a.possivel_pagamento_em) - Number(!!b.possivel_pagamento_em)));
   }
   const grupos = [...porFilial.entries()].sort(
     (a, b) => b[1].reduce((s, t) => s + t.saldo, 0) - a[1].reduce((s, t) => s + t.saldo, 0),
@@ -60,7 +65,11 @@ function Grupo({ titulo, titulos, hoje, pagos = false }: {
           {titulos.map((t) => {
             const dias = pagos ? 0 : diasDeAtraso(t.vencimento, hoje);
             return (
-              <TableRow key={t.id} className={pagos ? "text-conteudo-muted line-through" : undefined}>
+              <TableRow
+                key={t.id}
+                className={pagos ? "text-conteudo-muted line-through"
+                  : t.possivel_pagamento_em ? COR_DO_POSSIVEL_PAGAMENTO : undefined}
+              >
                 <TableCell muted className="font-mono text-xs">{t.id_tiny}</TableCell>
                 <TableCell muted className="whitespace-nowrap font-mono text-xs">{dataDeCalendario(t.vencimento)}</TableCell>
                 <TableCell muted className="whitespace-nowrap font-mono text-xs">{dataDeCalendario(t.emissao)}</TableCell>
