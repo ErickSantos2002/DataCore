@@ -350,11 +350,23 @@ def test_conciliar_bancos_segue_se_a_cobranca_falha(monkeypatch):
     assert "banco fora" in registro.detalhe
 
 
-def test_job_nao_casa_tarifa_por_p2(engine, extrato, titulos, seed_natureza):
+def test_job_nao_casa_tarifa_por_p2_com_titulo_de_outra_categoria(engine, extrato, titulos,
+                                                                   seed_natureza):
     item = extrato.item()
     conta = extrato.conta(item)
     extrato.lanc(conta, item, date(2026, 12, 3), -45.67, doc=None, descricao="TARIFA MANUTENCAO")
     titulos.pagar(45.67, date(2026, 12, 3), doc=None, situacao="pago",
-                  liquidacao=date(2026, 12, 3))
+                  liquidacao=date(2026, 12, 3), categoria="3.7 - Prestador PJ")
     rodar()
     assert casamentos(engine) == []
+
+
+def test_job_casa_tarifa_por_p2_com_titulo_de_tarifa_bancaria(engine, extrato, titulos,
+                                                             seed_natureza):
+    item = extrato.item()
+    conta = extrato.conta(item)
+    extrato.lanc(conta, item, date(2026, 12, 3), -45.67, doc=None, descricao="TARIFA MANUTENCAO")
+    tid = titulos.pagar(45.67, date(2026, 12, 3), doc=None, situacao="pago",
+                        liquidacao=date(2026, 12, 3), categoria="9.3 - Tarifas Bancárias")
+    rodar()
+    assert [(c.titulo_id, c.criterio) for c in casamentos(engine)] == [(tid, "P2")]

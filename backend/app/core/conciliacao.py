@@ -27,6 +27,7 @@ DISTANCIA_FOLHA_PROXIMA = 3  # dois débitos de folha a até 3 dias: ambíguo, n
 NATUREZA_IMPOSTO = "imposto"
 NATUREZA_FOLHA = "folha"
 NATUREZA_TARIFA = "tarifa"
+PREFIXO_TARIFA = "9.3"  # categoria de título de tarifa bancária
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ class Movimento:
     centavos: int  # sempre positivo
     documento: str | None  # só dígitos
     lado: str  # "receber" (entrada) | "pagar" (saída)
-    natureza: str | None = None  # "imposto", "folha"... (só o lado pagar usa)
+    natureza: str | None = None  # "imposto", "folha", "tarifa"... (só o lado pagar usa)
 
 
 @dataclass(frozen=True)
@@ -132,8 +133,11 @@ def _doc_nao_conflita(m: Movimento, t: Titulo) -> bool:
 
 
 def _p2_doc(m: Movimento, t: Titulo) -> bool:
-    """P2 não casa tarifa bancária com título: valor e data iguais são coincidência."""
-    return m.natureza != NATUREZA_TARIFA and _doc_nao_conflita(m, t)
+    """P2: tarifa bancária só casa com título de tarifa bancária (9.3), que o Financeiro
+    lança uma a uma; com título de outra categoria, valor e data iguais são coincidência."""
+    if m.natureza == NATUREZA_TARIFA and not _categoria_tem_prefixo(t.categoria, PREFIXO_TARIFA):
+        return False
+    return _doc_nao_conflita(m, t)
 
 
 def _categoria_tem_prefixo(categoria: str | None, prefixos) -> bool:

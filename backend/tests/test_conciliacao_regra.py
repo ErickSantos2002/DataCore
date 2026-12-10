@@ -407,11 +407,29 @@ def test_p4_soma_depois_do_p2_tirar_salario_individual():
         ("pix", 3, "P2", "provavel"), ("lote", 1, "P4", "forte"), ("lote", 2, "P4", "forte")]
 
 
-# ---------- P2 não casa tarifa com título ----------
+# ---------- P2 só casa tarifa com título de tarifa bancária (9.3) ----------
 
-def test_p2_nao_casa_tarifa_com_titulo_de_mesmo_valor_e_data():
+def test_p2_casa_tarifa_com_titulo_9_3_de_mesmo_valor_e_data():
+    m = mov("m1", dia(0), 4500, documento=None, lado="pagar", natureza="tarifa")
+    t = pago(1, dia(0), 4500, documento=None, lado="pagar", categoria="9.3 - Tarifas Bancárias")
+    assert pares(conciliar([m], [t])) == [("m1", 1, "P2", "provavel")]
+
+
+def test_p2_nao_casa_tarifa_com_titulo_de_outra_categoria():
+    m = mov("m1", dia(0), 4500, documento=None, lado="pagar", natureza="tarifa")
+    t = pago(1, dia(0), 4500, documento=None, lado="pagar", categoria="3.7 - Prestador PJ")
+    assert conciliar([m], [t]) == []
+
+
+def test_p2_nao_casa_tarifa_com_titulo_sem_categoria():
     m = mov("m1", dia(0), 4500, documento=None, lado="pagar", natureza="tarifa")
     t = pago(1, dia(0), 4500, documento=None, lado="pagar")
+    assert conciliar([m], [t]) == []
+
+
+def test_p2_nao_casa_tarifa_com_categoria_9_30():
+    m = mov("m1", dia(0), 4500, documento=None, lado="pagar", natureza="tarifa")
+    t = pago(1, dia(0), 4500, documento=None, lado="pagar", categoria="9.30 - Outra")
     assert conciliar([m], [t]) == []
 
 
