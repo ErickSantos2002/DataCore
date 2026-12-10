@@ -26,6 +26,7 @@ JANELA_FOLHA = (-2, 1)  # dias da referência do título em relação ao débito
 DISTANCIA_FOLHA_PROXIMA = 3  # dois débitos de folha a até 3 dias: ambíguo, não casa
 NATUREZA_IMPOSTO = "imposto"
 NATUREZA_FOLHA = "folha"
+NATUREZA_TARIFA = "tarifa"
 
 
 @dataclass(frozen=True)
@@ -128,6 +129,11 @@ def _sem_doc(m: Movimento, t: Titulo) -> bool:
 def _doc_nao_conflita(m: Movimento, t: Titulo) -> bool:
     """P2: documento não pesa, mas dois documentos diferentes desmentem o par."""
     return not (m.documento and t.documento and m.documento != t.documento)
+
+
+def _p2_doc(m: Movimento, t: Titulo) -> bool:
+    """P2 não casa tarifa bancária com título: valor e data iguais são coincidência."""
+    return m.natureza != NATUREZA_TARIFA and _doc_nao_conflita(m, t)
 
 
 def _categoria_tem_prefixo(categoria: str | None, prefixos) -> bool:
@@ -299,7 +305,7 @@ _PASSOS = [
     ("P1", "pagar", "forte", "um", _doc_igual, _janela_p1),
     ("P1R", "pagar", "forte", "um", _doc_raiz, _janela_p1),
     ("P3", "pagar", "forte", "unico", _imposto_sem_conflito, _janela_p1),
-    ("P2", "pagar", "provavel", "unico", _doc_nao_conflita, _janela_tres_dias),
+    ("P2", "pagar", "provavel", "unico", _p2_doc, _janela_tres_dias),
     ("P4", "pagar", "forte", "lote", None, None),
 ]
 

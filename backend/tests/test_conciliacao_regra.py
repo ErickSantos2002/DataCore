@@ -405,3 +405,17 @@ def test_p4_soma_depois_do_p2_tirar_salario_individual():
     r = conciliar([lote, pix], ts)
     assert [(c.transacao_id, c.titulo_id, c.criterio, c.forca) for c in r] == [
         ("pix", 3, "P2", "provavel"), ("lote", 1, "P4", "forte"), ("lote", 2, "P4", "forte")]
+
+
+# ---------- P2 não casa tarifa com título ----------
+
+def test_p2_nao_casa_tarifa_com_titulo_de_mesmo_valor_e_data():
+    m = mov("m1", dia(0), 4500, documento=None, lado="pagar", natureza="tarifa")
+    t = pago(1, dia(0), 4500, documento=None, lado="pagar")
+    assert conciliar([m], [t]) == []
+
+
+def test_p2_segue_casando_saida_de_natureza_outros():
+    m = mov("m1", dia(0), 4500, documento=None, lado="pagar", natureza="outros")
+    t = pago(1, dia(0), 4500, documento=None, lado="pagar")
+    assert pares(conciliar([m], [t])) == [("m1", 1, "P2", "provavel")]
