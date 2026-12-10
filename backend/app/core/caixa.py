@@ -12,6 +12,8 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.gold import dbt_em as _dbt_em, existe as _existe
+
 
 class SaldoDoCaixa(BaseModel):
     saldo_inicial: Optional[float] = None
@@ -174,21 +176,6 @@ SELECT banco, atualizado_na_pluggy AS atualizado_em
   FROM operacao.itens_escolhidos
  ORDER BY banco
 """)
-
-SQL_DBT_EM = text("""
-SELECT max(fim) FROM operacao.execucoes_job WHERE job = 'dbt_build' AND resultado = 'sucesso'
-""")
-
-
-def _existe(db: Session, tabela: str) -> bool:
-    return db.execute(text("SELECT to_regclass(:t) IS NOT NULL"), {"t": tabela}).scalar()
-
-
-def _dbt_em(db: Session) -> Optional[datetime]:
-    if not _existe(db, "operacao.execucoes_job"):
-        return None
-    return db.execute(SQL_DBT_EM).scalar()
-
 
 def projecao(db: Session) -> ProjecaoDoCaixa:
     saldo = None
