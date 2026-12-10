@@ -1,8 +1,27 @@
+import type React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AbaCustos from "./AbaCustos";
 import { formatarMoeda } from "./financeiro";
+
+// O recharts mede a caixa com ResizeObserver, que o jsdom não tem; o gráfico
+// não é o que se testa aqui (o rótulo acessível da caixa é).
+vi.mock("recharts", () => {
+  const caixa = ({ children }: { children?: React.ReactNode }) => (
+    <div>{children}</div>
+  );
+  const semDesenho = () => null;
+  return {
+    ResponsiveContainer: caixa,
+    LineChart: caixa,
+    Line: semDesenho,
+    CartesianGrid: semDesenho,
+    XAxis: semDesenho,
+    YAxis: semDesenho,
+    Tooltip: semDesenho,
+  };
+});
 
 const fetchCustoBancario = vi.hoisted(() => vi.fn());
 const fetchCartoes = vi.hoisted(() => vi.fn());
@@ -90,25 +109,71 @@ const CARTOES = {
 };
 
 const INVESTIMENTOS = {
-  posicoes: [{ investimento_id: "i1", saldo: 40000 }],
+  posicoes: [
+    {
+      investimento_id: "i1",
+      banco: "Banco Exemplo",
+      tipo: "FIXED_INCOME",
+      subtipo: "CDB",
+      nome: "CDB Teste",
+      emissor: "Emissor Teste",
+      saldo: 40000,
+      taxa: 103,
+      tipo_taxa: "CDI",
+      vencimento: "2027-05-20",
+      data_posicao: "2026-12-10",
+    },
+    {
+      investimento_id: "i2",
+      banco: "Banco Exemplo",
+      tipo: null,
+      subtipo: "LCI",
+      nome: null,
+      emissor: null,
+      saldo: null,
+      taxa: null,
+      tipo_taxa: null,
+      vencimento: null,
+      data_posicao: null,
+    },
+  ],
   diario: [],
   dbt_em: null,
 };
 
+const diarioDe = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    investimento_id: "i1",
+    data_posicao: `2026-12-${String(i + 1).padStart(2, "0")}`,
+    saldo: 40000 + i,
+  }));
+
+const linhaBancaria = (
+  mes: string,
+  banco: string,
+  tipo: string,
+  valor: number,
+) => ({
+  mes,
+  banco,
+  tipo_custo: tipo,
+  movimentos: 1,
+  valor,
+});
+
 const BANCARIO = {
   linhas: [
-    {
-      mes: "2026-11-01",
-      banco: "B",
-      tipo_custo: "juros",
-      movimentos: 1,
-      valor: 250,
-    },
+    linhaBancaria("2026-11-01", "Banco B", "juros", 250),
+    linhaBancaria("2026-11-01", "Banco B", "iof", 50),
+    linhaBancaria("2026-10-01", "Banco C", "juros", 100),
+    linhaBancaria("2026-12-01", "Banco B", "tarifa_conta", 30),
   ],
   dbt_em: null,
 };
 
 beforeEach(() => {
+  // Só o relógio: o "mês corrente" e o "(parcial)" dependem da data de hoje.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-10T15:00:00Z") });
   vi.clearAllMocks();
   fetchDivida.mockResolvedValue(DIVIDAS);
   fetchCartoes.mockResolvedValue(CARTOES);
@@ -116,12 +181,18 @@ beforeEach(() => {
   fetchCustoBancario.mockResolvedValue(BANCARIO);
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("AbaCustos", () => {
   it("mostra a faixa de números", async () => {
     render(<AbaCustos />);
-    expect(await screen.findByText(moeda(40000))).toBeInTheDocument();
+    expect((await screen.findAllByText(moeda(40000))).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getAllByText(moeda(5000)).length).toBeGreaterThan(0);
-    expect(screen.getByText(moeda(250))).toBeInTheDocument();
+    expect(screen.getAllByText(moeda(400)).length).toBeGreaterThan(0);
     expect(
       screen.getByText(`${moeda(2500)} de ${moeda(10000)}`),
     ).toBeInTheDocument();
@@ -181,5 +252,83 @@ describe("AbaCustos", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Banco (Pluggy)")).toBeInTheDocument();
     expect(within(document.body).getByText("Dívida")).toBeInTheDocument();
+  });
+
+  it("custo bancário: mês × tipo com totais, parcial e nota", async () => {
+    render(<AbaCustos />);
+    const tabela = (await screen.findByText("Tarifa da conta")).closest(
+      "table",
+    )!;
+    const t = within(tabela);
+    expect(t.getByText("Tarifa do cartão")).toBeInTheDocument();
+    expect(t.getByText("IOF do cartão")).toBeInTheDocument();
+    const nov = t.getByText("Nov/26").closest("tr")!;
+    expect(within(nov).getByText(moeda(250))).toBeInTheDocument();
+    expect(within(nov).getByText(moeda(300))).toBeInTheDocument(); // total da linha
+    expect(t.getByText("(parcial)")).toBeInTheDocument();
+    const dez = t.getByText("Dez/26").closest("tr")!;
+    expect(within(dez).getAllByText(moeda(30)).length).toBe(2);
+    const totais = t.getByText("Total", { selector: "span" }).closest("tr")!;
+    expect(within(totais).getByText(moeda(430))).toBeInTheDocument(); // juros 350 + ...
+    expect(
+      screen.getByText("Pagamento de fatura não é custo; está em Cartões."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Banco C")).toBeInTheDocument();
+  });
+
+  it("investimentos: taxa legível, traços em nulos e posição DD/MM", async () => {
+    render(<AbaCustos />);
+    expect(await screen.findByText("103% CDI")).toBeInTheDocument();
+    expect(screen.getByText("CDB Teste")).toBeInTheDocument();
+    expect(screen.getByText("20/05/2027")).toBeInTheDocument();
+    expect(screen.getByText("10/12")).toBeInTheDocument();
+    const linhaNula = screen.getByText("LCI").closest("tr")!;
+    expect(within(linhaNula).getAllByText("—").length).toBeGreaterThanOrEqual(
+      4,
+    );
+  });
+
+  it("investimentos com menos de 7 datas: frase e nenhum gráfico", async () => {
+    fetchInvestimentos.mockResolvedValue({
+      ...INVESTIMENTOS,
+      diario: diarioDe(6),
+    });
+    render(<AbaCustos />);
+    expect(
+      await screen.findByText(/histórico começa em 10\/12\/2026/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("img", { name: /evolução do saldo/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("investimentos com 7 datas: o gráfico aparece", async () => {
+    fetchInvestimentos.mockResolvedValue({
+      ...INVESTIMENTOS,
+      diario: diarioDe(7),
+    });
+    render(<AbaCustos />);
+    expect(
+      await screen.findByRole("img", { name: /evolução do saldo/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/histórico começa em/i)).not.toBeInTheDocument();
+  });
+
+  it("custo bancário rejeitado não derruba os investimentos", async () => {
+    fetchCustoBancario.mockRejectedValue(new Error("falhou"));
+    render(<AbaCustos />);
+    expect(
+      await screen.findByText(/Não foi possível carregar o custo bancário/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("CDB Teste")).toBeInTheDocument();
+  });
+
+  it("investimentos rejeitados não derrubam o custo bancário", async () => {
+    fetchInvestimentos.mockRejectedValue(new Error("falhou"));
+    render(<AbaCustos />);
+    expect(
+      await screen.findByText(/Não foi possível carregar os investimentos/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Tarifa da conta")).toBeInTheDocument();
   });
 });

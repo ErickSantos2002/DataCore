@@ -75,6 +75,21 @@ function somaOuNulo(valores: (number | null)[]): number | null {
   return presentes.length === 0 ? null : presentes.reduce((t, v) => t + v, 0);
 }
 
+/** O mês de `agora` em Brasília, como "2026-12-01". */
+export function mesCorrente(agora: Date): string {
+  const hoje = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+  }).format(agora); // "2026-12"
+  return `${hoje.slice(0, 7)}-01`;
+}
+
+/** Os 12 meses mais recentes do custo bancário (o corrente incluso), do mais novo ao mais antigo. */
+export function mesesDaTabelaDeCusto(linhas: Pick<LinhaBancaria, "mes">[]) {
+  return [...new Set(linhas.map((l) => l.mes))].sort().reverse().slice(0, 12);
+}
+
 export interface FaixaDeNumeros {
   investimentos: number | null;
   giroPeloExtrato: number | null;
@@ -84,13 +99,19 @@ export interface FaixaDeNumeros {
 }
 
 /** Os números da faixa de cima; cada um nulo quando não há dado para somar. */
-export function faixaDeNumeros(dados: {
-  investimentos: Pick<PosicaoInvestimento, "saldo">[];
-  dividas: Pick<Divida, "origem" | "saldo">[];
-  cartoes: Pick<CartaoPosicao, "usado" | "limite">[];
-  custos: Pick<LinhaBancaria, "mes" | "valor">[];
-}): FaixaDeNumeros {
+export function faixaDeNumeros(
+  dados: {
+    investimentos: Pick<PosicaoInvestimento, "saldo">[];
+    dividas: Pick<Divida, "origem" | "saldo">[];
+    cartoes: Pick<CartaoPosicao, "usado" | "limite">[];
+    custos: Pick<LinhaBancaria, "mes" | "valor">[];
+  },
+  agora: Date = new Date(),
+): FaixaDeNumeros {
+  // Só meses fechados: o corrente ainda está em andamento.
+  const corrente = mesCorrente(agora);
   const ultimosMeses = [...new Set(dados.custos.map((c) => c.mes))]
+    .filter((m) => m < corrente)
     .sort()
     .slice(-12);
   return {
@@ -132,12 +153,7 @@ export function mesCompletoMaisRecente(
 ): string | null {
   const meses = [...new Set(gastos.map((g) => g.mes))].sort().reverse();
   if (meses.length === 0) return null;
-  const hoje = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-  }).format(agora); // "2026-12"
-  const corrente = `${hoje.slice(0, 7)}-01`;
+  const corrente = mesCorrente(agora);
   return meses.find((m) => m < corrente) ?? meses[0];
 }
 

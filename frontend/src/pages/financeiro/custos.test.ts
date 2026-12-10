@@ -32,30 +32,49 @@ describe("rótulos", () => {
 
 describe("faixaDeNumeros", () => {
   const meses = Array.from({ length: 13 }, (_, i) => {
-    const m = i + 1; // 2025-12 .. 2026-12
+    const m = i + 1; // 2025-12 .. 2026-11
     const mes =
       m <= 1 ? "2025-12-01" : `2026-${String(m - 1).padStart(2, "0")}-01`;
     return { mes, banco: "B", tipo_custo: "juros", movimentos: 1, valor: 10 };
   });
 
   it("soma investimentos, giro pelo extrato, cartões e 12 meses de custo", () => {
-    const f = faixaDeNumeros({
-      investimentos: [{ saldo: 100 }, { saldo: 50 }, { saldo: null }],
-      dividas: [
-        { origem: "extrato_giro", saldo: 30 },
-        { origem: "extrato_giro", saldo: 20 },
-        { origem: "pluggy", saldo: 999 },
-      ],
-      cartoes: [
-        { usado: 10, limite: 100 },
-        { usado: 5, limite: 50 },
-      ],
-      custos: meses,
-    });
+    const f = faixaDeNumeros(
+      {
+        investimentos: [{ saldo: 100 }, { saldo: 50 }, { saldo: null }],
+        dividas: [
+          { origem: "extrato_giro", saldo: 30 },
+          { origem: "extrato_giro", saldo: 20 },
+          { origem: "pluggy", saldo: 999 },
+        ],
+        cartoes: [
+          { usado: 10, limite: 100 },
+          { usado: 5, limite: 50 },
+        ],
+        custos: meses,
+      },
+      new Date("2026-12-10T15:00:00Z"),
+    );
     expect(f.investimentos).toBe(150);
     expect(f.giroPeloExtrato).toBe(50);
     expect(f.cartoesUsado).toBe(15);
     expect(f.cartoesLimite).toBe(150);
+    expect(f.custoBancario12m).toBe(120);
+  });
+
+  it("o custo de 12 meses ignora o mês corrente", () => {
+    const f = faixaDeNumeros(
+      {
+        investimentos: [],
+        dividas: [],
+        cartoes: [],
+        custos: [
+          ...meses,
+          { ...meses[12], mes: "2026-12-01", valor: 1000 }, // o corrente
+        ],
+      },
+      new Date("2026-12-10T15:00:00Z"),
+    );
     expect(f.custoBancario12m).toBe(120);
   });
 

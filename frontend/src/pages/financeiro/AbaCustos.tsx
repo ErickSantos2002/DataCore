@@ -8,13 +8,15 @@ import {
   fetchDivida,
   fetchInvestimentos,
   type Cartoes,
-  type CustoBancario,
+  type CustoBancario as RespostaDeCusto,
   type Dividas,
   type Investimentos,
 } from "./custos";
 import CartoesDaEmpresa from "./CartoesDaEmpresa";
+import CustoBancario from "./CustoBancario";
 import DividaDaEmpresa from "./DividaDaEmpresa";
 import { formatarMoeda } from "./financeiro";
+import InvestimentosDaEmpresa from "./InvestimentosDaEmpresa";
 
 function moedaOuTraco(v: number | null): string {
   return v === null ? "—" : formatarMoeda(v);
@@ -31,7 +33,7 @@ const carregando = (
  * Busca as quatro rotas uma vez, ao montar; cada bloco tem o próprio erro.
  */
 export default function AbaCustos() {
-  const [bancario, setBancario] = useState<CustoBancario | null>(null);
+  const [bancario, setBancario] = useState<RespostaDeCusto | null>(null);
   const [cartoes, setCartoes] = useState<Cartoes | null>(null);
   const [divida, setDivida] = useState<Dividas | null>(null);
   const [investimentos, setInvestimentos] = useState<Investimentos | null>(
@@ -122,11 +124,29 @@ export default function AbaCustos() {
       ) : (
         carregando
       )}
-      {(bancarioFalhou || investimentosFalharam) && (
+      {bancarioFalhou ? (
         <Alert variant="danger">
-          Não foi possível carregar o custo bancário e os investimentos. Tente
-          de novo em instantes.
+          Não foi possível carregar o custo bancário. Tente de novo em
+          instantes.
         </Alert>
+      ) : bancario ? (
+        <CustoBancario linhas={bancario.linhas} dbtEm={bancario.dbt_em} />
+      ) : (
+        carregando
+      )}
+      {investimentosFalharam ? (
+        <Alert variant="danger">
+          Não foi possível carregar os investimentos. Tente de novo em
+          instantes.
+        </Alert>
+      ) : investimentos ? (
+        <InvestimentosDaEmpresa
+          posicoes={investimentos.posicoes}
+          diario={investimentos.diario}
+          dbtEm={investimentos.dbt_em}
+        />
+      ) : (
+        carregando
       )}
     </div>
   );
