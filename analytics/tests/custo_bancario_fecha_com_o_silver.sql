@@ -25,3 +25,13 @@ select mes, count(*), null
 from {{ ref('custo_bancario_mensal') }}
 group by mes, banco, tipo_custo
 having count(*) > 1
+union all
+-- nenhuma linha `iof` vem de movimento de outra regra: o iof do modelo = o das saídas com a regra do IOF
+select coalesce(m.mes, s.mes), s.valor, m.valor
+from (select mes, sum(valor) as valor from {{ ref('custo_bancario_mensal') }}
+      where tipo_custo = 'iof' group by 1) m
+full join (select date_trunc('month', data)::date as mes, sum(abs(valor)) as valor
+           from {{ ref('stg_movimentos_banco') }}
+           where lado = 'pagar' and natureza_regra = 'categoria Pluggy IOF'
+           group by 1) s on s.mes = m.mes
+where abs(coalesce(s.valor, 0) - coalesce(m.valor, 0)) > 0.01

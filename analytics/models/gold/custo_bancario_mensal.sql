@@ -7,11 +7,12 @@
     lado `pagar`. Entra o que a natureza classificou como `tarifa` e o IOF — natureza
     `imposto` pela regra `categoria Pluggy IOF` (a mesma de `REGRA_IOF` em
     `app/core/conciliacao_sql.py`).
-  - `tipo_custo` pela categoria Pluggy: `iof` = `Tax on financial operations`; `tarifa_cartao`
-    = `Credit card fees`; `juros` = `Interests charged`; demais tarifas = `tarifa_conta`.
-    O IOF vem por dois caminhos: a regra do IOF (natureza `imposto`) e os débitos de
-    descrição `TARIFA ...` (regra 15 do seed, que vence a da categoria) que a Pluggy
-    rotula como IOF — estes são a maior parte do IOF e a natureza deles é `tarifa`.
+  - `tipo_custo` vem da regra que classificou o movimento: `iof` = só a regra
+    `categoria Pluggy IOF`; senão, pela categoria Pluggy, `tarifa_cartao` = `Credit card fees`
+    e `juros` = `Interests charged`; as demais tarifas = `tarifa_conta`.
+  - Débitos de descrição `TARIFA ...` que a Pluggy rotula como IOF NÃO são `iof`: a regra 15
+    do seed os decide como tarifa bancária de fato (vence a da categoria), e entram em
+    `tarifa_conta` (ou `tarifa_cartao`/`juros`, pela categoria).
   - `valor` é o custo, sempre positivo. Uma linha por (mes, banco, tipo_custo).
 #}
 
@@ -19,7 +20,7 @@ select
     date_trunc('month', data)::date                                     as mes,
     banco,
     case
-        when categoria_pluggy = 'Tax on financial operations' then 'iof'
+        when natureza_regra = 'categoria Pluggy IOF'  then 'iof'
         when categoria_pluggy = 'Credit card fees'     then 'tarifa_cartao'
         when categoria_pluggy = 'Interests charged'    then 'juros'
         else 'tarifa_conta'
