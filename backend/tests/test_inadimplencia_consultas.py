@@ -246,6 +246,17 @@ def test_detalhe(db, contas):
     assert detalhe_da_empresa(db, HOJE, "99999999") is None
 
 
+def test_detalhe_com_filial_sem_nome_nao_quebra(db, engine, contas):
+    from app.core.inadimplencia import detalhe_da_empresa
+
+    contas(nome="Alfa - A", doc="11111111000111", venceu_ha=40, valor=100)
+    sem_nome = contas(nome="x", doc="11111111000222", venceu_ha=50, valor=200)
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tiny.contas_receber SET cliente_nome = '' WHERE id = :i"), {"i": sem_nome})
+    d = detalhe_da_empresa(db, HOJE, "11111111")
+    assert {f.cnpj: f.nome for f in d.filiais} == {"11111111000111": "Alfa - A", "11111111000222": ""}
+
+
 # ─────────────────────────────────────────────────────── dados de cobrança
 
 def _ciclo(engine, empresa, status, *, promessa_data=None, encerrado=False, ultimo_contato=None):

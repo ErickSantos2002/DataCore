@@ -590,7 +590,7 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
     if valores is None and not any(c.encerrado_em is None for c in ciclos):
         return None
 
-    filiais = [Filial(cnpj=f["doc"], nome=f["nome"], titulos=f["titulos"],
+    filiais = [Filial(cnpj=f["doc"], nome=f["nome"] or "", titulos=f["titulos"],
                       valor_vencido=float(f["valor"])) for f in db.execute(text(SQL_BASE + """
         SELECT doc, (array_agg(NULLIF(trim(cliente_nome), '') ORDER BY emissao DESC, id DESC)
                     FILTER (WHERE NULLIF(trim(cliente_nome), '') IS NOT NULL))[1] AS nome,
