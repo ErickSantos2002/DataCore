@@ -1,7 +1,8 @@
 """Caixa projetado e alertas de saída: só lê e formata o que o dbt já calculou.
 
 Lê `gold.caixa_saldo_inicial`, `gold.caixa_semanal`, `gold.saidas_fora_do_padrao`,
-`gold.semana_pelo_banco`, `gold.caixa_x_competencia_mensal` e `gold.caixa_mensal_realizado`. Nenhuma
+`gold.semana_pelo_banco`, `gold.caixa_x_competencia_mensal`, `gold.caixa_mensal_realizado` e
+`gold.banco_sem_tiny_mensal`. Nenhuma
 conta de negócio aqui. Pessimista = `saldo_projetado_conservador`; provável = `saldo_projetado`.
 Tabela gold ausente (dbt ainda não rodou) ou vazia devolve resposta vazia, nunca erro.
 """
@@ -9,10 +10,11 @@ from datetime import date, datetime
 from typing import List, Optional
 
 from pydantic import BaseModel
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.core.gold import dbt_em as _dbt_em, existe as _existe
+from app.core.lancar_no_tiny import INICIO_DA_LISTA, NATUREZAS_DA_LISTA
 
 
 class SaldoDoCaixa(BaseModel):
@@ -242,3 +244,69 @@ def realizado(db: Session, ano: int) -> Realizado:
             {"a": ano}).mappings().all()
         lista = [LinhaRealizada(**l) for l in linhas]
     return Realizado(linhas=lista, dbt_em=_dbt_em(db))
+
+
+# ─── Lançamento no Tiny: quanto do que saiu do banco segue sem conta, e com que atraso
+# O corte é o da lista "Lançar no Tiny" do Financeiro (lado pagar, mesmas naturezas, desde
+# 01/10/2026), para o número da diretoria bater com o que o Financeiro vê. O gráfico leva
+# os 6 meses mais novos do gold com as mesmas naturezas; `na_lista` marca os do corte.
+MESES_NO_GRAFICO = 6
+
+
+class LancamentoDaNatureza(BaseModel):
+    mes: date
+    natureza: str
+    movimentos: int
+    valor_total: float
+    movimentos_sem_tiny: int
+    valor_sem_tiny: float
+    pct_sem_tiny: Optional[float] = None
+    mediana_dias_ate_lancar: Optional[float] = None
+
+
+class LancamentoDoMes(BaseModel):
+    mes: date
+    valor_total: float
+    valor_sem_tiny: float
+    pct_sem_tiny: Optional[float] = None
+    na_lista: bool
+
+
+class LancamentoNoTiny(BaseModel):
+    inicio: date = INICIO_DA_LISTA
+    naturezas: List[str] = list(NATUREZAS_DA_LISTA)
+    linhas: List[LancamentoDaNatureza] = []   # mês ≥ início, mais novo primeiro
+    meses: List[LancamentoDoMes] = []         # gráfico: mais antigo primeiro
+    dbt_em: Optional[datetime] = None
+
+
+SQL_LANCAMENTO_LINHAS = text("""
+SELECT mes, natureza, movimentos, valor_total, movimentos_sem_tiny, valor_sem_tiny,
+       pct_sem_tiny, mediana_dias_ate_lancar
+  FROM gold.banco_sem_tiny_mensal
+ WHERE lado = 'pagar' AND natureza IN :naturezas AND mes >= :inicio
+ ORDER BY mes DESC, natureza
+""").bindparams(bindparam("naturezas", expanding=True))
+
+SQL_LANCAMENTO_MESES = text("""
+SELECT * FROM (
+    SELECT mes, sum(valor_total) AS valor_total, sum(valor_sem_tiny) AS valor_sem_tiny,
+           round(100 * sum(valor_sem_tiny) / nullif(sum(valor_total), 0), 1) AS pct_sem_tiny,
+           mes >= :inicio AS na_lista
+      FROM gold.banco_sem_tiny_mensal
+     WHERE lado = 'pagar' AND natureza IN :naturezas
+     GROUP BY mes
+     ORDER BY mes DESC
+     LIMIT :n) m
+ ORDER BY mes
+""").bindparams(bindparam("naturezas", expanding=True))
+
+
+def lancamento(db: Session) -> LancamentoNoTiny:
+    if not _existe(db, "gold.banco_sem_tiny_mensal"):
+        return LancamentoNoTiny(dbt_em=_dbt_em(db))
+    p = {"naturezas": list(NATUREZAS_DA_LISTA), "inicio": INICIO_DA_LISTA}
+    linhas = db.execute(SQL_LANCAMENTO_LINHAS, p).mappings().all()
+    meses = db.execute(SQL_LANCAMENTO_MESES, {**p, "n": MESES_NO_GRAFICO}).mappings().all()
+    return LancamentoNoTiny(linhas=[LancamentoDaNatureza(**l) for l in linhas],
+                            meses=[LancamentoDoMes(**m) for m in meses], dbt_em=_dbt_em(db))

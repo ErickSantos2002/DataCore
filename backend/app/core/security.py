@@ -177,7 +177,7 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     "/financeiro/conciliacao/socio": DIRETORIA_IDS,
     "/financeiro/caixa/projecao": DIRETORIA_IDS, "/financeiro/caixa/alertas": DIRETORIA_IDS,
     "/financeiro/caixa/semana": DIRETORIA_IDS, "/financeiro/caixa/mes": DIRETORIA_IDS,
-    "/financeiro/caixa/realizado": DIRETORIA_IDS,
+    "/financeiro/caixa/realizado": DIRETORIA_IDS, "/financeiro/caixa/lancamento": DIRETORIA_IDS,
     "/financeiro/custos/bancario": DIRETORIA_IDS, "/financeiro/custos/cartoes": DIRETORIA_IDS,
     "/financeiro/custos/divida": DIRETORIA_IDS, "/financeiro/custos/investimentos": DIRETORIA_IDS,
 }

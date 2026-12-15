@@ -1,5 +1,5 @@
-"""Caixa: projeção, alertas, semana e mês pelo banco, realizado (aba Caixa).
-Acesso: diretoria (ids 1, 3 e 4); as cinco rotas também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`. Só lê o gold do dbt."""
+"""Caixa: projeção, alertas, semana e mês pelo banco, realizado, lançamento no Tiny (aba Caixa).
+Acesso: diretoria (ids 1, 3 e 4); as seis rotas também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`. Só lê o gold do dbt."""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -42,3 +42,13 @@ def mes(db: Session = Depends(get_db)):
 @router.get("/realizado", response_model=caixa.Realizado)
 def realizado(ano: int = Query(..., ge=2000, le=2100), db: Session = Depends(get_db)):
     return caixa.realizado(db, ano)
+
+
+@router.get("/lancamento", response_model=caixa.LancamentoNoTiny)
+def lancamento(db: Session = Depends(get_db)):
+    """Saídas do banco sem conta no Tiny por mês e natureza, com o atraso de lançamento.
+
+    Mesmo corte da lista "Lançar no Tiny" (lado pagar, naturezas da lista, desde 01/10/2026).
+    `meses` traz os 6 meses mais novos para o gráfico; `na_lista` marca os do corte.
+    """
+    return caixa.lancamento(db)
