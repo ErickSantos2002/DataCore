@@ -14,7 +14,6 @@ import AbaCentroCusto from "./financeiro/AbaCentroCusto";
 import AbaBancos, { type FiltroInicialDoExtrato } from "./financeiro/AbaBancos";
 import AbaCaixa from "./financeiro/AbaCaixa";
 import AbaCustos from "./financeiro/AbaCustos";
-import AbaConciliacao from "./financeiro/AbaConciliacao";
 import AbaMeta from "./financeiro/AbaMeta";
 import AbaNotasEntrada from "./financeiro/AbaNotasEntrada";
 import { AbaBalancete } from "./financeiro/AbaBalancete";
@@ -43,7 +42,6 @@ const ABAS = [
   { valor: "meta", rotulo: "Meta" },
   { valor: "notasEntrada", rotulo: "Notas de Entrada" },
   { valor: "bancos", rotulo: "Bancos" },
-  { valor: "conciliacao", rotulo: "Conciliação" },
   { valor: "caixa", rotulo: "Caixa" },
   { valor: "custos", rotulo: "Custos e dívida" },
 ] as const;
@@ -257,10 +255,6 @@ const GerenciamentoFinanceiro: React.FC = () => {
             key={filtroDoExtrato.chave}
             filtroInicial={filtroDoExtrato.filtro}
           />
-        </TabsContent>
-
-        <TabsContent value="conciliacao">
-          <AbaConciliacao />
         </TabsContent>
 
         <TabsContent value="caixa">

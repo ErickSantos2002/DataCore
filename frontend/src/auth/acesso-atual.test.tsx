@@ -50,6 +50,9 @@ vi.mock("../pages/Inadimplencia", () => ({
 vi.mock("../pages/CalculadoraComissao", () => ({
   default: () => "pagina:/comissao",
 }));
+vi.mock("../pages/Conciliacao", () => ({
+  default: () => "pagina:/conciliacao",
+}));
 vi.mock("../pages/Usuarios", () => ({ default: () => "pagina:/usuarios" }));
 vi.mock("../pages/Configuracoes", () => ({
   default: () => "pagina:/configuracoes",
@@ -80,6 +83,7 @@ const ROTAS = [
   "/contas-receber",
   "/inadimplencia",
   "/comissao",
+  "/conciliacao",
 ] as const;
 
 type Rota = (typeof ROTAS)[number];
@@ -171,6 +175,7 @@ const PERFIS: ReadonlyArray<{
       "/contas-receber",
       "/inadimplencia",
       "/comissao",
+      "/conciliacao",
       "/usuarios",
       "/configuracoes",
     ],
@@ -210,6 +215,7 @@ const PERFIS: ReadonlyArray<{
       "/contas-receber",
       "/inadimplencia",
       "/comissao",
+      "/conciliacao",
     ],
   },
   {

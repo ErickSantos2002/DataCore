@@ -450,6 +450,17 @@ describe("Financeiro — as quatro abas", () => {
     expect(screen.queryByText(/^Balancete —/)).not.toBeInTheDocument();
   });
 
+  it("não tem mais a aba Conciliação, que virou a página /conciliacao", () => {
+    // Saiu em 15/12/2026 para o papel financeiro conseguir abrir.
+    baseFechada();
+    render(<GerenciamentoFinanceiro />);
+
+    expect(screen.getByRole("tab", { name: "Bancos" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "Conciliação" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("cada aba mostra o seu conteúdo e esconde o das outras", () => {
     baseFechada();
     render(<GerenciamentoFinanceiro />);

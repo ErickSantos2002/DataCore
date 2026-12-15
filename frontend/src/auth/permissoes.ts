@@ -64,6 +64,11 @@ export const PERMISSOES: Record<string, Regra> = {
   // virou página em 2026-12-03 para o time Financeiro fechar a comissão sem
   // ganhar o resto do Gerenciamento. Não chama a API: tudo é digitado na tela.
   "/comissao": { tipo: "papeis", papeis: ["admin", "financeiro"] },
+  // Conciliação: era aba de `/financeiro` (liberação nominal) e virou página em
+  // 2026-12-15 para o time Financeiro ver as pendências do extrato x Tiny. Quem
+  // não é diretoria (`podeAcessar("/financeiro")`) vê a parte operacional: a
+  // API corta o resto (percentual, movimento sem título, sócio, baixa).
+  "/conciliacao": { tipo: "papeis", papeis: ["admin", "financeiro"] },
 
   "/usuarios": { tipo: "papeis", papeis: ["admin"] },
   // Tela de operação: horário de timer, duração de carga, erro de API do Tiny.

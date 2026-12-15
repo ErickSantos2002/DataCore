@@ -68,6 +68,7 @@ describe("useNavGroups", () => {
       "Contas a pagar",
       "Contas a receber",
       "Inadimplência",
+      "Conciliação",
       "Comissão",
       "Locação",
     ]);
@@ -111,7 +112,7 @@ describe("useNavGroups", () => {
     ]);
   });
 
-  it("mostra contas, inadimplência e comissão no grupo Financeiro pro papel financeiro sem o id nomeado", () => {
+  it("mostra contas, inadimplência, conciliação e comissão no grupo Financeiro pro papel financeiro sem o id nomeado", () => {
     const { result } = renderHook(() => useNavGroups(), {
       wrapper: wrapperPara({
         id: 99,
@@ -124,6 +125,7 @@ describe("useNavGroups", () => {
       "Contas a pagar",
       "Contas a receber",
       "Inadimplência",
+      "Conciliação",
       "Comissão",
     ]);
   });

@@ -40,6 +40,7 @@ const ROTAS = [
   "/contas-receber",
   "/inadimplencia",
   "/comissao",
+  "/conciliacao",
   "/open-finance",
 ] as const;
 
@@ -71,6 +72,7 @@ const PERFIS: ReadonlyArray<{
       "/contas-receber",
       "/inadimplencia",
       "/comissao",
+      "/conciliacao",
       "/usuarios",
       "/importacoes",
       "/configuracoes",
@@ -112,6 +114,7 @@ const PERFIS: ReadonlyArray<{
       "/contas-receber",
       "/inadimplencia",
       "/comissao",
+      "/conciliacao",
     ],
   },
   {

@@ -33,6 +33,7 @@ const ContasPagar = lazy(() => import("./pages/ContasPagar"));
 const ContasReceber = lazy(() => import("./pages/ContasReceber"));
 const Inadimplencia = lazy(() => import("./pages/Inadimplencia"));
 const CalculadoraComissao = lazy(() => import("./pages/CalculadoraComissao"));
+const Conciliacao = lazy(() => import("./pages/Conciliacao"));
 const OpenFinance = lazy(() => import("./pages/OpenFinance"));
 
 /**
@@ -249,6 +250,20 @@ const AppRoutes: React.FC = () => (
           <ProtectedRoute>
             <RequirePermissao rota="/comissao">
               <CalculadoraComissao />
+            </RequirePermissao>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Conciliação: saiu do Gerenciamento Financeiro em 2026-12-15 para o
+        time Financeiro poder abrir; a parte de gestão a API só manda para a
+        diretoria. */}
+      <Route
+        path="/conciliacao"
+        element={
+          <ProtectedRoute>
+            <RequirePermissao rota="/conciliacao">
+              <Conciliacao />
             </RequirePermissao>
           </ProtectedRoute>
         }
