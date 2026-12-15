@@ -12,6 +12,7 @@ a migration 012.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Optional
 
 from sqlalchemy import text
@@ -23,12 +24,13 @@ from sqlalchemy.orm import Session
 # tentativas (~10 min) depois de esperar uma carga agendada terminar (~6 min).
 ABANDONO = "1 hour"
 
-# `completa` = botão "Atualizar dados agora"; `baixas_receber` = botão de puxar baixas.
+# `completa` = botão "Atualizar dados agora"; `baixas_receber` = botão de puxar baixas;
+# `baixar_receber` = baixa no Tiny dos títulos casados (leva `parametros`, migration 024).
 # Cada tipo tem a própria fila: um pedido aberto por tipo (migration 022).
-TIPOS = ("completa", "baixas_receber")
+TIPOS = ("completa", "baixas_receber", "baixar_receber")
 
 _COLUNAS = ("id, pedido_em, pedido_por, iniciado_em, concluido_em, resultado, detalhe, "
-            "tipo")
+            "tipo, parametros")
 
 
 def _validar_tipo(tipo: str) -> None:
@@ -65,17 +67,19 @@ def ultimo(db: Session, tipo: str = "completa") -> Optional[dict[str, Any]]:
     return dict(linha) if linha else None
 
 
-def pedir(db: Session, usuario: str, tipo: str = "completa") -> dict[str, Any]:
-    """Grava um pedido novo. Se já houver um aberto do mesmo tipo, levanta
-    `PedidoEmAndamento`."""
+def pedir(db: Session, usuario: str, tipo: str = "completa",
+          parametros: Optional[dict] = None) -> dict[str, Any]:
+    """Grava um pedido novo, com `parametros` opcionais. Se já houver um aberto do mesmo
+    tipo, levanta `PedidoEmAndamento`."""
     _validar_tipo(tipo)
     _abandonar_velhos(db)
     db.commit()
     try:
         linha = db.execute(text(
-            "INSERT INTO operacao.pedidos_atualizacao (pedido_por, tipo)"
-            f" VALUES (:usuario, :tipo) RETURNING {_COLUNAS}"
-        ), {"usuario": usuario, "tipo": tipo}).mappings().one()
+            "INSERT INTO operacao.pedidos_atualizacao (pedido_por, tipo, parametros)"
+            f" VALUES (:usuario, :tipo, CAST(:parametros AS jsonb)) RETURNING {_COLUNAS}"
+        ), {"usuario": usuario, "tipo": tipo,
+            "parametros": None if parametros is None else json.dumps(parametros)}).mappings().one()
         db.commit()
     except IntegrityError:
         # O índice único parcial é quem garante "um por vez", não um SELECT antes do
@@ -98,6 +102,13 @@ def pegar(db: Session, tipo: str = "completa") -> Optional[int]:
     ), {"tipo": tipo}).scalar()
     db.commit()
     return pedido_id
+
+
+def parametros(db: Session, pedido_id: int) -> Optional[dict]:
+    """Os parâmetros gravados no pedido; None se não houver pedido ou parâmetros."""
+    return db.execute(text(
+        "SELECT parametros FROM operacao.pedidos_atualizacao WHERE id = :id"
+    ), {"id": pedido_id}).scalar()
 
 
 def concluir(db: Session, pedido_id: int, resultado: str,

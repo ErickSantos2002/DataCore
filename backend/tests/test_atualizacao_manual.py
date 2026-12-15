@@ -23,7 +23,8 @@ def schema_operacao(engine):
         ))
     raw = engine.raw_connection()
     try:
-        for nome in ("012_pedidos_de_atualizacao.sql", "022_pedidos_por_tipo.sql"):
+        for nome in ("012_pedidos_de_atualizacao.sql", "022_pedidos_por_tipo.sql",
+                     "024_baixas_tiny.sql"):
             raw.cursor().execute((RAIZ / "migrations" / nome).read_text())
             raw.commit()
     finally:
@@ -33,7 +34,7 @@ def schema_operacao(engine):
 @pytest.fixture(autouse=True)
 def fila_vazia(engine):
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE operacao.pedidos_atualizacao RESTART IDENTITY"))
+        conn.execute(text("TRUNCATE operacao.pedidos_atualizacao RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture

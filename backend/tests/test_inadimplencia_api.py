@@ -210,16 +210,17 @@ URL_PUXAR = "/inadimplencia/puxar-baixas"
 
 @pytest.fixture
 def fila(engine):
-    """A fila `operacao.pedidos_atualizacao` com as migrations 012 e 022 de verdade, vazia."""
+    """A fila `operacao.pedidos_atualizacao` com as migrations 012, 022 e 024 de verdade, vazia."""
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
         conn.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
-        conn.execute(text("DROP TABLE IF EXISTS operacao.pedidos_atualizacao"))
+        conn.execute(text("DROP TABLE IF EXISTS operacao.pedidos_atualizacao CASCADE"))
         conn.execute(text(
             "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"
             " THEN CREATE ROLE dbt; END IF; END $$"))
     rodar_migracao(engine, "012_pedidos_de_atualizacao.sql")
     rodar_migracao(engine, "022_pedidos_por_tipo.sql")
+    rodar_migracao(engine, "024_baixas_tiny.sql")
 
 
 def test_puxar_baixas_cria_pedido(client, financeiro, fila):
