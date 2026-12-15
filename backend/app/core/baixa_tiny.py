@@ -19,6 +19,7 @@ from app.core.conciliacao_sql import (
     DE_ONDE_MOVIMENTOS, FILTRO_TITULOS_BASE, MOVIMENTO_EXTERNO, documentos_socios,
 )
 from app.core.config import settings
+from app.core.inadimplencia import FRESCOR_DA_CONCILIACAO_DIAS
 
 
 @dataclass(frozen=True)
@@ -68,22 +69,27 @@ SELECT tit.id AS titulo_id, tit.id_tiny::text AS id_tiny, tit.cliente_nome::text
        cb.chave AS conta_chave, cas.criterio
   {DE_ONDE_MOVIMENTOS}
   JOIN operacao.conciliacao_casamentos cas ON cas.transacao_id = t.transacao_id
+  JOIN operacao.conciliacao_rodadas rod ON rod.id = cas.rodada_id
+       AND rod.iniciada_em >= now() - make_interval(days => CAST(:frescor AS int))
   JOIN tit ON tit.id = cas.titulo_id
   JOIN operacao.contas_bancarias cb ON cb.conta_id = t.conta_id
  WHERE cas.lado = 'receber' AND cas.forca = 'forte'
    AND {MOVIMENTO_EXTERNO}
+   -- o título ainda é o que foi casado (valor igual ao da rodada)
+   AND tit.valor IS NOT NULL AND tit.valor = cas.valor_titulo
    AND NOT EXISTS (SELECT 1 FROM operacao.baixas_tiny b
                     WHERE b.titulo_id = tit.id AND b.resultado = 'baixado')
    {{filtro_ids}}
  ORDER BY tit.valor DESC, tit.id
 """
 
+
 def elegiveis(db: Session, ids: Optional[Sequence[int]] = None) -> list[Elegivel]:
     """Todos os que cumprem a regra (inclusive sem conta de destino); com `ids`, só esses."""
     if ids is not None and not ids:
         return []
     filtro = "AND tit.id = ANY(:ids)" if ids is not None else ""
-    params: dict = {"socios": documentos_socios()}
+    params: dict = {"socios": documentos_socios(), "frescor": FRESCOR_DA_CONCILIACAO_DIAS}
     if ids is not None:
         params["ids"] = [int(i) for i in ids]
     linhas = db.execute(text(_SQL.format(filtro_ids=filtro)), params).mappings().all()

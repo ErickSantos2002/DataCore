@@ -162,3 +162,41 @@ def test_mapa_invalido_vira_vazio(monkeypatch):
         assert baixa_tiny.mapa_de_contas() == {}
     monkeypatch.setattr(settings, "TINY_CONTA_DESTINO_POR_CONTA", '{"a|b": "Conta A"}')
     assert baixa_tiny.mapa_de_contas() == {"a|b": "Conta A"}
+
+
+def test_valor_do_titulo_mudou_depois_da_rodada_fica_fora(conta, titulos, db, mapa, engine):  # noqa: F811
+    from app.core import baixa_tiny
+    _, tit = casar(conta, titulos)
+    rodar()
+    assert len(baixa_tiny.elegiveis(db)) == 1
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET valor = 1600 WHERE id = :i"), {"i": tit})
+    assert baixa_tiny.elegiveis(db) == []
+
+
+def test_rodada_velha_fica_fora(conta, titulos, db, mapa, engine):  # noqa: F811
+    from app.core import baixa_tiny
+    casar(conta, titulos)
+    rodar()
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.conciliacao_rodadas"
+                       " SET iniciada_em = now() - interval '4 days'"))
+    assert baixa_tiny.elegiveis(db) == []
+
+
+def test_socio_fica_fora(conta, titulos, db, mapa, monkeypatch):  # noqa: F811
+    from app.core import baixa_tiny
+    casar(conta, titulos)
+    rodar()
+    monkeypatch.setattr(settings, "SOCIOS_DOCUMENTOS", DOC)
+    assert baixa_tiny.elegiveis(db) == []
+
+
+def test_movimento_fora_do_universo_fica_fora(conta, titulos, db, mapa, engine):  # noqa: F811
+    from app.core import baixa_tiny
+    t, _ = casar(conta, titulos)
+    rodar()
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.pluggy_transacoes SET classe = 'interno'"
+                       " WHERE transacao_id = :t"), {"t": t})
+    assert baixa_tiny.elegiveis(db) == []
