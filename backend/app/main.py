@@ -104,7 +104,8 @@ app.include_router(endpoints.comercial, dependencies=PROTEGIDO)
 app.include_router(endpoints.nota_entrada, dependencies=PROTEGIDO)
 # Base bancária (Open Finance): posição, saldo diário e extrato, só diretoria.
 app.include_router(endpoints.financeiro_bancos, dependencies=PROTEGIDO)
-# Conciliação extrato x Tiny: resumo, pendências e retiradas do sócio, só diretoria.
+# Conciliação extrato x Tiny: resumo e pendências para o financeiro (com corte por perfil);
+# retiradas do sócio e baixa no Tiny só diretoria. Cada rota declara a própria guarda.
 app.include_router(endpoints.financeiro_conciliacao, dependencies=PROTEGIDO)
 app.include_router(endpoints.financeiro_caixa, dependencies=PROTEGIDO)  # caixa projetado e alertas (diretoria)
 app.include_router(endpoints.financeiro_custos, dependencies=PROTEGIDO)  # custos, cartões, dívida e investimentos (diretoria)

@@ -476,3 +476,14 @@ def test_receber_em_aberto_junta_as_duas_listas(client, diretoria, base, titulos
     assert r["receber_em_aberto"] == {"quantidade": 4, "valor": 2700}
     # o filtro de banco não se aplica: os não achados não têm movimento
     assert pend(client, diretoria, "receber_em_aberto", banco="Itaú")["total"] == 4
+
+
+def test_toda_rota_da_conciliacao_exige_financeiro_ou_diretoria():
+    """O router não tem dependência própria desde 15/12/2026 (cada rota declara a sua):
+    uma rota nova esquecida nasceria aberta a qualquer logado, com o extrato junto."""
+    from app.api.endpoints.financeiro_conciliacao import router
+    from app.core import security as acesso
+    guardas = {acesso.FINANCEIRO, acesso.DIRETORIA}
+    for rota in router.routes:
+        chamadas = {d.call for d in rota.dependant.dependencies}
+        assert chamadas & guardas, f"{rota.path} {rota.methods} sem FINANCEIRO nem DIRETORIA"
