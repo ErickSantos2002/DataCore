@@ -6,10 +6,11 @@ os títulos do Tiny e as notas (`gold.fato_vendas`, `tiny.servicos`).
 Acesso (spec 2026-12-15-conciliacao-pagina-propria-design.md): resumo e pendências abrem
 ao papel financeiro (`FINANCEIRO`), com corte para quem não é diretoria (ids 1, 3 e 4) —
 sem a qualidade da rodada e sem os tipos de movimento sem título, que são extrato bruto
-(aporte, retirada). Retiradas do sócio e a baixa no Tiny são só da diretoria. Cada rota
+(aporte, retirada). Retiradas do sócio e a baixa no Tiny são só da diretoria; o histórico das baixas
+(`/baixas`) abre ao financeiro, sem critério, transação e quem pediu. Cada rota
 declara a sua regra (não há dependência no router): o sócio, por id, não pode depender
-também de papel, senão a tabela do agente mentiria. Resumo, pendências e sócio também
-estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
+também de papel, senão a tabela do agente mentiria. Resumo, pendências, baixas e sócio
+também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
 
 O universo é o mesmo do job — movimentos e filtro de títulos vêm de
 `app.core.conciliacao_sql`, que o job também usa — então o que aparece como "sem casamento" aqui é o que o
@@ -354,6 +355,70 @@ def socio(de: Optional[date] = None, ate: Optional[date] = None, db: Session = D
               "descricao": l["descricao"], "contraparte": l["contraparte_nome"],
               "valor": _f(l["valor_caixa"])} for l in linhas]
     return {"total": -sum(i["valor"] for i in itens), "itens": itens}
+
+
+# --- Histórico da baixa automática ------------------------------------------------
+# Leitura de `operacao.baixas_tiny` (spec 2026-12-15-plano-sistema-open-finance.md,
+# Entrega 2). O financeiro vê o que precisa para resolver no Tiny; critério, transação
+# e quem pediu ficam com a diretoria, como no resumo.
+
+ResultadoDaBaixa = Literal["baixado", "ja_pago_no_tiny", "divergente", "erro", "a_resolver"]
+# O que pede ação manual no Tiny. `ja_pago_no_tiny` não: alguém já baixou à mão.
+A_RESOLVER = ("divergente", "erro")
+CAMPOS_DA_DIRETORIA_NA_BAIXA = ("criterio", "transacao_id", "pedido_por")
+# Sem data da baixa (o título saiu da elegibilidade antes do POST), vale o dia da tentativa.
+_DATA_DA_BAIXA = ("COALESCE(b.data_baixa,"
+                  " (b.criado_em AT TIME ZONE 'America/Sao_Paulo')::date)")
+_EH_A_RESOLVER = "b.resultado IN ('divergente', 'erro')"
+
+
+@router.get("/baixas")
+def baixas(
+    de: Optional[date] = None,
+    ate: Optional[date] = None,
+    resultado: Optional[ResultadoDaBaixa] = None,
+    pagina: int = Query(1, ge=1),
+    usuario=Depends(acesso.FINANCEIRO),
+    db: Session = Depends(get_db),
+):
+    """Tentativas de baixa no Tiny, as que pedem ação manual (`divergente`, `erro`) em
+    cima, depois da data mais recente para a mais antiga. `a_resolver` conta as que pedem
+    ação no período, ignorando o filtro de resultado."""
+    periodo, p = ["TRUE"], {}
+    if de:
+        periodo.append(f"{_DATA_DA_BAIXA} >= :de"); p["de"] = de
+    if ate:
+        periodo.append(f"{_DATA_DA_BAIXA} <= :ate"); p["ate"] = ate
+    filtros = list(periodo)
+    if resultado == "a_resolver":
+        filtros.append(_EH_A_RESOLVER)
+    elif resultado:
+        filtros.append("b.resultado = :resultado"); p["resultado"] = resultado
+    onde, onde_periodo = " AND ".join(filtros), " AND ".join(periodo)
+    contagem = db.execute(text(f"""
+        SELECT count(*) FILTER (WHERE {onde}) AS total,
+               count(*) FILTER (WHERE {onde_periodo} AND {_EH_A_RESOLVER}) AS a_resolver
+          FROM operacao.baixas_tiny b"""), p).mappings().one()
+    linhas = db.execute(text(f"""
+        SELECT b.id, b.titulo_id, c.cliente_nome AS cliente, c.nro_documento AS numero,
+               b.valor, b.data_baixa, b.criado_em AS tentado_em, b.conta_destino,
+               b.resultado, b.detalhe, b.criterio, b.transacao_id, b.pedido_por
+          FROM operacao.baixas_tiny b
+          LEFT JOIN tiny.contas_receber c ON c.id = b.titulo_id
+         WHERE {onde}
+         ORDER BY {_EH_A_RESOLVER} DESC, {_DATA_DA_BAIXA} DESC, b.id DESC
+         LIMIT :lim OFFSET :off"""),
+        {**p, "lim": TAMANHO, "off": (pagina - 1) * TAMANHO}).mappings().all()
+    diretoria = _eh_diretoria(usuario)
+    itens = []
+    for l in linhas:
+        item = {**l, "valor": _f(l["valor"]), "precisa_acao": l["resultado"] in A_RESOLVER}
+        if not diretoria:
+            for campo in CAMPOS_DA_DIRETORIA_NA_BAIXA:
+                del item[campo]
+        itens.append(item)
+    return {"itens": itens, "total": contagem["total"], "a_resolver": contagem["a_resolver"],
+            "pagina": pagina, "tamanho": TAMANHO}
 
 
 # --- Baixa automática no Tiny -------------------------------------------------------

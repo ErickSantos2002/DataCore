@@ -388,7 +388,7 @@ def test_diretoria_ve_tudo(client, diretoria, base, titulos):  # noqa: F811
 
 def test_rotas_no_agente():
     from app.core.security import DIRETORIA_IDS, PAPEIS_FINANCEIRO, QUEM_PASSA_NAS_ROTAS_DO_AGENTE
-    for rota in ("/resumo", "/pendencias"):
+    for rota in ("/resumo", "/pendencias", "/baixas"):
         assert QUEM_PASSA_NAS_ROTAS_DO_AGENTE[URL + rota] is PAPEIS_FINANCEIRO
     assert QUEM_PASSA_NAS_ROTAS_DO_AGENTE[URL + "/socio"] is DIRETORIA_IDS
 

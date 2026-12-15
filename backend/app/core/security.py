@@ -173,6 +173,7 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     # abertas ao financeiro em 15/12/2026, com corte na rota para quem não é diretoria
     "/financeiro/conciliacao/resumo": PAPEIS_FINANCEIRO,
     "/financeiro/conciliacao/pendencias": PAPEIS_FINANCEIRO,
+    "/financeiro/conciliacao/baixas": PAPEIS_FINANCEIRO,
     "/financeiro/conciliacao/socio": DIRETORIA_IDS,
     "/financeiro/caixa/projecao": DIRETORIA_IDS, "/financeiro/caixa/alertas": DIRETORIA_IDS,
     "/financeiro/caixa/semana": DIRETORIA_IDS, "/financeiro/caixa/mes": DIRETORIA_IDS,
