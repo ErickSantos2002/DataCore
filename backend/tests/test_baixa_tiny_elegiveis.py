@@ -164,6 +164,16 @@ def test_mapa_invalido_vira_vazio(monkeypatch):
     assert baixa_tiny.mapa_de_contas() == {"a|b": "Conta A"}
 
 
+def test_texto_do_modelo_nao_vale_como_conta(monkeypatch):
+    """15/12/2026: a variável foi colada no EasyPanel com o modelo sem preencher, e os 73
+    títulos apareceram prontos para baixar com conta "NOME DA CONTA NO TINY"."""
+    from app.core import baixa_tiny
+    monkeypatch.setattr(settings, "TINY_CONTA_DESTINO_POR_CONTA",
+                        '{"a|b": "NOME DA CONTA NO TINY", "c|d": "  nome da conta no tiny ",'
+                        ' "e|f": "Conta E", "g|h": "   "}')
+    assert baixa_tiny.mapa_de_contas() == {"e|f": "Conta E"}
+
+
 def test_valor_do_titulo_mudou_depois_da_rodada_fica_fora(conta, titulos, db, mapa, engine):  # noqa: F811
     from app.core import baixa_tiny
     _, tit = casar(conta, titulos)

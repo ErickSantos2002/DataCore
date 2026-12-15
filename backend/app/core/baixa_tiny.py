@@ -40,6 +40,9 @@ class Elegivel:
     conta_destino: Optional[str]  # None = conta sem nome no mapa
 
 
+TEXTO_DO_MODELO = "NOME DA CONTA NO TINY"
+
+
 def mapa_de_contas() -> dict[str, str]:
     """{chave da conta bancária: nome da conta no Tiny}; JSON ausente ou inválido vira {}."""
     bruto = settings.TINY_CONTA_DESTINO_POR_CONTA
@@ -51,7 +54,11 @@ def mapa_de_contas() -> dict[str, str]:
         return {}
     if not isinstance(mapa, dict):
         return {}
-    return {str(k): str(v) for k, v in mapa.items() if v}
+    # Texto do modelo não é conta: em 15/12/2026 a variável foi colada sem preencher e a
+    # prévia ofereceu 73 títulos com contaDestino "NOME DA CONTA NO TINY". Conta sem nome
+    # de verdade cai em "sem conta", que é o lado seguro.
+    return {str(k): str(v).strip() for k, v in mapa.items()
+            if v and str(v).strip() and TEXTO_DO_MODELO not in str(v).upper()}
 
 
 _SQL = f"""
