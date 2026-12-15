@@ -710,6 +710,9 @@ class TituloPagoNoBanco(BaseModel):
     contraparte: Optional[str] = None
     descricao: Optional[str] = None
     valor_movimento: Optional[float] = None
+    # Por que a baixa automática ainda não o pegou (`baixa_tiny.motivos_fora_da_baixa`).
+    # É operacional: vai para o financeiro também.
+    fora_da_baixa_automatica: Optional[str] = None
 
 
 class EstadoDaConciliacao(BaseModel):
@@ -765,6 +768,11 @@ def pagos_no_banco(db: Session, hoje: date, *, diretoria: bool) -> PagosNoBanco:
         if not diretoria:
             d.update({c: None for c in _CAMPOS_DA_GESTAO})
         titulos.append(TituloPagoNoBanco(**d))
+    # import aqui: `baixa_tiny` importa deste módulo
+    from app.core.baixa_tiny import motivos_fora_da_baixa
+    motivos = motivos_fora_da_baixa(db, [t.id for t in titulos])
+    for t in titulos:
+        t.fora_da_baixa_automatica = motivos.get(t.id)
     rodada_em = db.execute(text(
         "SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas")).scalar()
     atualizada = bool(db.execute(text(

@@ -198,7 +198,12 @@ export interface TituloPagoNoBanco {
   contraparte: string | null;
   descricao: string | null;
   valor_movimento: number | null;
+  /** Por que a baixa automática ainda não o pegou (mesma regra da baixa, na API); nulo se a API não disse. */
+  fora_da_baixa_automatica: MotivoForaDaBaixa | null;
 }
+
+export type MotivoForaDaBaixa =
+  | "ja_baixado" | "parcial" | "fora_da_regra" | "conta_nao_configurada" | "baixa_com_erro" | "aguardando_pedido";
 
 export interface PagosNoBanco {
   titulos: TituloPagoNoBanco[];

@@ -28,7 +28,8 @@ const RESUMO: ResumoDeInadimplencia = {
 function pago(c: Partial<TituloPagoNoBanco> & { id: number }): TituloPagoNoBanco {
   return { cliente: `Cliente ${c.id}`, documento: "33.333.333/0001-33", numero: `0089${c.id}/01`,
            historico: null, nota: null, vencimento: "2026-11-20", valor: 1000, pago_em: "2026-12-08",
-           banco: "Itaú", criterio: null, contraparte: null, descricao: null, valor_movimento: null, ...c };
+           banco: "Itaú", criterio: null, contraparte: null, descricao: null, valor_movimento: null,
+           fora_da_baixa_automatica: null, ...c };
 }
 
 const pagos = (titulos: TituloPagoNoBanco[], extra: Partial<PagosNoBanco> = {}): PagosNoBanco => ({
@@ -103,6 +104,19 @@ describe("pagosNoBanco — conta pura", () => {
 });
 
 describe("Inadimplência — lista de baixas", () => {
+  it("cada título diz numa etiqueta por que a baixa automática não o pegou", async () => {
+    falso.atual!.estado.pagos = pagos([
+      pago({ id: 1, cliente: "Alfa", fora_da_baixa_automatica: "conta_nao_configurada" }),
+      pago({ id: 2, cliente: "Beta", fora_da_baixa_automatica: "parcial" }),
+      pago({ id: 3, cliente: "Gama", fora_da_baixa_automatica: null }),
+    ]);
+    await montar();
+    const linha = (nome: string) => within(lista()).getByText(nome).closest("tr") as HTMLElement;
+    expect(within(linha("Alfa")).getByText("Conta do banco sem conta no Tiny")).toBeInTheDocument();
+    expect(within(linha("Beta")).getByText("Parcial no Tiny: baixar à mão")).toBeInTheDocument();
+    expect(within(linha("Gama")).queryByText(/Tiny|baixa/i)).toBeNull();
+  });
+
   it("fica sempre à mostra e o cabeçalho conta só a lista principal", async () => {
     falso.atual!.estado.pagos = pagos([
       pago({ id: 1, valor: 1000 }), pago({ id: 2, valor: 500 }), pago({ id: 3, valor: 7000, pago_em: "2026-08-01" }),

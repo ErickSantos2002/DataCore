@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from tests.semente_conciliacao import conciliacao_pronta, limpar_conciliacao, pagar_no_banco  # noqa: F401
 from tests.semente_contas import contas, tabela_contas  # noqa: F401
 from tests.test_inadimplencia_migracao import rodar_migracao
-from tests.test_pluggy_sincronizacao import migration_018  # noqa: F401
+from tests.test_pluggy_sincronizacao import _aplicar, migration_018  # noqa: F401
 
 HOJE = date.today()
 DOC = "22.222.222/0001-22"
@@ -27,12 +27,25 @@ def tabelas(engine, conciliacao_pronta):  # noqa: F811
             " id serial PRIMARY KEY, chave varchar NOT NULL UNIQUE, valor varchar NOT NULL)"))
     rodar_migracao(engine, "013_cobranca.sql")
     rodar_migracao(engine, "014_cobranca_anexos.sql")
+    # `fora_da_baixa_automatica` lê a elegibilidade da baixa (`operacao.baixas_tiny`, 024)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "DO $$ BEGIN"
+            " IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"
+            " THEN CREATE ROLE dbt; END IF;"
+            " END $$"))
+        conn.execute(text("DROP TABLE IF EXISTS operacao.baixas_tiny,"
+                          " operacao.pedidos_atualizacao CASCADE"))
+    for nome in ("012_pedidos_de_atualizacao.sql", "022_pedidos_por_tipo.sql",
+                 "024_baixas_tiny.sql"):
+        _aplicar(engine, nome)
 
 
 @pytest.fixture(autouse=True)
 def limpa(engine):
     limpar_conciliacao(engine)
     with engine.begin() as conn:
+        conn.execute(text("TRUNCATE operacao.baixas_tiny RESTART IDENTITY"))
         conn.execute(text("TRUNCATE tiny.cobranca_eventos, tiny.cobranca_ciclos,"
                           " tiny.cobranca_empresas RESTART IDENTITY CASCADE"))
     yield
@@ -438,3 +451,77 @@ def test_ordem_por_valor_usa_o_que_sobra_a_cobrar(db, contas, engine):
     pagar_no_banco(engine, a, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
     assert [e.nome for e in _ordenada(db, "valor").itens] == ["Cheia", "Parcial"]
     assert [e.nome for e in _ordenada(db, "valor", "asc").itens] == ["Parcial", "Cheia"]
+
+
+# ─────────────────────────────── por que não foi baixado sozinho (entrega 6, 15/12/2026)
+
+def _chave_da_conta(engine, transacao):
+    with engine.connect() as c:
+        return c.execute(text(
+            "SELECT cb.chave FROM operacao.pluggy_transacoes t"
+            " JOIN operacao.contas_bancarias cb ON cb.conta_id = t.conta_id"
+            " WHERE t.transacao_id = :t"), {"t": transacao}).scalar_one()
+
+
+def _baixa(engine, tid, resultado):
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO operacao.baixas_tiny (titulo_id, id_tiny, valor, resultado)"
+                       " VALUES (:i, '1', 500, :r)"), {"i": tid, "r": resultado})
+
+
+def _motivos(client, headers):
+    return {t["id"]: t["fora_da_baixa_automatica"]
+            for t in client.get(URL, headers=headers).json()["titulos"]}
+
+
+def test_motivo_conta_nao_configurada_e_aguardando_pedido(client, financeiro_operacional,
+                                                         contas, engine, monkeypatch):
+    import json
+    from app.core.config import settings
+    a = contas(doc=DOC, venceu_ha=40, valor=500)
+    b = contas(doc=DOC, venceu_ha=30, valor=300)
+    ta = pagar_no_banco(engine, a, HOJE - timedelta(days=35), banco="Santander")
+    pagar_no_banco(engine, b, HOJE - timedelta(days=25), banco="Itaú")
+    monkeypatch.setattr(settings, "TINY_CONTA_DESTINO_POR_CONTA",
+                        json.dumps({_chave_da_conta(engine, ta): "Santander Empresa"}))
+    assert _motivos(client, financeiro_operacional) == {
+        a: "aguardando_pedido", b: "conta_nao_configurada"}
+
+
+def test_motivo_parcial(client, financeiro_operacional, contas, engine):
+    tid = contas(doc=DOC, venceu_ha=40, valor=500, saldo=200, situacao="parcial")
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    assert _motivos(client, financeiro_operacional) == {tid: "parcial"}
+
+
+def test_motivo_ja_baixado_aguarda_leitura_do_tiny(client, financeiro_operacional, contas, engine):
+    a = contas(doc=DOC, venceu_ha=40, valor=500)
+    b = contas(doc=DOC, venceu_ha=30, valor=500)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=35))
+    pagar_no_banco(engine, b, HOJE - timedelta(days=25))
+    _baixa(engine, a, "baixado")
+    _baixa(engine, b, "ja_pago_no_tiny")
+    assert _motivos(client, financeiro_operacional) == {a: "ja_baixado", b: "ja_baixado"}
+
+
+def test_motivo_baixa_com_erro(client, financeiro_operacional, contas, engine, monkeypatch):
+    import json
+    from app.core.config import settings
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    tr = pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    monkeypatch.setattr(settings, "TINY_CONTA_DESTINO_POR_CONTA",
+                        json.dumps({_chave_da_conta(engine, tr): "Santander Empresa"}))
+    _baixa(engine, tid, "divergente")
+    assert _motivos(client, financeiro_operacional) == {tid: "baixa_com_erro"}
+    _baixa(engine, tid, "erro")
+    assert _motivos(client, financeiro_operacional) == {tid: "baixa_com_erro"}
+
+
+def test_motivo_fora_da_regra_quando_o_titulo_mudou(client, diretoria, contas, engine):
+    """O valor do título mudou depois da rodada: a baixa não o pega (ver `baixa_tiny._SQL`)."""
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET valor = 600, saldo = 600 WHERE id = :i"),
+                  {"i": tid})
+    assert _motivos(client, diretoria) == {tid: "fora_da_regra"}

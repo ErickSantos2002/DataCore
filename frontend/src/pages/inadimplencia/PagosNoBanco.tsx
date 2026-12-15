@@ -7,7 +7,7 @@ import { dataDeCalendario, diaEMes } from "../../lib/datas";
 import type { PagosNoBanco as Dados, TituloPagoNoBanco } from "../../services/inadimplencia";
 import { formatarMoeda } from "../contas/contas";
 import { diaEMesDeBrasilia } from "../contas/lancarNoTiny";
-import { separarAntigos, semanasDosTitulos, segundaDaSemana, textoTinyLido } from "./pagosNoBanco";
+import { ETIQUETA_DO_MOTIVO, separarAntigos, semanasDosTitulos, segundaDaSemana, textoTinyLido } from "./pagosNoBanco";
 import type { usePuxarBaixas } from "./usePuxarBaixas";
 
 export const ROTULO_PAGOS_NO_BANCO = "Pago no banco, falta baixar no Tiny";
@@ -81,6 +81,11 @@ function TabelaDeBaixas({ titulos: linhas }: { titulos: TituloPagoNoBanco[] }) {
             <TableCell className="whitespace-nowrap">
               <p className="font-mono text-xs">{dataDeCalendario(t.pago_em)}</p>
               <p className="text-xs text-conteudo-muted">{t.banco ?? "—"}</p>
+              {t.fora_da_baixa_automatica ? (
+                <Badge variant={ETIQUETA_DO_MOTIVO[t.fora_da_baixa_automatica].variante} className="mt-1">
+                  {ETIQUETA_DO_MOTIVO[t.fora_da_baixa_automatica].texto}
+                </Badge>
+              ) : null}
             </TableCell>
             {daGestao ? (
               <>

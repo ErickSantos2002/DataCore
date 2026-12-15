@@ -102,3 +102,48 @@ def elegiveis(db: Session, ids: Optional[Sequence[int]] = None) -> list[Elegivel
     linhas = db.execute(text(_SQL.format(filtro_ids=filtro)), params).mappings().all()
     mapa = mapa_de_contas()
     return [Elegivel(conta_destino=mapa.get(l["conta_chave"]), **l) for l in linhas]
+
+
+# ───────────────────────── por que um pago no banco ainda não foi baixado sozinho
+
+# Valores de `fora_da_baixa_automatica` na lista "Pagos no banco" (entrega 6, 15/12/2026).
+# Só entram na lista títulos com casamento forte e sem quitação no Tiny, por isso não há
+# motivo "provável": o provável nunca chega lá.
+JA_BAIXADO = "ja_baixado"                        # baixa feita (ou o Tiny já dizia pago); falta reler o Tiny
+PARCIAL = "parcial"                              # a baixa só pega título "aberto"
+FORA_DA_REGRA = "fora_da_regra"                  # valor mudou desde a rodada, movimento interno, sócio...
+CONTA_NAO_CONFIGURADA = "conta_nao_configurada"  # conta do banco sem conta de destino no Tiny
+BAIXA_COM_ERRO = "baixa_com_erro"                # a última tentativa deu erro ou divergência
+AGUARDANDO_PEDIDO = "aguardando_pedido"          # pronto: falta pedir a baixa
+
+_SQL_SITUACAO_E_ULTIMA_BAIXA = """
+SELECT r.id, lower(COALESCE(r.situacao, '')) AS situacao,
+       EXISTS (SELECT 1 FROM operacao.baixas_tiny b
+                WHERE b.titulo_id = r.id AND b.resultado = 'baixado') AS baixado,
+       (SELECT b.resultado FROM operacao.baixas_tiny b
+         WHERE b.titulo_id = r.id ORDER BY b.id DESC LIMIT 1) AS ultima
+  FROM tiny.contas_receber r
+ WHERE r.id = ANY(:ids)
+"""
+
+
+def motivos_fora_da_baixa(db: Session, ids: Sequence[int]) -> dict[int, str]:
+    """{titulo_id: motivo} para os títulos pedidos, pela mesma regra de `elegiveis`."""
+    if not ids:
+        return {}
+    ids = [int(i) for i in ids]
+    prontos = {e.titulo_id: e for e in elegiveis(db, ids)}
+    motivos = {}
+    for l in db.execute(text(_SQL_SITUACAO_E_ULTIMA_BAIXA), {"ids": ids}).mappings():
+        e = prontos.get(l["id"])
+        if l["baixado"] or (e is not None and l["ultima"] == "ja_pago_no_tiny"):
+            motivos[l["id"]] = JA_BAIXADO
+        elif e is None:
+            motivos[l["id"]] = PARCIAL if l["situacao"] == "parcial" else FORA_DA_REGRA
+        elif e.conta_destino is None:
+            motivos[l["id"]] = CONTA_NAO_CONFIGURADA
+        elif l["ultima"] in ("erro", "divergente"):
+            motivos[l["id"]] = BAIXA_COM_ERRO
+        else:
+            motivos[l["id"]] = AGUARDANDO_PEDIDO
+    return motivos

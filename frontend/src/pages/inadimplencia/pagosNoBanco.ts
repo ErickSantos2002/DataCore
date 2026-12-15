@@ -1,5 +1,5 @@
 import { diaEMes } from "../../lib/datas";
-import type { TituloPagoNoBanco } from "../../services/inadimplencia";
+import type { MotivoForaDaBaixa, TituloPagoNoBanco } from "../../services/inadimplencia";
 import { diaEHora } from "../contas/lancarNoTiny";
 
 /** A conta pura da lista "Pago no banco, falta baixar no Tiny": semanas, antigos e o texto da leitura. */
@@ -48,3 +48,16 @@ export function textoTinyLido(iso: string | null, agora: Date): string {
   const [diaDeHoje] = diaEHora(agora).split(" ");
   return dia === diaDeHoje ? `Tiny lido hoje às ${hora}` : `Tiny lido em ${dia} às ${hora}`;
 }
+
+/**
+ * A etiqueta de "por que a baixa automática não pegou este título" (a regra é a da API,
+ * `baixa_tiny.motivos_fora_da_baixa`). A variante é a cor do Badge, sempre com o texto junto.
+ */
+export const ETIQUETA_DO_MOTIVO: Record<MotivoForaDaBaixa, { texto: string; variante: "info" | "warning" | "danger" | "muted" }> = {
+  ja_baixado: { texto: "Já baixado: puxe as baixas do Tiny", variante: "info" },
+  parcial: { texto: "Parcial no Tiny: baixar à mão", variante: "warning" },
+  fora_da_regra: { texto: "Fora da regra automática: baixar à mão", variante: "warning" },
+  conta_nao_configurada: { texto: "Conta do banco sem conta no Tiny", variante: "muted" },
+  baixa_com_erro: { texto: "Baixa automática falhou: conferir no Tiny", variante: "danger" },
+  aguardando_pedido: { texto: "Pronto para a baixa automática", variante: "info" },
+};
