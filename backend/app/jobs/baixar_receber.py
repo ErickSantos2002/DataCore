@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
 from decimal import Decimal
 from typing import Optional
@@ -37,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.core.baixa_tiny import Elegivel, elegiveis
 from app.core.config import settings
-from app.models.database import SessionLocal
+from app.models.database import SessionLocal, engine
 from app.services import pedidos_atualizacao
 from app.services.execucao import registrar_execucao
 from app.services.tiny_api import (TinyAPI, TinyConexaoPerdida, TinyJaPago,
@@ -53,6 +54,24 @@ RESULTADOS = ("baixado", "ja_pago_no_tiny", "divergente", "erro")
 # o dbt já o trata como pago (`caixa_semanal_backtest`) e tratá-lo como "outra situação"
 # só daria um `divergente` a mais, nunca uma baixa.
 SITUACOES_PAGAS = ("pago", "recebido")
+
+# Chave do `pg_try_advisory_lock` que impede duas execuções ao mesmo tempo. Sem ela, o
+# timer e uma execução manual (ou dois pedidos sobrepostos) releem `aberto` os dois e
+# mandam dois POSTs: o índice único da 024 barra a segunda LINHA, não a segunda baixa no
+# Tiny. Número fixo e arbitrário, usado só por este job.
+TRAVA = 626_178_697
+
+# `TinyAPI._get` manda o token na query string, e o texto das exceções do `requests`
+# traz a URL inteira. O `detalhe` vai para a tela e o log para o journal: sem isto, o
+# token do Tiny apareceria para quem abre a aba Conciliação.
+_TOKEN_NA_URL = re.compile(r"token=[^&\s]+")
+
+
+def _sem_token(texto: str) -> str:
+    texto = _TOKEN_NA_URL.sub("token=***", texto)
+    if settings.TINY_TOKEN:
+        texto = texto.replace(settings.TINY_TOKEN, "***")
+    return texto
 
 
 class PedidoSemTitulos(ValueError):
@@ -85,7 +104,7 @@ class _Gravador:
 
     def __call__(self, resultado: str, titulo_id: int, id_tiny: str, valor: Decimal,
                  detalhe: str, e: Optional[Elegivel] = None) -> None:
-        self.contagens[resultado] += 1
+        detalhe = _sem_token(detalhe)
         nivel = logging.INFO if resultado in ("baixado", "ja_pago_no_tiny") else logging.WARNING
         logger.log(nivel, "  título %-8s %-16s %s", titulo_id, resultado, detalhe)
         try:
@@ -104,9 +123,15 @@ class _Gravador:
         except Exception:                                      # noqa: BLE001
             # Não derruba os outros títulos. Se a linha perdida for um `baixado`, a
             # próxima rodada não baixa de novo: a releitura no Tiny vê a conta paga.
+            # Conta como `erro`, não como o resultado: a contagem nunca pode dizer
+            # `baixado` sem a linha que o prova (o caso real é o índice único barrando
+            # uma linha que outra execução já gravou).
             self.db.rollback()
             logger.exception("  ! título %s: não consegui gravar o resultado %s",
                              titulo_id, resultado)
+            self.contagens["erro"] += 1
+            return
+        self.contagens[resultado] += 1
 
 
 def _fora_da_lista(db: Session, titulo_id: int) -> tuple[str, Decimal, str]:
@@ -233,17 +258,31 @@ def main(argv=None) -> int:
 
     with registrar_execucao("baixar_receber",
                             " ".join(argv if argv is not None else sys.argv[1:])) as registro:
-        db = SessionLocal()
-        try:
-            contagens = processar(db, TinyAPI(settings.TINY_TOKEN), args.pedido,
-                                  _pedido_por(db, args.pedido))
-        except PedidoSemTitulos as erro:
-            logger.error("%s", erro)
-            registro.detalhe = str(erro)
-            registro.falhou = True
-            return 1
-        finally:
-            db.close()
+        # A trava mora numa conexão própria, aberta do começo ao fim: a da sessão volta
+        # ao pool a cada commit (um por título) e a trava de sessão do Postgres iria junto.
+        with engine.connect() as trava:
+            if not trava.execute(text("SELECT pg_try_advisory_lock(:k)"),
+                                 {"k": TRAVA}).scalar():
+                logger.error("outra execução de baixar_receber está rodando; nada feito")
+                registro.detalhe = "outra execução de baixar_receber estava rodando"
+                registro.falhou = True
+                return 1
+            # A trava de sessão sobrevive ao commit; fechar a transação evita deixar a
+            # conexão "idle in transaction" o job inteiro (e cair por timeout, soltando a trava).
+            trava.commit()
+            db = SessionLocal()
+            try:
+                contagens = processar(db, TinyAPI(settings.TINY_TOKEN), args.pedido,
+                                      _pedido_por(db, args.pedido))
+            except PedidoSemTitulos as erro:
+                logger.error("%s", erro)
+                registro.detalhe = str(erro)
+                registro.falhou = True
+                return 1
+            finally:
+                db.close()
+                trava.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": TRAVA})
+                trava.commit()
         registro.contagens = contagens
         # `divergente` é a revalidação funcionando (pago à mão, valor editado), não falha
         # do job; `erro` é. Marcar divergente como falha acenderia o alarme da tela de

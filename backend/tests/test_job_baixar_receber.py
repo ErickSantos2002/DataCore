@@ -372,4 +372,66 @@ def test_main_sem_token_ou_sem_parametros_sai_1(db, rodar_main):
     pid = fila.pedir(db, "chefe", "baixar_receber")["id"]
     assert rodar_main(ApiFalsa(), "--pedido", str(pid), token="")[0] == 1
     assert rodar_main(ApiFalsa(), "--pedido", str(pid))[0] == 1
-    assert rodar_main(ApiFalsa(), "--pedido", "999")[0] == 1
+    assert rodar_main(ApiFalsa(), "--pedido", str(2**31 - 1))[0] == 1
+
+
+def test_outra_execucao_rodando_sai_1_sem_post(um_titulo, db, engine, rodar_main):
+    """Timer e execução manual ao mesmo tempo releriam `aberto` os dois e mandariam dois
+    POSTs; o índice único só barra a segunda linha, não a segunda baixa no Tiny."""
+    from app.jobs import baixar_receber
+    _, tit, id_tiny = um_titulo
+    api = ApiFalsa()
+    api.conta(id_tiny, 1500)
+    pid = pedido(db, [tit])
+    with engine.connect() as outra:
+        assert outra.execute(text("SELECT pg_try_advisory_lock(:k)"),
+                             {"k": baixar_receber.TRAVA}).scalar() is True
+        codigo, _ = rodar_main(api, "--pedido", str(pid))
+        outra.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": baixar_receber.TRAVA})
+    assert codigo == 1
+    assert api.chamadas_post == [] and api.chamadas_obter == []
+    assert baixas(engine) == []
+    # a trava é solta ao fim: a próxima execução roda
+    assert rodar_main(api, "--pedido", str(pid))[0] == 0
+
+
+def test_token_nao_vaza_no_detalhe(um_titulo, db, engine, monkeypatch):
+    from app.jobs import baixar_receber
+    _, tit, id_tiny = um_titulo
+    monkeypatch.setattr(settings, "TINY_TOKEN", "OUTROSEGREDO")
+
+    class ApiQueVaza(ApiFalsa):
+        def obter_conta(self, tipo, id_tiny):
+            raise TinyAPIError("500 Server Error for url: https://api.tiny.com.br/api2/"
+                               "conta.receber.obter.php?token=SEGREDO123&formato=json"
+                               " (token OUTROSEGREDO)")
+
+    api = ApiQueVaza()
+    api.conta(id_tiny, 1500)
+    baixar_receber.processar(db, api, pedido(db, [tit]), "chefe")
+
+    [b] = baixas(engine)
+    assert "token=***" in b["detalhe"]
+    assert "SEGREDO123" not in b["detalhe"] and "OUTROSEGREDO" not in b["detalhe"]
+
+
+def test_baixado_sem_linha_gravada_nao_conta_como_baixado(um_titulo, db, engine):
+    """Outra execução gravou o `baixado` no meio (índice único barra o nosso INSERT):
+    a contagem não pode dizer `baixado` para uma linha que não existe."""
+    from app.jobs import baixar_receber
+    _, tit, id_tiny = um_titulo
+
+    class ApiConcorrente(ApiFalsa):
+        def baixar_conta_receber(self, *a, **k):
+            super().baixar_conta_receber(*a, **k)
+            with engine.begin() as c:
+                c.execute(text("INSERT INTO operacao.baixas_tiny (titulo_id, id_tiny, valor,"
+                               " resultado) VALUES (:i, :t, 1500, 'baixado')"),
+                          {"i": tit, "t": id_tiny})
+
+    api = ApiConcorrente()
+    api.conta(id_tiny, 1500)
+    contagens = baixar_receber.processar(db, api, pedido(db, [tit]), "chefe")
+
+    assert contagens["baixado"] == 0 and contagens["erro"] == 1
+    assert len(baixas(engine)) == 1
