@@ -365,7 +365,9 @@ class PedidoDaBaixa(PedidoDeAtualizacao):
 
 
 class PedidoDeBaixa(BaseModel):
-    titulos: list[int] = Field(min_length=1, max_length=500)
+    # Cada título custa ~2 chamadas ao Tiny de ~3,3 s: 150 títulos ≈ 17 min, folga sob o
+    # ABANDONO de 1 h da fila. Com 500 (~55 min+) a tela daria como abandonado um pedido vivo.
+    titulos: list[int] = Field(min_length=1, max_length=150)
 
     @field_validator("titulos")
     @classmethod

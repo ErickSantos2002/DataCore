@@ -75,7 +75,7 @@ def test_post_id_fora_409(client, diretoria, um, engine):  # noqa: F811
 
 
 @pytest.mark.parametrize("corpo", [{"titulos": []}, {"titulos": [1, 1]},
-                                   {"titulos": list(range(1, 502))}, {}])
+                                   {"titulos": list(range(1, 152))}, {}])
 def test_post_corpo_invalido_422(client, diretoria, corpo):  # noqa: F811
     assert client.post(URL, headers=diretoria, json=corpo).status_code == 422
 

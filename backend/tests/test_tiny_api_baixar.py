@@ -91,6 +91,13 @@ def test_baixar_ja_paga_no_retorno():
         _baixar(Sessao(Resposta(corpo)))
 
 
+def test_baixar_ja_paga_sem_acento():
+    corpo = {"retorno": {"status": "Erro", "codigo_erro": "31",
+                         "erros": [{"erro": "Essa conta ja foi paga"}]}}
+    with pytest.raises(TinyJaPago):
+        _baixar(Sessao(Resposta(corpo)))
+
+
 def test_baixar_erro_generico():
     corpo = {"retorno": {"status_processamento": 1, "status": "Erro", "codigo_erro": "2",
                          "erros": [{"erro": "token invalido"}]}}
@@ -109,8 +116,9 @@ def test_baixar_registro_com_erro_nao_e_sucesso():
         _baixar(Sessao(Resposta(corpo)))
 
 
-def test_baixar_sem_registros_nao_e_sucesso():
-    with pytest.raises(TinyAPIError):
+def test_baixar_sem_registros_e_resultado_desconhecido():
+    # OK sem registros: não dá para saber se baixou; o job precisa reler o título.
+    with pytest.raises(TinyConexaoPerdida):
         _baixar(Sessao(Resposta({"retorno": {"status": "OK"}})))
 
 

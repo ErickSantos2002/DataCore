@@ -58,8 +58,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS baixas_tiny_uma_baixa_por_titulo
 COMMENT ON TABLE operacao.baixas_tiny IS
     'Auditoria das baixas feitas no Tiny pelo DataCore. Só uma linha `baixado` por título.';
 
--- Dono e permissões iguais aos da 019: o dono é o de `execucoes_job`; quem já lê ganha
--- leitura e escrita (a API e os jobs conectam com o mesmo usuário) e o `dbt` só lê.
+-- Dono e permissões iguais aos da 019: o dono é o de `execucoes_job`; quem já lê
+-- ganha só SELECT (o `dbt` e os demais leitores); quem grava é o dono da tabela.
 DO $$
 DECLARE
     dono TEXT := (SELECT tableowner FROM pg_tables

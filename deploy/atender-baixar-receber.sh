@@ -4,7 +4,7 @@
 # Roda a cada minuto pelo `datacore-baixar-receber.timer`. Sem pedido do tipo
 # `baixar_receber` na fila (`operacao.pedidos_atualizacao`), sai calado. Com pedido, roda o
 # job `baixar_receber` (que dá baixa no Tiny dos títulos listados no pedido), depois relê
-# esses títulos do Tiny (`extrair_contas --tipo receber --so-reconferir`) para o DataCore
+# do Tiny todos os a receber em aberto (`extrair_contas --tipo receber --so-reconferir`) para o DataCore
 # refletir as baixas, e fecha o pedido com o resultado.
 #
 # Fila à parte da `atender-pedidos.sh` e da `atender-baixas.sh`: cada botão tem a sua, e um

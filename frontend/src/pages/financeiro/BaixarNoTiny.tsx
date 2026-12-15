@@ -76,6 +76,8 @@ const BaixarNoTiny: React.FC = () => {
   const [acomp, setAcomp] = useState<AcompanhamentoDaBaixa | null>(null);
   const [carregou, setCarregou] = useState(false);
   const [falhou, setFalhou] = useState(false);
+  const [falhaDaRecarga, setFalhaDaRecarga] = useState(false);
+  const enviandoRef = useRef(false);
   const [desmarcados, setDesmarcados] = useState<Set<number>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -87,6 +89,7 @@ const BaixarNoTiny: React.FC = () => {
 
   const carregarPrevia = useCallback(async () => {
     const dados = await fetchBaixarNoTiny();
+    setFalhaDaRecarga(false);
     setPrevia(dados);
     setDesmarcados(new Set());
   }, []);
@@ -126,7 +129,7 @@ const BaixarNoTiny: React.FC = () => {
             abertoVisto.current = false;
             carregarPrevia().catch((falha) => {
               console.error("Erro ao recarregar a prévia da baixa:", falha);
-              if (vivo) setFalhou(true);
+              if (vivo) setFalhaDaRecarga(true);
             });
           }
         })
@@ -165,6 +168,9 @@ const BaixarNoTiny: React.FC = () => {
   }
 
   async function confirmar() {
+    // Trava síncrona: `enviando` só vale no próximo render, e dois cliques cabem antes dele.
+    if (enviandoRef.current) return;
+    enviandoRef.current = true;
     setEnviando(true);
     setErroDoModal(null);
     try {
@@ -189,6 +195,7 @@ const BaixarNoTiny: React.FC = () => {
         );
       }
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   }
@@ -224,19 +231,25 @@ const BaixarNoTiny: React.FC = () => {
         </Alert>
       )}
 
+      {falhaDaRecarga && (
+        <Alert variant="danger" title="A baixa no Tiny não carregou">
+          Não foi possível atualizar a lista de títulos. Recarregue a página.
+        </Alert>
+      )}
+
       {pedido && !aberto && (
         <div className="flex flex-col gap-2">
-          {pedido.resultado === "sucesso" || resumo ? (
-            resumo && (
-              <p className="text-sm font-medium">
-                {resumo.baixado} baixados · {resumo.ja_pago_no_tiny} já estavam
-                pagos no Tiny · {resumo.divergente + resumo.erro} com problema
-              </p>
-            )
-          ) : (
+          {pedido.resultado !== "sucesso" && (
             <Alert variant="danger" title="A baixa não foi concluída">
-              {pedido.detalhe ?? "O pedido terminou sem baixar nenhum título."}
+              {pedido.detalhe ??
+                "A baixa não terminou; confira o resumo abaixo e os títulos no Tiny."}
             </Alert>
+          )}
+          {resumo && (
+            <p className="text-sm font-medium">
+              {resumo.baixado} baixados · {resumo.ja_pago_no_tiny} já estavam
+              pagos no Tiny · {resumo.divergente + resumo.erro} com problema
+            </p>
           )}
           {acomp && acomp.problemas.length > 0 && (
             <Table>

@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from typing import Any, Iterator, Optional
@@ -366,6 +367,12 @@ def _texto_do_erro(retorno: dict) -> str:
     return str(retorno.get("erro") or "erro sem descrição")
 
 
+def _sem_acento(texto: str) -> str:
+    """Minúsculas e sem acento, para casar mensagens do Tiny que variam na grafia."""
+    base = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in base if not unicodedata.combining(c)).lower()
+
+
 def _conferir_baixa(resposta: Any) -> None:
     """Sucesso = retorno OK e todos os registros OK; qualquer outra coisa é erro."""
     retorno = resposta.get("retorno") if isinstance(resposta, dict) else None
@@ -381,11 +388,12 @@ def _conferir_baixa(resposta: Any) -> None:
         if reg.get("status") != "OK":
             erros.append((str(reg.get("codigo_erro") or ""), _texto_do_erro(reg)))
     if not erros and not registros:
-        erros.append(("", "resposta sem registros"))
+        # OK sem registros: não dá para saber se a baixa foi feita; o job relê o título.
+        raise TinyConexaoPerdida("baixa: resposta OK sem registros: resultado desconhecido")
     if not erros:
         return
 
     texto = "; ".join(t for _, t in erros)
-    if "já foi paga" in texto.lower():
+    if "ja foi paga" in _sem_acento(texto):
         raise TinyJaPago(texto, "31")
     raise TinyAPIError(texto, erros[0][0] or None)

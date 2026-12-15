@@ -199,6 +199,76 @@ describe("BaixarNoTiny", () => {
     expect(screen.getByText(/Tiny recusou a baixa/)).toBeInTheDocument();
   });
 
+  it("pedido concluido com falha mostra Alert danger e o resumo", async () => {
+    fetchPedidoDeBaixa.mockResolvedValue({
+      pedido: pedido({
+        concluido_em: "2026-12-15T13:43:00Z",
+        resultado: "falha",
+        detalhe: "Tiny fora do ar",
+      }),
+      resumo: { baixado: 3, ja_pago_no_tiny: 0, divergente: 0, erro: 0 },
+      problemas: [],
+    });
+    render(<BaixarNoTiny />);
+    expect(await screen.findByText("Tiny fora do ar")).toBeInTheDocument();
+    expect(screen.getByText(/3 baixados/)).toBeInTheDocument();
+  });
+
+  it("pedido abandonado sem detalhe diz que a baixa nao terminou", async () => {
+    fetchPedidoDeBaixa.mockResolvedValue({
+      pedido: pedido({
+        concluido_em: "2026-12-15T14:43:00Z",
+        resultado: "abandonado",
+      }),
+      resumo: null,
+      problemas: [],
+    });
+    render(<BaixarNoTiny />);
+    expect(
+      await screen.findByText(/A baixa não foi concluída/),
+    ).toBeInTheDocument();
+  });
+
+  it("duplo clique em confirmar pede a baixa uma vez so", async () => {
+    pedirBaixaNoTiny.mockResolvedValue(pedido());
+    render(<BaixarNoTiny />);
+    fireEvent.click(await screen.findByLabelText(/Cliente Beta/));
+    fireEvent.click(botaoDeBaixar());
+    const confirmar = screen.getByRole("button", { name: "Confirmar baixa" });
+    fireEvent.click(confirmar);
+    fireEvent.click(confirmar);
+    await screen.findByText(/pedido às .* por fulano/);
+    expect(pedirBaixaNoTiny).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha ao recarregar a previa mantem o resumo e mostra o erro", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fetchPedidoDeBaixa.mockResolvedValueOnce({
+      pedido: pedido(),
+      resumo: null,
+      problemas: [],
+    });
+    render(<BaixarNoTiny />);
+    await screen.findByText(/Baixando no Tiny… \(/);
+    fetchPedidoDeBaixa.mockResolvedValue({
+      pedido: pedido({
+        concluido_em: "2026-12-15T13:43:00Z",
+        resultado: "sucesso",
+      }),
+      resumo: { baixado: 2, ja_pago_no_tiny: 0, divergente: 0, erro: 0 },
+      problemas: [],
+    });
+    fetchBaixarNoTiny.mockRejectedValue(new Error("rede"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INTERVALO_DA_BAIXA_MS);
+    });
+    expect(await screen.findByText(/2 baixados/)).toBeInTheDocument();
+    expect(
+      screen.getByText("A baixa no Tiny não carregou"),
+    ).toBeInTheDocument();
+  });
+
   it("sem_conta mostra a nota", async () => {
     fetchBaixarNoTiny.mockResolvedValue({
       ...PREVIA,
