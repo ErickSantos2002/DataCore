@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import {
   Alert,
@@ -34,17 +35,61 @@ import {
 import type { AlertaDeSaida } from "../services/caixa";
 import { useFaturamento } from "./financeiro/useFaturamento";
 
-/** As abas da tela, na ordem em que aparecem. */
+/**
+ * As abas da tela, na ordem em que aparecem.
+ *
+ * `valor` é o slug que vai para a URL (`/financeiro?aba=caixa`). É contrato
+ * com quem manda link — o Midas, uma mensagem, um favorito —: renomear o
+ * rótulo pode, mudar o slug quebra os links já mandados.
+ *
+ * `usa` diz quais buscas da página a aba lê. Só elas seguram a aba no
+ * "Carregando": até 15/12/2026 a página inteira esperava as duas, e quem só
+ * queria o Caixa ou o extrato esperava por todas as contas a pagar, que
+ * nenhuma das duas lê. Centro de Custo, Notas de Entrada, Bancos, Caixa e
+ * Custos e dívida buscam o próprio dado.
+ */
 const ABAS = [
-  { valor: "visaoGeral", rotulo: "Visão Geral" },
-  { valor: "balancete", rotulo: "Balancete" },
-  { valor: "centroCusto", rotulo: "Centro de Custo" },
-  { valor: "meta", rotulo: "Meta" },
-  { valor: "notasEntrada", rotulo: "Notas de Entrada" },
-  { valor: "bancos", rotulo: "Bancos" },
-  { valor: "caixa", rotulo: "Caixa" },
-  { valor: "custos", rotulo: "Custos e dívida" },
-] as const;
+  { valor: "visao-geral", rotulo: "Visão Geral", usa: ["faturamento"] },
+  {
+    valor: "balancete",
+    rotulo: "Balancete",
+    usa: ["faturamento", "contasPagar"],
+  },
+  { valor: "centro-de-custo", rotulo: "Centro de Custo", usa: [] },
+  // A Meta recebe daqui o faturamento do ano anterior.
+  { valor: "meta", rotulo: "Meta", usa: ["faturamento"] },
+  { valor: "notas-de-entrada", rotulo: "Notas de Entrada", usa: [] },
+  { valor: "bancos", rotulo: "Bancos", usa: [] },
+  { valor: "caixa", rotulo: "Caixa", usa: [] },
+  { valor: "custos", rotulo: "Custos e dívida", usa: [] },
+] as const satisfies readonly {
+  valor: string;
+  rotulo: string;
+  usa: readonly ("faturamento" | "contasPagar")[];
+}[];
+
+type Aba = (typeof ABAS)[number]["valor"];
+
+/** Sem `aba` na URL, ou com uma que não existe, abre aqui. */
+const ABA_PADRAO: Aba = "visao-geral";
+
+function abaDaUrl(valor: string | null): Aba {
+  return ABAS.find((aba) => aba.valor === valor)?.valor ?? ABA_PADRAO;
+}
+
+/** Os parâmetros do filtro do extrato que viajam na URL da aba Bancos. */
+const CAMPOS_DO_FILTRO = ["de", "ate", "busca", "banco"] as const;
+
+function filtroDaUrl(
+  parametros: URLSearchParams,
+): FiltroInicialDoExtrato | undefined {
+  const filtro: FiltroInicialDoExtrato = {};
+  for (const campo of CAMPOS_DO_FILTRO) {
+    const valor = parametros.get(campo);
+    if (valor) filtro[campo] = valor;
+  }
+  return Object.keys(filtro).length > 0 ? filtro : undefined;
+}
 
 /**
  * Gerenciamento Financeiro — a receita da empresa vista de quatro ângulos.
@@ -90,29 +135,55 @@ const GerenciamentoFinanceiro: React.FC = () => {
     (falha): falha is string => Boolean(falha),
   );
 
-  const [abaAtiva, setAbaAtiva] = useState<string>("visaoGeral");
+  // A aba e o filtro do extrato moram na URL, e não em estado: assim dá para
+  // mandar o link de uma aba ("abra o Caixa") e o "Ver no extrato" vira um
+  // link de verdade, que sobrevive a recarregar a página.
+  const [parametros, setParametros] = useSearchParams();
+  const abaAtiva = abaDaUrl(parametros.get("aba"));
+  const filtroDoExtrato =
+    abaAtiva === "bancos" ? filtroDaUrl(parametros) : undefined;
+
   const [anosAtivos, setAnosAtivos] = useState<Set<Ano>>(new Set(ANOS));
   const [tipo, setTipo] = useState<TipoDeReceita>("combinado");
   const [anoBalancete, setAnoBalancete] = useState<number>(2026);
   const [anoCentro, setAnoCentro] = useState(2025);
-  // Filtro com que o extrato abre ao vir de um alerta do Caixa; `chave` muda a
-  // cada clique para a aba Bancos remontar com o filtro novo.
-  const [filtroDoExtrato, setFiltroDoExtrato] = useState<{
-    chave: number;
-    filtro?: FiltroInicialDoExtrato;
-  }>({ chave: 0 });
 
+  /**
+   * Troca pela barra de abas: SUBSTITUI a entrada do histórico.
+   *
+   * Empilhando, o "voltar" do navegador passearia por cada aba clicada antes
+   * de sair da página. Trocar de aba é olhar outro pedaço da mesma tela, não
+   * navegar. Descarta também o filtro de um "Ver no extrato" anterior: voltar
+   * a Bancos pela barra abre o extrato limpo, como antes.
+   */
+  function trocarDeAba(aba: string) {
+    setParametros({ aba: abaDaUrl(aba) }, { replace: true });
+  }
+
+  /**
+   * "Ver no extrato" de um alerta do Caixa: EMPILHA no histórico.
+   *
+   * Aqui a pessoa saiu de um alerta para investigá-lo; o "voltar" tem de
+   * devolvê-la ao Caixa, onde estava o alerta.
+   */
   function verNoExtrato(alerta: AlertaDeSaida) {
-    setFiltroDoExtrato((atual) => ({
-      chave: atual.chave + 1,
-      filtro: {
-        de: alerta.data,
-        ate: alerta.data,
-        ...(alerta.contraparte_nome ? { busca: alerta.contraparte_nome } : {}),
-        ...(alerta.banco ? { banco: alerta.banco } : {}),
-      },
-    }));
-    setAbaAtiva("bancos");
+    setParametros({
+      aba: "bancos",
+      de: alerta.data,
+      ate: alerta.data,
+      ...(alerta.contraparte_nome ? { busca: alerta.contraparte_nome } : {}),
+      ...(alerta.banco ? { banco: alerta.banco } : {}),
+    });
+  }
+
+  const carregando = {
+    faturamento: carregandoFaturamento,
+    contasPagar: carregandoPagar,
+  };
+  /** Se a aba já pode desenhar, ou ainda espera alguma busca que ela lê. */
+  function abaPronta(valor: Aba): boolean {
+    const aba = ABAS.find((a) => a.valor === valor);
+    return (aba?.usa ?? []).every((fonte) => !carregando[fonte]);
   }
 
   const total = useMemo(
@@ -160,24 +231,11 @@ const GerenciamentoFinanceiro: React.FC = () => {
     [vendasPorAnoMes, servicosPorAnoMes, anoAnterior],
   );
 
-  if (carregandoFaturamento || carregandoPagar) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-surface-base px-6 py-16 text-conteudo-muted md:h-full md:min-h-0">
-        <Spinner size="lg" />
-        <p>Carregando dados financeiros...</p>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen bg-surface-base p-6 transition-colors md:h-full md:min-h-0">
       <Tabs
         value={abaAtiva}
-        onChange={(aba) => {
-          // Trocar de aba pela barra descarta o filtro do alerta, mantendo a chave.
-          setFiltroDoExtrato((f) => ({ chave: f.chave }));
-          setAbaAtiva(aba);
-        }}
+        onChange={trocarDeAba}
         className="flex flex-col gap-4"
       >
         <Card padding="lg">
@@ -211,49 +269,63 @@ const GerenciamentoFinanceiro: React.FC = () => {
           </Alert>
         )}
 
-        <TabsContent value="visaoGeral">
-          <AbaVisaoGeral
-            anosAtivos={anosAtivos}
-            onAlternarAno={(ano) =>
-              setAnosAtivos((atuais) => alternarAno(atuais, ano))
-            }
-            tipo={tipo}
-            onTipo={setTipo}
-            kpis={kpis}
-            total={total}
-            comparativo={comparativo}
-            acumulado={acumulado}
-            variacao={variacao}
-          />
+        <TabsContent value="visao-geral">
+          {!abaPronta("visao-geral") ? (
+            <Carregando />
+          ) : (
+            <AbaVisaoGeral
+              anosAtivos={anosAtivos}
+              onAlternarAno={(ano) =>
+                setAnosAtivos((atuais) => alternarAno(atuais, ano))
+              }
+              tipo={tipo}
+              onTipo={setTipo}
+              kpis={kpis}
+              total={total}
+              comparativo={comparativo}
+              acumulado={acumulado}
+              variacao={variacao}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="balancete">
-          <AbaBalancete
-            ano={anoBalancete}
-            onAno={setAnoBalancete}
-            balancete={balancete}
-          />
+          {!abaPronta("balancete") ? (
+            <Carregando />
+          ) : (
+            <AbaBalancete
+              ano={anoBalancete}
+              onAno={setAnoBalancete}
+              balancete={balancete}
+            />
+          )}
         </TabsContent>
 
-        <TabsContent value="centroCusto">
+        <TabsContent value="centro-de-custo">
           <AbaCentroCusto anoCentro={anoCentro} setAnoCentro={setAnoCentro} />
         </TabsContent>
 
         <TabsContent value="meta">
-          <AbaMeta
-            faturamentoAnoAnterior={faturamentoAnoAnterior}
-            anoAnterior={anoAnterior}
-          />
+          {!abaPronta("meta") ? (
+            <Carregando />
+          ) : (
+            <AbaMeta
+              faturamentoAnoAnterior={faturamentoAnoAnterior}
+              anoAnterior={anoAnterior}
+            />
+          )}
         </TabsContent>
 
-        <TabsContent value="notasEntrada">
+        <TabsContent value="notas-de-entrada">
           <AbaNotasEntrada />
         </TabsContent>
 
         <TabsContent value="bancos">
+          {/* O filtro só vale na montagem do extrato; a `key` remonta a aba
+              quando o link traz um filtro diferente do que está na tela. */}
           <AbaBancos
-            key={filtroDoExtrato.chave}
-            filtroInicial={filtroDoExtrato.filtro}
+            key={JSON.stringify(filtroDoExtrato ?? null)}
+            filtroInicial={filtroDoExtrato}
           />
         </TabsContent>
 
@@ -268,5 +340,20 @@ const GerenciamentoFinanceiro: React.FC = () => {
     </div>
   );
 };
+
+/**
+ * O carregamento de uma aba que espera o faturamento ou as contas a pagar.
+ *
+ * Mora dentro da aba, e não no lugar da página: a barra de abas fica de pé, e
+ * quem não quer esperar vai para o Caixa ou o extrato, que não dependem disso.
+ */
+function Carregando() {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-conteudo-muted">
+      <Spinner size="lg" />
+      <p>Carregando dados financeiros...</p>
+    </div>
+  );
+}
 
 export default GerenciamentoFinanceiro;

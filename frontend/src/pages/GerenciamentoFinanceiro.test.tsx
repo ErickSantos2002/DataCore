@@ -1,5 +1,12 @@
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import GerenciamentoFinanceiro from "./GerenciamentoFinanceiro";
@@ -103,6 +110,7 @@ const alertasDoCaixa = vi.hoisted(() => ({ lista: [] as unknown[] }));
 vi.mock("./financeiro/AbaCaixa", () => ({
   default: ({ onVerNoExtrato }: { onVerNoExtrato: (a: unknown) => void }) => (
     <div>
+      <p>caixa</p>
       {alertasDoCaixa.lista.map((a, i) => (
         <button key={i} type="button" onClick={() => onVerNoExtrato(a)}>
           ver alerta {i}
@@ -110,6 +118,14 @@ vi.mock("./financeiro/AbaCaixa", () => ({
       ))}
     </div>
   ),
+}));
+
+vi.mock("./financeiro/AbaCustos", () => ({
+  default: () => <p>custos e dívida</p>,
+}));
+
+vi.mock("./financeiro/AbaNotasEntrada", () => ({
+  default: () => <p>notas de entrada</p>,
 }));
 
 vi.mock("./financeiro/AbaComissao", () => ({
@@ -189,6 +205,52 @@ vi.mock("recharts", () => {
     Cell: semDesenho,
   };
 });
+
+/**
+ * Sonda do roteador: escreve na tela o `search` atual e oferece um "voltar".
+ *
+ * A aba mora na URL; o que se afirma é a URL que a pessoa veria (e poderia
+ * mandar a alguém), e se trocar de aba empilha histórico ou não.
+ */
+function Sonda() {
+  const local = useLocation();
+  const navegar = useNavigate();
+  return (
+    <div>
+      <p data-testid="url">{local.pathname + local.search}</p>
+      <button type="button" onClick={() => navegar(-1)}>
+        voltar do navegador
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Monta a página como o roteador monta: dentro de `/financeiro`, com a URL
+ * dada. `antes` é o histórico anterior — de onde a pessoa veio.
+ */
+function renderizar(url = "/financeiro", antes: string[] = []) {
+  return render(
+    <MemoryRouter initialEntries={[...antes, url]}>
+      <Routes>
+        <Route
+          path="/financeiro"
+          element={
+            <>
+              <GerenciamentoFinanceiro />
+              <Sonda />
+            </>
+          }
+        />
+        <Route path="*" element={<Sonda />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function urlAtual(): string {
+  return screen.getByTestId("url").textContent ?? "";
+}
 
 /** Texto com o espaço duro do `Intl` normalizado para espaço comum. */
 function texto(el: Element | null | undefined): string {
@@ -369,18 +431,114 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Financeiro — carregando", () => {
-  it.each([
-    ["o faturamento", () => (estadoFaturamento.carregando = true)],
-    ["contas a pagar", () => (estadoPagar.carregando = true)],
-  ])("espera enquanto %s ainda está carregando", (_nome, ligar) => {
-    ligar();
-    render(<GerenciamentoFinanceiro />);
+describe("Financeiro — carregando, aba por aba", () => {
+  // Até 15/12/2026 a página inteira esperava o faturamento e as contas a
+  // pagar — que trazem TODAS as contas pelo contexto — antes de abrir
+  // qualquer aba. Quem só queria olhar o Caixa ou o extrato esperava por
+  // dado que aquelas abas nunca leem. Agora só segura quem usa.
 
-    expect(
-      screen.getByText(/Carregando dados financeiros/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Balancete")).not.toBeInTheDocument();
+  it.each([
+    ["Visão Geral", "visao-geral", () => (estadoFaturamento.carregando = true)],
+    ["Meta", "meta", () => (estadoFaturamento.carregando = true)],
+    ["Balancete", "balancete", () => (estadoFaturamento.carregando = true)],
+    ["Balancete", "balancete", () => (estadoPagar.carregando = true)],
+  ])(
+    "a aba %s (?aba=%s) mostra o carregamento enquanto o dado dela não chega",
+    (_rotulo, slug, ligar) => {
+      ligar();
+      baseFechada();
+      renderizar(`/financeiro?aba=${slug}`);
+
+      expect(
+        screen.getByText(/Carregando dados financeiros/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Comparativo Mensal")).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Balancete —/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^meta ·/)).not.toBeInTheDocument();
+      // A barra de abas já está lá: dá para ir para outra enquanto espera.
+      expect(screen.getByRole("tab", { name: "Caixa" })).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ["Bancos", "bancos", /^bancos ·/],
+    ["Caixa", "caixa", /^caixa$/],
+    ["Custos e dívida", "custos", /^custos e dívida$/],
+    ["Notas de Entrada", "notas-de-entrada", /^notas de entrada$/],
+    ["Centro de Custo", "centro-de-custo", /^centro de custo ·/],
+  ])(
+    "a aba %s abre na hora, sem esperar faturamento nem contas a pagar",
+    (_rotulo, slug, conteudo) => {
+      estadoFaturamento.carregando = true;
+      estadoPagar.carregando = true;
+      renderizar(`/financeiro?aba=${slug}`);
+
+      expect(screen.getByText(conteudo)).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Carregando dados financeiros/),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("a Visão Geral não espera as contas a pagar, que ela não lê", () => {
+    baseFechada();
+    estadoPagar.carregando = true;
+    renderizar();
+
+    expect(screen.getByText("Comparativo Mensal")).toBeInTheDocument();
+  });
+});
+
+describe("Financeiro — a aba mora na URL", () => {
+  it("abre direto na aba que vem na URL", () => {
+    baseFechada();
+    renderizar("/financeiro?aba=balancete");
+
+    expect(screen.getByText("Balancete — 2026")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Balancete" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it.each([
+    ["/financeiro"],
+    ["/financeiro?aba=nao-existe"],
+    ["/financeiro?aba=conciliacao"],
+  ])("sem aba válida em %s, cai na Visão Geral", (url) => {
+    baseFechada();
+    renderizar(url);
+
+    expect(screen.getByText("Comparativo Mensal")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Visão Geral" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("trocar de aba escreve a aba na URL", () => {
+    baseFechada();
+    renderizar();
+
+    abrirAba("Caixa");
+    expect(urlAtual()).toBe("/financeiro?aba=caixa");
+
+    abrirAba("Notas de Entrada");
+    expect(urlAtual()).toBe("/financeiro?aba=notas-de-entrada");
+  });
+
+  it("trocar de aba não empilha histórico: voltar sai da página", () => {
+    // Cada clique na barra empilhando uma entrada faria o "voltar" do
+    // navegador passear por todas as abas visitadas antes de sair dali.
+    baseFechada();
+    renderizar("/financeiro", ["/inicio"]);
+
+    abrirAba("Caixa");
+    abrirAba("Bancos");
+    abrirAba("Meta");
+    fireEvent.click(screen.getByText("voltar do navegador"));
+
+    expect(urlAtual()).toBe("/inicio");
   });
 });
 
@@ -391,7 +549,7 @@ describe("Financeiro — falha de carga", () => {
     // número não existe porque a rede caiu.
     baseFechada();
     estadoFaturamento.erro = "Não foi possível carregar o faturamento.";
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(
       screen.getByText("Não foi possível carregar o faturamento."),
@@ -404,7 +562,7 @@ describe("Financeiro — falha de carga", () => {
     // busca de 11,2 MB. Sem busca, não há falha para avisar.
     estadoFaturamento.erro = "Não foi possível carregar o faturamento.";
     estadoPagar.erro = "Não foi possível carregar as contas a pagar.";
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     for (const frase of [
       "Não foi possível carregar o faturamento.",
@@ -422,7 +580,7 @@ describe("Financeiro — falha de carga", () => {
     // sumiria justamente para quem foi olhar o Balancete.
     baseFechada();
     estadoPagar.erro = "Não foi possível carregar as contas a pagar.";
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     abrirAba("Balancete");
 
@@ -433,7 +591,7 @@ describe("Financeiro — falha de carga", () => {
 
   it("sem falha nenhuma, nenhum aviso", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(
       screen.queryByText(/Não foi possível carregar/),
@@ -444,7 +602,7 @@ describe("Financeiro — falha de carga", () => {
 describe("Financeiro — as quatro abas", () => {
   it("abre na Visão Geral", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(screen.getByText("Comparativo Mensal")).toBeInTheDocument();
     expect(screen.queryByText(/^Balancete —/)).not.toBeInTheDocument();
@@ -453,7 +611,7 @@ describe("Financeiro — as quatro abas", () => {
   it("não tem mais a aba Conciliação, que virou a página /conciliacao", () => {
     // Saiu em 15/12/2026 para o papel financeiro conseguir abrir.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(screen.getByRole("tab", { name: "Bancos" })).toBeInTheDocument();
     expect(
@@ -463,7 +621,7 @@ describe("Financeiro — as quatro abas", () => {
 
   it("cada aba mostra o seu conteúdo e esconde o das outras", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     abrirAba("Balancete");
     expect(screen.getByText("Balancete — 2026")).toBeInTheDocument();
@@ -485,7 +643,7 @@ describe("Financeiro — as quatro abas", () => {
     // O estado mora aqui de propósito: sair para o Balancete e voltar não
     // pode devolver a aba de custo ao ano padrão.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     abrirAba("Centro de Custo");
     expect(screen.getByText("centro de custo · ano 2025")).toBeInTheDocument();
@@ -504,7 +662,7 @@ describe("Financeiro — as quatro abas", () => {
 describe("Financeiro — KPIs por ano", () => {
   it("soma vendas e serviços do ano e conta as transações", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     // 2025: 350.000 de venda + 50.000 de serviço, em 3 notas + 1 serviço.
     expect(kpi(2025)).toContain("R$ 400.000,00");
@@ -514,7 +672,7 @@ describe("Financeiro — KPIs por ano", () => {
   it("ano fora da janela da tela não entra em ano nenhum", () => {
     // A nota de 2021 existe na base e não pode vazar para 2022.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(kpi(2022)).toContain("Sem dados");
     expect(kpi(2022)).toContain("0 transações");
@@ -522,14 +680,14 @@ describe("Financeiro — KPIs por ano", () => {
 
   it("ano sem faturamento diz que não tem dado em vez de mostrar zero", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(kpi(2023)).toContain("Sem dados");
   });
 
   it("o crescimento compara com o ano anterior da própria lista", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     // 320.000 contra 400.000 = −20%.
     expect(kpi(2026)).toContain("-20.0% vs 2025");
@@ -537,14 +695,14 @@ describe("Financeiro — KPIs por ano", () => {
 
   it("sem ano anterior com faturamento, o crescimento não é exibido", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(kpi(2025)).not.toContain("vs 2024");
   });
 
   it("o filtro de tipo muda total e contagem", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     fireEvent.click(controle("Vendas"));
     expect(kpi(2025)).toContain("R$ 350.000,00");
@@ -562,7 +720,7 @@ describe("Financeiro — KPIs por ano", () => {
 describe("Financeiro — anos ativos e os gráficos", () => {
   it("o comparativo mensal traz só os anos ligados", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     // Todos os cinco anos ligados por padrão.
     // O ano é chave numérica e por isso o `Object.entries` o traz antes do
@@ -581,7 +739,7 @@ describe("Financeiro — anos ativos e os gráficos", () => {
   it("não deixa desligar o último ano ligado", () => {
     // Sem o guarda a tela fica com gráfico vazio e sem como voltar.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     for (const ano of ["2022", "2023", "2024", "2025"]) {
       fireEvent.click(screen.getByRole("button", { name: ano }));
     }
@@ -594,7 +752,7 @@ describe("Financeiro — anos ativos e os gráficos", () => {
 
   it("clicar de novo num ano desligado o traz de volta", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     fireEvent.click(screen.getByRole("button", { name: "2022" }));
 
     fireEvent.click(screen.getByRole("button", { name: "2022" }));
@@ -604,7 +762,7 @@ describe("Financeiro — anos ativos e os gráficos", () => {
 
   it("o acumulado do ano soma mês a mês, sem zerar em fevereiro", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     const ytd = pontos("Acumulado no Ano (YTD)");
     expect(ytd[0]).toContain("2025=200000");
@@ -617,7 +775,7 @@ describe("Financeiro — anos ativos e os gráficos", () => {
     // Os quatro cartões recebem o mesmo array; o que os separa é a série.
     // Trocar um par aqui mostraria o crescimento errado com o título certo.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(texto(cartao("2023 vs 2022"))).toContain("série var20232022");
     expect(texto(cartao("2026 vs 2025"))).toContain("série var20262025");
@@ -625,7 +783,7 @@ describe("Financeiro — anos ativos e os gráficos", () => {
 
   it("a variação mensal é nula quando o ano base não teve faturamento", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     const variacao = pontos("2026 vs 2025");
     // Jan: 200.000 → 300.000 = +50%. Fev: 200.000 → 0 = −100%.
@@ -639,7 +797,7 @@ describe("Financeiro — anos ativos e os gráficos", () => {
 describe("Financeiro — tabela mensal comparativa", () => {
   it("cada mês traz os cinco anos e as quatro variações", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(linha("Tabela Mensal Comparativa", "Jan")).toEqual([
       "Jan",
@@ -657,7 +815,7 @@ describe("Financeiro — tabela mensal comparativa", () => {
 
   it("mês sem faturamento nenhum aparece com travessão, não com zero", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(linha("Tabela Mensal Comparativa", "Abr")).toEqual([
       "Abr",
@@ -677,7 +835,7 @@ describe("Financeiro — tabela mensal comparativa", () => {
     // A média das variações mensais de 2026 vs 2025 daria outro número; o que
     // vale é (320.000 − 400.000) ÷ 400.000.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     expect(linha("Tabela Mensal Comparativa", "Total")).toEqual([
       "Total",
@@ -695,7 +853,7 @@ describe("Financeiro — tabela mensal comparativa", () => {
 
   it("o filtro de tipo também muda a tabela", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
 
     fireEvent.click(controle("Serviços"));
 
@@ -711,7 +869,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("as entradas são as vendas e os serviços do ano escolhido", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     // A primeira célula é o rótulo da linha; janeiro é a segunda.
@@ -723,7 +881,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("as saídas são agrupadas pelo número que abre a categoria", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(
@@ -736,7 +894,7 @@ describe("Financeiro — balancete", () => {
 
   it("os grupos de saída são ordenados por número, não por texto", () => {
     // Ordenado como texto, "10" viria antes de "1".
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     const rotulos = within(cartao("Balancete — 2026"))
@@ -757,7 +915,7 @@ describe("Financeiro — balancete", () => {
   // escondê-las tornaria o SALDO errado, que é o número que a diretoria lê.
   // Então a linha passou a existir, com rótulo que diz por que ela é exceção.
   it("conta sem categoria numérica vira linha, e o total fecha com as linhas", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     const semCategoria = linha("Balancete — 2026", "SEM CATEGORIA");
@@ -785,7 +943,7 @@ describe("Financeiro — balancete", () => {
   it("a linha sem categoria fica por último, depois dos grupos numerados", () => {
     // Ela não tem número, então não tem lugar na ordem do plano de contas —
     // e é a exceção, não uma categoria entre as outras.
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     const rotulos = within(cartao("Balancete — 2026"))
@@ -797,7 +955,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("conta de outro ano ou sem data de emissão não entra", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     // A conta de 9.999,00 é de 2025 e a de 77,00 não tem data.
@@ -805,7 +963,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("o saldo do período é entradas menos saídas, mês a mês e no ano", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     const saldo = linha("Balancete — 2026", "Saldo do Período");
@@ -815,7 +973,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("mês sem entrada nem saída fica com travessão, não com saldo zero", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(linha("Balancete — 2026", "Saldo do Período")[4]).toBe("—"); // Abr
@@ -827,7 +985,7 @@ describe("Financeiro — balancete", () => {
     // abril, que não teve movimento nenhum. O guarda `temDados` do código só
     // muda a COR do travessão, não o texto — quem migrar a tela precisa saber
     // que a distinção que parece existir ali não chega ao texto.
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     const saldo = linha("Balancete — 2026", "Saldo do Período");
@@ -836,7 +994,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("os KPIs do topo repetem os totais do ano", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(kpiBalancete("Total Entradas")).toContain("R$ 320.000,00");
@@ -845,7 +1003,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("trocar o ano do balancete troca entradas e saídas", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     fireEvent.click(screen.getByRole("button", { name: "2025" }));
@@ -856,7 +1014,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("o gráfico do balancete recebe entrada e saída de cada mês", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     const dados = pontos("Entradas vs Saídas — 2026");
@@ -879,7 +1037,7 @@ describe("Financeiro — balancete", () => {
         valor: "1.234",
       },
     ];
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(kpiBalancete("Total Saídas")).toContain("R$ 1.234,00");
@@ -894,7 +1052,7 @@ describe("Financeiro — balancete", () => {
     estadoPagar.contas = [
       { id: 1, data_emissao: "2026-01-05", categoria: "1 - EQUIPE", valor },
     ];
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(kpiBalancete("Total Saídas")).toContain("R$ 1.234,56");
@@ -910,7 +1068,7 @@ describe("Financeiro — balancete", () => {
       categoria: "9.3 - Tarifas Bancárias",
       valor: "1.000,00",
     }));
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(kpiBalancete("Total Saídas")).toContain("R$ 1.000,00");
@@ -920,7 +1078,7 @@ describe("Financeiro — balancete", () => {
   });
 
   it("sem parcela para depois, a frase não cita valor", () => {
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Balancete");
 
     expect(
@@ -932,7 +1090,7 @@ describe("Financeiro — balancete", () => {
 describe("Financeiro — o que a página entrega para a aba Meta", () => {
   it("passa o faturamento do ano anterior somando vendas e serviços", () => {
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Meta");
 
     // Relógio em 2026 → ano anterior 2025 → 350.000 + 50.000.
@@ -945,7 +1103,7 @@ describe("Financeiro — o que a página entrega para a aba Meta", () => {
     // A base do PL é o faturamento inteiro; se o filtro vazasse para cá, o
     // bônus da empresa mudaria conforme o botão que alguém deixou clicado.
     baseFechada();
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     fireEvent.click(controle("Vendas"));
 
     abrirAba("Meta");
@@ -959,7 +1117,7 @@ describe("Financeiro — o que a página entrega para a aba Meta", () => {
     estadoFaturamento.linhas = [
       mesDaApi(2026, 1, { produto: 300_000, quantidade_produto: 1 }),
     ];
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     abrirAba("Meta");
 
     expect(screen.getByText(/^meta ·/).textContent).toContain("faturamento 0");
@@ -975,7 +1133,7 @@ describe("Financeiro — Ver no extrato", () => {
         banco: "Itaú",
       },
     ];
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
     fireEvent.click(screen.getByText("ver alerta 0"));
     expect(
@@ -993,7 +1151,7 @@ describe("Financeiro — Ver no extrato", () => {
         banco: null,
       },
     ];
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
     fireEvent.click(screen.getByText("ver alerta 0"));
     fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
@@ -1001,11 +1159,62 @@ describe("Financeiro — Ver no extrato", () => {
     expect(screen.getByText("bancos · filtro null")).toBeInTheDocument();
   });
 
+  it("o filtro vai para a URL, e a URL sozinha abre o extrato filtrado", () => {
+    alertasDoCaixa.lista = [
+      {
+        data: "2026-11-30",
+        contraparte_nome: "Fornecedora Exemplo",
+        banco: "Itaú",
+      },
+    ];
+    renderizar("/financeiro?aba=caixa");
+    fireEvent.click(screen.getByText("ver alerta 0"));
+
+    const url = urlAtual();
+    expect(url.startsWith("/financeiro?")).toBe(true);
+    const parametros = new URLSearchParams(url.slice(url.indexOf("?")));
+    expect(Object.fromEntries(parametros)).toEqual({
+      aba: "bancos",
+      de: "2026-11-30",
+      ate: "2026-11-30",
+      busca: "Fornecedora Exemplo",
+      banco: "Itaú",
+    });
+  });
+
+  it("abre o extrato filtrado direto de um link", () => {
+    renderizar(
+      "/financeiro?aba=bancos&de=2026-11-01&ate=2026-11-30&busca=Fornecedora",
+    );
+
+    expect(
+      screen.getByText(
+        'bancos · filtro {"de":"2026-11-01","ate":"2026-11-30","busca":"Fornecedora"}',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("voltar do navegador depois do Ver no extrato devolve ao Caixa", () => {
+    // Ao contrário da troca pela barra, ir do alerta ao extrato é navegação
+    // de verdade: a pessoa espera que o "voltar" a leve de volta ao alerta.
+    alertasDoCaixa.lista = [
+      { data: "2026-11-30", contraparte_nome: null, banco: null },
+    ];
+    renderizar("/financeiro?aba=caixa", ["/inicio"]);
+    fireEvent.click(screen.getByText("ver alerta 0"));
+    expect(screen.getByText(/^bancos ·/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("voltar do navegador"));
+
+    expect(urlAtual()).toBe("/financeiro?aba=caixa");
+    expect(screen.getByText("ver alerta 0")).toBeInTheDocument();
+  });
+
   it("contraparte nula fica sem busca", () => {
     alertasDoCaixa.lista = [
       { data: "2026-11-30", contraparte_nome: null, banco: null },
     ];
-    render(<GerenciamentoFinanceiro />);
+    renderizar();
     fireEvent.click(screen.getByRole("tab", { name: "Caixa" }));
     fireEvent.click(screen.getByText("ver alerta 0"));
     expect(
