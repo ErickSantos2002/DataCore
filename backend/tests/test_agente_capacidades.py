@@ -84,7 +84,7 @@ def test_diretoria_por_id_ve_notas_de_entrada(client, criar_usuario, engine):
     rotas = client.get(CAPACIDADES, headers=token(sub="dono@healthsafetytech.com")).json()["rotas"]
     assert ["GET", "/notas_entrada/pagina"] in rotas
     for rota in ("/financeiro/bancos", "/financeiro/bancos/saldo-diario", "/financeiro/bancos/extrato",
-                 "/financeiro/conciliacao/socio"):
+                 "/financeiro/conciliacao/socio", "/financeiro/conciliacao/qualidade"):
         assert ["GET", rota] in rotas
     # resumo, pendências e baixas da conciliação são por papel (financeiro) desde 15/12/2026
     for rota in ("/financeiro/conciliacao/resumo", "/financeiro/conciliacao/pendencias",

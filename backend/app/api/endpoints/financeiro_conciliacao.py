@@ -9,8 +9,8 @@ sem a qualidade da rodada e sem os tipos de movimento sem título, que são extr
 (aporte, retirada). Retiradas do sócio e a baixa no Tiny são só da diretoria; o histórico das baixas
 (`/baixas`) abre ao financeiro, sem critério, transação e quem pediu. Cada rota
 declara a sua regra (não há dependência no router): o sócio, por id, não pode depender
-também de papel, senão a tabela do agente mentiria. Resumo, pendências, baixas e sócio
-também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
+também de papel, senão a tabela do agente mentiria. Resumo, pendências, baixas, sócio e
+qualidade (a série das rodadas, só diretoria) também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
 
 O universo é o mesmo do job — movimentos e filtro de títulos vêm de
 `app.core.conciliacao_sql`, que o job também usa — então o que aparece como "sem casamento" aqui é o que o
@@ -20,7 +20,7 @@ extrato (`FOLGA_PAGO_DIAS`) — pago antes disso não tem como ter movimento no 
 Sem rodada, as pendências ficam vazias.
 """
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -355,6 +355,74 @@ def socio(de: Optional[date] = None, ate: Optional[date] = None, db: Session = D
               "descricao": l["descricao"], "contraparte": l["contraparte_nome"],
               "valor": _f(l["valor_caixa"])} for l in linhas]
     return {"total": -sum(i["valor"] for i in itens), "itens": itens}
+
+
+# --- Confiabilidade da conciliação e da baixa (diretoria) ---------------------------
+# Entrega 7 do plano de 15/12/2026: a qualidade de cada rodada (o `qualidade` que o job
+# grava) e o resultado das tentativas de baixa por semana de São Paulo. É o registro que
+# um dia pode justificar a baixa sem botão — por isso fica com a diretoria.
+
+class LadoDaRodada(BaseModel):
+    casados: int
+    movimentos: int
+    valor: float
+    valor_casado: float
+
+
+class QualidadeDaRodada(BaseModel):
+    iniciada_em: datetime
+    receber: Optional[LadoDaRodada] = None
+    pagar: Optional[LadoDaRodada] = None
+
+
+class BaixasDaSemana(BaseModel):
+    semana: date  # segunda-feira, no calendário de São Paulo
+    baixado: int = 0
+    ja_pago_no_tiny: int = 0
+    divergente: int = 0
+    erro: int = 0
+
+
+class QualidadeAoLongoDoTempo(BaseModel):
+    rodadas: list[QualidadeDaRodada]
+    baixas: list[BaixasDaSemana]
+
+
+def _lado_da_rodada(qualidade: Optional[dict], lado: str) -> Optional[LadoDaRodada]:
+    q = (qualidade or {}).get(lado)
+    if not isinstance(q, dict):
+        return None
+    try:
+        return LadoDaRodada(casados=q["casados"], movimentos=q["movimentos"],
+                            valor=q["valor"], valor_casado=q["valor_casado"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+@router.get("/qualidade", response_model=QualidadeAoLongoDoTempo,
+            dependencies=[Depends(acesso.DIRETORIA)])
+def qualidade(semanas: int = Query(12, ge=1, le=52), db: Session = Depends(get_db)):
+    """A série das últimas `semanas`: uma linha por rodada e uma por semana com baixa."""
+    p = {"semanas": semanas}
+    rodadas = [
+        QualidadeDaRodada(iniciada_em=l["iniciada_em"],
+                          receber=_lado_da_rodada(l["qualidade"], "receber"),
+                          pagar=_lado_da_rodada(l["qualidade"], "pagar"))
+        for l in db.execute(text(
+            "SELECT iniciada_em, qualidade FROM operacao.conciliacao_rodadas"
+            " WHERE iniciada_em >= now() - make_interval(weeks => CAST(:semanas AS int))"
+            " ORDER BY iniciada_em"), p).mappings()]
+    baixas: dict[date, BaixasDaSemana] = {}
+    for l in db.execute(text("""
+        SELECT CAST(date_trunc('week', criado_em AT TIME ZONE 'America/Sao_Paulo') AS date) AS semana,
+               resultado, count(*) AS n
+          FROM operacao.baixas_tiny
+         WHERE criado_em >= now() - make_interval(weeks => CAST(:semanas AS int))
+         GROUP BY 1, 2 ORDER BY 1"""), p).mappings():
+        semana = baixas.setdefault(l["semana"], BaixasDaSemana(semana=l["semana"]))
+        if l["resultado"] in BaixasDaSemana.model_fields:
+            setattr(semana, l["resultado"], l["n"])
+    return QualidadeAoLongoDoTempo(rodadas=rodadas, baixas=list(baixas.values()))
 
 
 # --- Histórico da baixa automática ------------------------------------------------

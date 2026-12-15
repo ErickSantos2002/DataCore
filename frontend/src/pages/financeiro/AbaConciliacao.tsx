@@ -23,6 +23,7 @@ import { dataDeCalendario } from "../../lib/datas";
 import { formatarDinheiro } from "../../lib/dinheiro";
 import BaixadosPeloDataCore from "./BaixadosPeloDataCore";
 import BaixarNoTiny from "./BaixarNoTiny";
+import SerieDaQualidade from "./SerieDaQualidade";
 import { COR_DO_POSSIVEL_PAGAMENTO } from "../inadimplencia/TabelaDeEmpresas";
 import {
   fetchPendencias,
@@ -641,6 +642,7 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
             lado={qualidade.pagar}
             criterios={CRITERIOS_DE_SAIDA}
           />
+          <SerieDaQualidade />
         </Card>
       )}
     </div>

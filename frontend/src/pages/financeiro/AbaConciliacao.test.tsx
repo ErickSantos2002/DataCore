@@ -21,7 +21,9 @@ const fetchBaixarNoTiny = vi.hoisted(() =>
 );
 const fetchPedidoDeBaixa = vi.hoisted(() => vi.fn().mockResolvedValue(null));
 const fetchBaixasDoDataCore = vi.hoisted(() => vi.fn());
+const fetchQualidadeDaConciliacao = vi.hoisted(() => vi.fn());
 vi.mock("../../services/conciliacao", () => ({
+  fetchQualidadeDaConciliacao,
   fetchBaixasDoDataCore,
   fetchBaixarNoTiny,
   fetchPedidoDeBaixa,
@@ -121,6 +123,7 @@ beforeEach(() => {
   fetchResumoConciliacao.mockResolvedValue(RESUMO);
   fetchPendencias.mockResolvedValue(PENDENCIAS);
   fetchSocio.mockResolvedValue(SOCIO);
+  fetchQualidadeDaConciliacao.mockResolvedValue({ rodadas: [], baixas: [] });
   fetchBaixasDoDataCore.mockResolvedValue({
     itens: [],
     total: 0,
@@ -344,6 +347,45 @@ describe("AbaConciliacao — diretoria", () => {
     expect(await screen.findByText(/Sócio Beta/)).toBeInTheDocument();
   });
 
+  it("o card de qualidade traz a série por semana: casamento e resultado das baixas", async () => {
+    fetchQualidadeDaConciliacao.mockResolvedValue({
+      rodadas: [
+        {
+          iniciada_em: "2026-12-08T16:15:00Z",
+          receber: {
+            casados: 9,
+            movimentos: 10,
+            valor: 1000,
+            valor_casado: 870,
+          },
+          pagar: { casados: 4, movimentos: 5, valor: 500, valor_casado: 300 },
+        },
+      ],
+      baixas: [
+        {
+          semana: "2026-12-07",
+          baixado: 12,
+          ja_pago_no_tiny: 1,
+          divergente: 2,
+          erro: 3,
+        },
+      ],
+    });
+    render(<AbaConciliacao diretoria />);
+    const tabela = await screen.findByRole("table", {
+      name: "Qualidade por semana",
+    });
+    const linha = (await within(tabela).findByText("07/12")).closest(
+      "tr",
+    ) as HTMLElement;
+    expect(
+      within(linha)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["07/12", "87%", "60%", "12", "1", "2", "3"]);
+    expect(fetchQualidadeDaConciliacao).toHaveBeenCalledWith(12);
+  });
+
   it("explica os critérios da tabela de qualidade", async () => {
     render(<AbaConciliacao diretoria />);
     expect(
@@ -453,6 +495,7 @@ describe("AbaConciliacao — fora da diretoria", () => {
     await screen.findByText("R$ 2.000,00");
     await waitFor(() => expect(fetchPendencias).toHaveBeenCalled());
     expect(fetchSocio).not.toHaveBeenCalled();
+    expect(fetchQualidadeDaConciliacao).not.toHaveBeenCalled();
     expect(fetchBaixarNoTiny).not.toHaveBeenCalled();
     expect(fetchPedidoDeBaixa).not.toHaveBeenCalled();
     expect(screen.queryByText("Retiradas do sócio")).not.toBeInTheDocument();

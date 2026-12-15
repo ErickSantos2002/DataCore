@@ -284,3 +284,42 @@ export async function fetchBaixasDoDataCore(
   );
   return resposta.data;
 }
+
+/** Um lado da qualidade de uma rodada, sem o detalhe por critério. */
+export interface LadoDaRodada {
+  casados: number;
+  movimentos: number;
+  valor: number;
+  valor_casado: number;
+}
+
+export interface QualidadeDaRodada {
+  iniciada_em: string;
+  receber: LadoDaRodada | null;
+  pagar: LadoDaRodada | null;
+}
+
+/** Tentativas de baixa por resultado numa semana (segunda-feira, calendário de São Paulo). */
+export interface BaixasDaSemana {
+  semana: string;
+  baixado: number;
+  ja_pago_no_tiny: number;
+  divergente: number;
+  erro: number;
+}
+
+export interface QualidadeAoLongoDoTempo {
+  rodadas: QualidadeDaRodada[];
+  baixas: BaixasDaSemana[];
+}
+
+/** Só diretoria: a qualidade de cada rodada e o resultado das baixas por semana. */
+export async function fetchQualidadeDaConciliacao(
+  semanas = 12,
+): Promise<QualidadeAoLongoDoTempo> {
+  const resposta = await api.get<QualidadeAoLongoDoTempo>(
+    "/financeiro/conciliacao/qualidade",
+    { params: { semanas } },
+  );
+  return resposta.data;
+}

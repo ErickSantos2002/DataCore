@@ -185,7 +185,7 @@ SERVICOS = {"/faturamento/servicos", "/faturamento/servicos/resumo"}
 DIRETORIA = {"/notas_fiscais/locacao/", "/centro_custo/resumo_produto/",
              "/notas_entrada/resumo", "/notas_entrada/pagina", "/notas_entrada/{id_nota}/itens",
              "/financeiro/bancos", "/financeiro/bancos/saldo-diario", "/financeiro/bancos/extrato",
-             "/financeiro/conciliacao/socio",
+             "/financeiro/conciliacao/socio", "/financeiro/conciliacao/qualidade",
              "/financeiro/caixa/projecao", "/financeiro/caixa/alertas",
              "/financeiro/caixa/semana", "/financeiro/caixa/mes", "/financeiro/caixa/realizado",
              "/financeiro/caixa/lancamento",
