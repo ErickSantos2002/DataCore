@@ -213,7 +213,9 @@ function trechoDoVies(fracao: number, lado: string): string {
 }
 
 /** A linha embaixo do gráfico: quanto a projeção errou no backtest. Sem viés, sem linha. */
-export function textoDoVies(vies: ViesDaProjecao | null | undefined): string | null {
+export function textoDoVies(
+  vies: ViesDaProjecao | null | undefined,
+): string | null {
   if (!vies) return null;
   const partes = [
     vies.entrada !== null ? trechoDoVies(vies.entrada, "na entrada") : null,
