@@ -188,12 +188,29 @@ describe("pontosDoLancamento", () => {
     na_lista: m >= "2026-10-01",
   });
 
+  const HOJE = new Date(2026, 11, 9, 12);
+
   it("em ordem cronológica, rótulo curto, sem dado vira lacuna", () => {
     expect(
-      pontosDoLancamento([mes("2026-11-01", 97.6), mes("2026-10-01", null)]),
+      pontosDoLancamento(
+        [mes("2026-11-01", 97.6), mes("2026-10-01", null)],
+        HOJE,
+      ),
     ).toEqual([
-      { rotulo: "Out/26", pct: null },
-      { rotulo: "Nov/26", pct: 97.6 },
+      { rotulo: "Out/26", pct: null, naLista: true, parcial: false },
+      { rotulo: "Nov/26", pct: 97.6, naLista: true, parcial: false },
+    ]);
+  });
+
+  it("marca o mês fora do corte e o mês corrente como parcial", () => {
+    expect(
+      pontosDoLancamento(
+        [mes("2026-12-01", 40), mes("2026-09-01", 50)],
+        HOJE,
+      ),
+    ).toEqual([
+      { rotulo: "Set/26", pct: 50, naLista: false, parcial: false },
+      { rotulo: "Dez/26", pct: 40, naLista: true, parcial: true },
     ]);
   });
 });

@@ -2,6 +2,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -26,12 +27,16 @@ import {
 import { dataDeCalendario } from "../../lib/datas";
 import type { LancamentoNoTiny as Dados } from "../../services/caixa";
 import { rotuloDaNatureza } from "../contas/lancarNoTiny";
-import { pontosDoLancamento } from "./caixa";
+import { pontosDoLancamento, type PontoDoLancamento } from "./caixa";
 import { MESES, formatarMoeda } from "./financeiro";
 import RodapeDoDbt from "./RodapeDoDbt";
 
 const SERIE = 1;
 const ALTURA_DO_GRAFICO = 220;
+// Mesma cor da série, atenuada: o mês fora do corte não é comparável com a
+// lista; o corrente ainda vai mudar (atenuado de leve e contornado).
+const OPACIDADE_FORA_DO_CORTE = 0.3;
+const OPACIDADE_PARCIAL = 0.6;
 
 const UMA_CASA = new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 1,
@@ -66,6 +71,8 @@ function nomesDasNaturezas(naturezas: string[]): string {
 export default function LancamentoNoTiny({ dados }: { dados: Dados }) {
   useTemaDoGrafico();
   const pontos = pontosDoLancamento(dados.meses);
+  const foraDoCorte = pontos.filter((p) => !p.naLista).map((p) => p.rotulo);
+  const parcial = pontos.find((p) => p.parcial && p.naLista)?.rotulo;
 
   return (
     <Card>
@@ -99,19 +106,66 @@ export default function LancamentoNoTiny({ dados }: { dados: Dados }) {
                   />
                   <Tooltip
                     contentStyle={chartTheme.tooltip}
-                    formatter={(valor) => [
-                      percentual(typeof valor === "number" ? valor : null),
-                      "Sem conta no Tiny",
-                    ]}
+                    itemStyle={chartTheme.tooltipItem}
+                    formatter={(valor, _nome, item) => {
+                      const ponto = item?.payload as
+                        | PontoDoLancamento
+                        | undefined;
+                      const obs = !ponto
+                        ? ""
+                        : !ponto.naLista
+                          ? " (fora do corte)"
+                          : ponto.parcial
+                            ? " (parcial)"
+                            : "";
+                      return [
+                        percentual(typeof valor === "number" ? valor : null),
+                        `Sem conta no Tiny${obs}`,
+                      ];
+                    }}
                   />
                   <Bar
                     dataKey="pct"
                     name="Sem conta no Tiny"
-                    fill={corDaSerie(SERIE)}
                     radius={[4, 4, 0, 0]}
-                  />
+                  >
+                    {pontos.map((p) => (
+                      <Cell
+                        key={p.rotulo}
+                        fill={corDaSerie(SERIE)}
+                        fillOpacity={
+                          !p.naLista
+                            ? OPACIDADE_FORA_DO_CORTE
+                            : p.parcial
+                              ? OPACIDADE_PARCIAL
+                              : 1
+                        }
+                        stroke={p.parcial ? corDaSerie(SERIE) : undefined}
+                        strokeDasharray={p.parcial ? "4 3" : undefined}
+                      />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
+              {(foraDoCorte.length > 0 || parcial) && (
+                <ul className="mt-2 text-xs text-conteudo-muted">
+                  {foraDoCorte.length > 0 && (
+                    <li>
+                      {foraDoCorte.length === 1
+                        ? `${foraDoCorte[0]} fica fora do corte da lista "Lançar no Tiny"`
+                        : `${foraDoCorte.join(", ")} ficam fora do corte da lista "Lançar no Tiny"`}{" "}
+                      (barra mais clara): só para referência, a tabela abaixo
+                      não os inclui.
+                    </li>
+                  )}
+                  {parcial && (
+                    <li>
+                      {parcial} ainda está em curso (barra tracejada): o
+                      número muda até o fim do mês.
+                    </li>
+                  )}
+                </ul>
+              )}
             </div>
           )}
           {dados.linhas.length > 0 && (
@@ -146,7 +200,9 @@ export default function LancamentoNoTiny({ dados }: { dados: Dados }) {
             {dataDeCalendario(dados.inicio)}. Aqui entram todas as prioridades e
             também as que talvez já estejam lançadas, que a lista mostra à
             parte. A mediana conta os dias entre o pagamento e a criação da
-            conta no Tiny, só nas lançadas depois.
+            conta no Tiny, só nas lançadas depois. O IOF fica dentro de
+            "imposto" no gold, por isso os números podem diferir um pouco da
+            lista "Lançar no Tiny".
           </p>
           <RodapeDoDbt dbtEm={dados.dbt_em} />
         </>

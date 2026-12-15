@@ -21,6 +21,7 @@ vi.mock("recharts", () => {
     Legend: semDesenho,
     BarChart: caixa,
     Bar: semDesenho,
+    Cell: semDesenho,
   };
 });
 
@@ -215,6 +216,13 @@ const LANCAMENTO = {
       valor_total: 100000,
       valor_sem_tiny: 25000,
       pct_sem_tiny: 25,
+      na_lista: true,
+    },
+    {
+      mes: "2026-12-01",
+      valor_total: 50000,
+      valor_sem_tiny: 40000,
+      pct_sem_tiny: 80,
       na_lista: true,
     },
   ],
@@ -650,6 +658,17 @@ describe("Lançamento no Tiny", () => {
       screen.getByText(/mesmo corte da lista "Lançar no Tiny"/),
     ).toBeInTheDocument();
     expect(screen.getByText(/desde 01\/10\/2026/)).toBeInTheDocument();
+  });
+
+  it("gráfico avisa o mês fora do corte, o parcial e o IOF dentro de imposto", async () => {
+    fetchLancamentoNoTiny.mockResolvedValue(LANCAMENTO);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(await screen.findByText("Lançamento no Tiny")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Set\/26 fica fora do corte da lista/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Dez\/26 ainda está em curso/)).toBeInTheDocument();
+    expect(screen.getByText(/IOF fica dentro de "imposto"/)).toBeInTheDocument();
   });
 
   it("sem dado: mensagem no lugar da tabela", async () => {

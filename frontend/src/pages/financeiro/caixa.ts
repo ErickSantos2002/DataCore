@@ -4,7 +4,7 @@ import type {
   SemanaDoCaixa,
   SemanaPeloBanco,
 } from "../../services/caixa";
-import { diaEMes } from "../../lib/datas";
+import { diaEMes, diaLocal } from "../../lib/datas";
 import { MESES } from "./financeiro";
 
 /** Frase do aviso da primeira semana abaixo do mínimo; sem semana, sem aviso. */
@@ -181,13 +181,27 @@ export function rotuloDaConfianca(confianca: string | null): string {
 export interface PontoDoLancamento {
   rotulo: string;
   pct: number | null;
+  /** Dentro do corte da lista "Lançar no Tiny" (vem da API). */
+  naLista: boolean;
+  /** Mês corrente: ainda vai mudar. */
+  parcial: boolean;
 }
 
-/** O % sem conta no Tiny de cada mês, do mais antigo ao mais novo. */
+/**
+ * O % sem conta no Tiny de cada mês, do mais antigo ao mais novo, com o que
+ * o gráfico precisa para atenuar o mês fora do corte e marcar o corrente.
+ */
 export function pontosDoLancamento(
   meses: LancamentoDoMes[],
+  hoje: Date = new Date(),
 ): PontoDoLancamento[] {
+  const corrente = `${diaLocal(hoje).slice(0, 7)}-01`;
   return [...meses]
     .sort((a, b) => a.mes.localeCompare(b.mes))
-    .map((m) => ({ rotulo: rotuloDoMesCurto(m.mes), pct: m.pct_sem_tiny }));
+    .map((m) => ({
+      rotulo: rotuloDoMesCurto(m.mes),
+      pct: m.pct_sem_tiny,
+      naLista: m.na_lista,
+      parcial: m.mes.slice(0, 10) === corrente,
+    }));
 }
