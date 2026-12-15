@@ -23,7 +23,7 @@ const baixa = (id: number, resultado: string, extra: object = {}) => ({
   conta_destino: "Santander Empresa",
   resultado,
   detalhe: null,
-  precisa_acao: resultado === "divergente" || resultado === "erro",
+  precisa_acao: resultado === "erro",
   ...extra,
 });
 
@@ -52,8 +52,9 @@ describe("BaixadosPeloDataCore", () => {
     fetchBaixasDoDataCore.mockResolvedValue(
       pagina(
         [
-          baixa(1, "divergente", { detalhe: "valor mudou no Tiny" }),
+          baixa(1, "erro", { detalhe: "Tiny recusou a baixa" }),
           baixa(2, "baixado"),
+          baixa(4, "divergente", { detalhe: "valor mudou no Tiny" }),
         ],
         1,
       ),
@@ -68,6 +69,10 @@ describe("BaixadosPeloDataCore", () => {
 
     const linhaDivergente = screen.getByText("Cliente 1").closest("tr")!;
     const linhaBaixada = screen.getByText("Cliente 2").closest("tr")!;
+    // quem decide o destaque é a API (por título); divergente vem sem
+    const linhaSemAcao = screen.getByText("Cliente 4").closest("tr")!;
+    expect(linhaSemAcao).not.toHaveAttribute("data-precisa-acao");
+    expect(within(linhaSemAcao).queryByText("resolver no Tiny")).toBeNull();
     expect(linhaDivergente).toHaveAttribute("data-precisa-acao", "true");
     expect(linhaDivergente.className).toContain("bg-tint-danger");
     expect(linhaBaixada).not.toHaveAttribute("data-precisa-acao");
@@ -76,11 +81,11 @@ describe("BaixadosPeloDataCore", () => {
       within(linhaDivergente).getByText("resolver no Tiny"),
     ).toBeInTheDocument();
     expect(
-      within(linhaDivergente).getByText("valor mudou no Tiny"),
+      within(linhaDivergente).getByText("Tiny recusou a baixa"),
     ).toBeInTheDocument();
     expect(within(linhaBaixada).queryByText("resolver no Tiny")).toBeNull();
     expect(
-      screen.getByText(/1 baixa precisa de ação manual no Tiny/),
+      screen.getByText(/1 título precisa de ação manual no Tiny/),
     ).toBeInTheDocument();
   });
 
@@ -101,21 +106,34 @@ describe("BaixadosPeloDataCore", () => {
     expect(screen.queryByText(/precisa.* de ação manual/)).toBeNull();
   });
 
-  it("sem data da baixa mostra o dia da tentativa", async () => {
+  it("mostra o pagamento no banco e o dia da tentativa em São Paulo", async () => {
     fetchBaixasDoDataCore.mockResolvedValue(
-      pagina(
-        [
-          baixa(3, "erro", {
-            data_baixa: null,
-            tentado_em: "2026-12-04T15:00:00Z",
-          }),
-        ],
-        1,
-      ),
+      pagina([
+        baixa(3, "erro", {
+          data_baixa: null,
+          tentado_em: "2026-12-04T15:00:00Z",
+        }),
+        // 02:00 UTC de 06/12 ainda é 05/12 em São Paulo
+        baixa(5, "baixado", {
+          data_baixa: "2026-12-01",
+          tentado_em: "2026-12-06T02:00:00Z",
+        }),
+      ]),
     );
     render(<BaixadosPeloDataCore diretoria={false} />);
-    const linha = (await screen.findByText("Cliente 3")).closest("tr")!;
-    expect(within(linha).getByText(/04\/12\/2026/)).toBeInTheDocument();
+    const semData = (await screen.findByText("Cliente 3")).closest("tr")!;
+    const comData = screen.getByText("Cliente 5").closest("tr")!;
+    expect(
+      screen.getByRole("columnheader", { name: "Pagamento no banco" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Tentativa em" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Data da baixa" })).toBeNull();
+    expect(within(semData).getByText("04/12/2026")).toBeInTheDocument();
+    expect(within(semData).getByText("—")).toBeInTheDocument();
+    expect(within(comData).getByText("01/12/2026")).toBeInTheDocument();
+    expect(within(comData).getByText("05/12/2026")).toBeInTheDocument();
   });
 
   it("filtros de resultado e período vão para a API e voltam à página 1", async () => {
@@ -137,10 +155,10 @@ describe("BaixadosPeloDataCore", () => {
         pagina: 1,
       }),
     );
-    fireEvent.change(screen.getByLabelText("Baixas a partir de"), {
+    fireEvent.change(screen.getByLabelText("Tentativas a partir de"), {
       target: { value: "2026-12-01" },
     });
-    fireEvent.change(screen.getByLabelText("Baixas até"), {
+    fireEvent.change(screen.getByLabelText("Tentativas até"), {
       target: { value: "2026-12-10" },
     });
     await waitFor(() =>

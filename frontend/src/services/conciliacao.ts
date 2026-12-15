@@ -230,13 +230,17 @@ export type ResultadoDaBaixa =
   | "divergente"
   | "erro";
 
-/** `a_resolver` filtra os que pedem ação manual no Tiny (divergente e erro). */
+/**
+ * `a_resolver` filtra os que pedem ação manual no Tiny: a tentativa mais
+ * recente de cada título, se deu `erro` e o título não foi baixado depois.
+ */
 export type FiltroDoResultado = ResultadoDaBaixa | "a_resolver";
 
 /**
  * Uma tentativa de baixa. Para quem não é diretoria a API corta `criterio`,
- * `transacao_id` e `pedido_por` — daí os opcionais. `data_baixa` nula quando o
- * título saiu da elegibilidade antes do POST; vale então `tentado_em`.
+ * `transacao_id` e `pedido_por` — daí os opcionais. `data_baixa` é o
+ * pagamento no banco (data do movimento), nula quando o título saiu da
+ * elegibilidade antes do POST; `tentado_em` é quando o job tentou.
  */
 export interface BaixaDoDataCore {
   id: number;
@@ -258,7 +262,7 @@ export interface BaixaDoDataCore {
 export interface PaginaDeBaixas {
   itens: BaixaDoDataCore[];
   total: number;
-  /** Quantos pedem ação no período, ignorando o filtro de resultado. */
+  /** Quantos títulos pedem ação no período, ignorando o filtro de resultado. */
   a_resolver: number;
   pagina: number;
   tamanho: number;

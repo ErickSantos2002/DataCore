@@ -55,7 +55,7 @@ const OPCOES_DO_FILTRO: { value: FiltroDoResultado; label: string }[] = [
 // Mesma cor do alerta de perigo: a linha que pede ação manual salta da lista.
 const COR_DA_ACAO_MANUAL = "bg-tint-danger";
 
-/** Dia da tentativa (horário de Brasília) quando não há data da baixa. */
+/** Dia da tentativa no horário de Brasília (é por ele que o período filtra). */
 function diaDaTentativa(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", {
     day: "2-digit",
@@ -89,10 +89,9 @@ function LinhaDaBaixa({
         {formatarDinheiro(baixa.valor)}
       </TableCell>
       <TableCell muted>
-        {baixa.data_baixa
-          ? dataDeCalendario(baixa.data_baixa)
-          : `tentado em ${diaDaTentativa(baixa.tentado_em)}`}
+        {baixa.data_baixa ? dataDeCalendario(baixa.data_baixa) : "—"}
       </TableCell>
+      <TableCell muted>{diaDaTentativa(baixa.tentado_em)}</TableCell>
       <TableCell>{baixa.conta_destino ?? "—"}</TableCell>
       <TableCell>
         <div className="flex flex-col gap-1">
@@ -123,8 +122,11 @@ function LinhaDaBaixa({
 
 /**
  * "Baixados pelo DataCore" — o histórico de `operacao.baixas_tiny` (spec
- * 2026-12-15-plano-sistema-open-finance, Entrega 2). Divergente e erro vêm em
- * cima e pintados: o job não baixou, alguém precisa resolver à mão no Tiny.
+ * 2026-12-15-plano-sistema-open-finance, Entrega 2). O destaque
+ * (`precisa_acao`) vem da API e é por título: só a tentativa mais recente com
+ * erro, sem baixa posterior. Divergente não pede ação (é a revalidação do job).
+ * "Pagamento no banco" é a data do movimento, que vai ao Tiny como data da
+ * baixa; o período filtra pela tentativa.
  * Financeiro e diretoria veem; critério e quem pediu só a diretoria — a API
  * nem manda para os outros.
  */
@@ -170,7 +172,7 @@ const BaixadosPeloDataCore: React.FC<{ diretoria: boolean }> = ({
   const carregando = lista?.chave !== chave;
   const dados = carregando ? null : (lista?.dados ?? null);
   const falhou = !carregando && lista?.dados === null;
-  const colunas = diretoria ? 7 : 5;
+  const colunas = diretoria ? 8 : 6;
   const aResolver = dados?.a_resolver ?? 0;
 
   return (
@@ -190,13 +192,13 @@ const BaixadosPeloDataCore: React.FC<{ diretoria: boolean }> = ({
         />
         <Input
           type="date"
-          aria-label="Baixas a partir de"
+          aria-label="Tentativas a partir de"
           value={de}
           onChange={(e) => filtrar(() => setDe(e.target.value))}
         />
         <Input
           type="date"
-          aria-label="Baixas até"
+          aria-label="Tentativas até"
           value={ate}
           onChange={(e) => filtrar(() => setAte(e.target.value))}
         />
@@ -205,10 +207,11 @@ const BaixadosPeloDataCore: React.FC<{ diretoria: boolean }> = ({
       {aResolver > 0 && (
         <Alert variant="warning" title="Ação manual no Tiny">
           {aResolver === 1
-            ? "1 baixa precisa de ação manual no Tiny"
-            : `${aResolver} baixas precisam de ação manual no Tiny`}{" "}
-          neste período: o DataCore não baixou (divergente ou erro). Confira o
-          título no Tiny e baixe à mão se o dinheiro entrou.
+            ? "1 título precisa de ação manual no Tiny"
+            : `${aResolver} títulos precisam de ação manual no Tiny`}{" "}
+          neste período: a última tentativa do DataCore deu erro e o resultado
+          ficou incerto. Confira o título no Tiny e baixe à mão se o dinheiro
+          entrou e a conta segue aberta.
         </Alert>
       )}
 
@@ -224,7 +227,8 @@ const BaixadosPeloDataCore: React.FC<{ diretoria: boolean }> = ({
           <TableRow>
             <TableHeaderCell>Cliente</TableHeaderCell>
             <TableHeaderCell className="text-right">Valor</TableHeaderCell>
-            <TableHeaderCell>Data da baixa</TableHeaderCell>
+            <TableHeaderCell>Pagamento no banco</TableHeaderCell>
+            <TableHeaderCell>Tentativa em</TableHeaderCell>
             <TableHeaderCell>Conta do Tiny</TableHeaderCell>
             <TableHeaderCell>Resultado</TableHeaderCell>
             {diretoria && (
