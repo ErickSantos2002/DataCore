@@ -31,11 +31,13 @@ const fetchProjecaoDoCaixa = vi.hoisted(() => vi.fn());
 const fetchAlertasDeSaida = vi.hoisted(() => vi.fn());
 const fetchSemanaPeloBanco = vi.hoisted(() => vi.fn());
 const fetchMesPeloBanco = vi.hoisted(() => vi.fn());
+const fetchLancamentoNoTiny = vi.hoisted(() => vi.fn());
 vi.mock("../../services/caixa", () => ({
   fetchProjecaoDoCaixa,
   fetchAlertasDeSaida,
   fetchSemanaPeloBanco,
   fetchMesPeloBanco,
+  fetchLancamentoNoTiny,
 }));
 
 /** O `Intl` separa "R$" do número com espaço duro, que o matcher de texto normaliza. */
@@ -162,6 +164,63 @@ const MESES_BANCO = {
   dbt_em: null,
 };
 
+const LANCAMENTO_VAZIO = {
+  inicio: "2026-10-01",
+  naturezas: [
+    "fornecedor",
+    "imposto",
+    "folha",
+    "cartao",
+    "importacao",
+    "outros",
+  ],
+  linhas: [],
+  meses: [],
+  dbt_em: null,
+};
+
+const naturezaDoMes = (mes: string, natureza: string, extra = {}) => ({
+  mes,
+  natureza,
+  movimentos: 10,
+  valor_total: 100000,
+  movimentos_sem_tiny: 4,
+  valor_sem_tiny: 25000,
+  pct_sem_tiny: 25,
+  mediana_dias_ate_lancar: 12.5,
+  ...extra,
+});
+
+const LANCAMENTO = {
+  ...LANCAMENTO_VAZIO,
+  linhas: [
+    naturezaDoMes("2026-11-01", "fornecedor"),
+    naturezaDoMes("2026-11-01", "cartao", {
+      valor_sem_tiny: 60132.87,
+      pct_sem_tiny: 100,
+      mediana_dias_ate_lancar: null,
+    }),
+    naturezaDoMes("2026-10-01", "imposto", { mediana_dias_ate_lancar: 1 }),
+  ],
+  meses: [
+    {
+      mes: "2026-09-01",
+      valor_total: 1000,
+      valor_sem_tiny: 500,
+      pct_sem_tiny: 50,
+      na_lista: false,
+    },
+    {
+      mes: "2026-10-01",
+      valor_total: 100000,
+      valor_sem_tiny: 25000,
+      pct_sem_tiny: 25,
+      na_lista: true,
+    },
+  ],
+  dbt_em: "2026-12-09T14:05:00Z",
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(HOJE);
@@ -172,6 +231,8 @@ beforeEach(() => {
   fetchSemanaPeloBanco.mockResolvedValue({ semanas: [], dbt_em: null });
   fetchMesPeloBanco.mockReset();
   fetchMesPeloBanco.mockResolvedValue({ meses: [], dbt_em: null });
+  fetchLancamentoNoTiny.mockReset();
+  fetchLancamentoNoTiny.mockResolvedValue(LANCAMENTO_VAZIO);
 });
 
 describe("AbaCaixa", () => {
@@ -557,5 +618,56 @@ describe("AlertasDeSaida", () => {
     expect(aoVer).toHaveBeenCalledWith(
       expect.objectContaining({ alerta_id: "a2", banco: "Santander" }),
     );
+  });
+});
+
+describe("Lançamento no Tiny", () => {
+  beforeEach(() => {
+    fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
+  });
+
+  it("por mês e natureza: sem conta no Tiny, % e mediana de dias", async () => {
+    fetchLancamentoNoTiny.mockResolvedValue(LANCAMENTO);
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(await screen.findByText("Lançamento no Tiny")).toBeInTheDocument();
+    const linhas = screen.getAllByRole("row");
+    // cabeçalho + 3 linhas (as outras tabelas estão vazias ou recolhidas)
+    expect(linhas).toHaveLength(4);
+    const fornecedor = linhas[1];
+    expect(fornecedor).toHaveTextContent("Nov/2026");
+    expect(fornecedor).toHaveTextContent("Fornecedor");
+    expect(fornecedor.textContent!.replace(/\s/g, " ")).toContain(moeda(25000));
+    expect(fornecedor).toHaveTextContent("25,0%");
+    expect(fornecedor).toHaveTextContent("12,5 dias");
+    const cartao = linhas[2];
+    expect(cartao).toHaveTextContent("Cartão");
+    expect(cartao.textContent!.replace(/\s/g, " ")).toContain(moeda(60132.87));
+    expect(cartao).toHaveTextContent("100,0%");
+    expect(cartao).toHaveTextContent("—");
+    expect(linhas[3]).toHaveTextContent("Out/2026");
+    expect(linhas[3]).toHaveTextContent("1 dia");
+    expect(
+      screen.getByText(/mesmo corte da lista "Lançar no Tiny"/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/desde 01\/10\/2026/)).toBeInTheDocument();
+  });
+
+  it("sem dado: mensagem no lugar da tabela", async () => {
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(await screen.findByText("Lançamento no Tiny")).toBeInTheDocument();
+    expect(
+      screen.getByText("Ainda não há lançamento no Tiny para medir."),
+    ).toBeInTheDocument();
+  });
+
+  it("falha vira Alert e os outros blocos seguem", async () => {
+    fetchLancamentoNoTiny.mockRejectedValue(new Error("rede"));
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(
+      await screen.findByText(
+        "Não foi possível carregar o lançamento no Tiny. Tente de novo em instantes.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
   });
 });

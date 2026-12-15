@@ -3,22 +3,26 @@ import { useEffect, useState } from "react";
 import { Alert, Spinner } from "../../design-system/ui";
 import {
   fetchAlertasDeSaida,
+  fetchLancamentoNoTiny,
   fetchProjecaoDoCaixa,
   fetchMesPeloBanco,
   fetchSemanaPeloBanco,
   type AlertaDeSaida,
   type AlertasDeSaida,
+  type LancamentoNoTiny,
   type MesesPeloBanco,
   type ProjecaoDoCaixa,
   type SemanasPeloBanco,
 } from "../../services/caixa";
 import AlertasDeSaidaBloco from "./AlertasDeSaida";
 import BlocoDoCaixa from "./BlocoDoCaixa";
+import LancamentoNoTinyBloco from "./LancamentoNoTiny";
 import MesPeloBancoBloco from "./MesPeloBanco";
 import SemanaPeloBancoBloco from "./SemanaPeloBanco";
 
 /**
- * Aba Caixa: o bloco do caixa projetado no topo e, abaixo, os alertas de saída e a semana pelo banco.
+ * Aba Caixa: o bloco do caixa projetado no topo e, abaixo, os alertas de saída, a semana
+ * e o mês pelo banco e o atraso de lançamento no Tiny.
  * Busca as rotas uma vez, ao montar; cada bloco tem o próprio erro.
  */
 export default function AbaCaixa({
@@ -30,11 +34,13 @@ export default function AbaCaixa({
   const [alertas, setAlertas] = useState<AlertasDeSaida | null>(null);
   const [semanas, setSemanas] = useState<SemanasPeloBanco | null>(null);
   const [meses, setMeses] = useState<MesesPeloBanco | null>(null);
+  const [lancamento, setLancamento] = useState<LancamentoNoTiny | null>(null);
   // Cada bloco falha sozinho: o outro continua na tela.
   const [projecaoFalhou, setProjecaoFalhou] = useState(false);
   const [alertasFalharam, setAlertasFalharam] = useState(false);
   const [semanasFalharam, setSemanasFalharam] = useState(false);
   const [mesesFalharam, setMesesFalharam] = useState(false);
+  const [lancamentoFalhou, setLancamentoFalhou] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -50,6 +56,9 @@ export default function AbaCaixa({
     fetchMesPeloBanco()
       .then((r) => vivo && setMeses(r))
       .catch(() => vivo && setMesesFalharam(true));
+    fetchLancamentoNoTiny()
+      .then((r) => vivo && setLancamento(r))
+      .catch(() => vivo && setLancamentoFalhou(true));
     return () => {
       vivo = false;
     };
@@ -67,6 +76,7 @@ export default function AbaCaixa({
     alertas || alertasFalharam,
     semanas || semanasFalharam,
     meses || mesesFalharam,
+    lancamento || lancamentoFalhou,
   ].findIndex((pronto) => !pronto);
 
   return (
@@ -112,6 +122,16 @@ export default function AbaCaixa({
         <MesPeloBancoBloco meses={meses.meses} />
       ) : (
         pendente === 3 && carregando
+      )}
+      {lancamentoFalhou ? (
+        <Alert variant="danger">
+          Não foi possível carregar o lançamento no Tiny. Tente de novo em
+          instantes.
+        </Alert>
+      ) : lancamento ? (
+        <LancamentoNoTinyBloco dados={lancamento} />
+      ) : (
+        pendente === 4 && carregando
       )}
     </div>
   );

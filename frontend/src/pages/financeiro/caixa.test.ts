@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type {
+  LancamentoDoMes,
   MesPeloBanco,
   SemanaDoCaixa,
   SemanaPeloBanco,
@@ -9,6 +10,7 @@ import {
   comparacaoDaSemana,
   naoLidoHoje,
   pontosDoGrafico,
+  pontosDoLancamento,
   pontosDoMes,
   textoDoMinimo,
   variacaoPercentual,
@@ -174,5 +176,24 @@ describe("pontosDoMes", () => {
       banco: null,
       papel: null,
     });
+  });
+});
+
+describe("pontosDoLancamento", () => {
+  const mes = (m: string, pct: number | null): LancamentoDoMes => ({
+    mes: m,
+    valor_total: 1000,
+    valor_sem_tiny: 100,
+    pct_sem_tiny: pct,
+    na_lista: m >= "2026-10-01",
+  });
+
+  it("em ordem cronológica, rótulo curto, sem dado vira lacuna", () => {
+    expect(
+      pontosDoLancamento([mes("2026-11-01", 97.6), mes("2026-10-01", null)]),
+    ).toEqual([
+      { rotulo: "Out/26", pct: null },
+      { rotulo: "Nov/26", pct: 97.6 },
+    ]);
   });
 });

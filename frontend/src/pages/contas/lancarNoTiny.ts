@@ -71,7 +71,12 @@ export function sugestaoOuNatureza(item: ItemParaLancar): string {
       ? `Sugestão: ${categoria}`
       : `Sugestão: ${categoria} (${Math.round(peso)}%)`;
   }
-  return NATUREZAS[item.natureza] ?? item.natureza;
+  return rotuloDaNatureza(item.natureza);
+}
+
+/** "cartao" -> "Cartão"; natureza fora da lista volta como veio. */
+export function rotuloDaNatureza(natureza: string): string {
+  return NATUREZAS[natureza] ?? natureza;
 }
 
 export const ROTULO_DA_PRIORIDADE: Record<Prioridade, string> = {

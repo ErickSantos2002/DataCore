@@ -164,6 +164,38 @@ export interface Realizado {
   dbt_em: string | null;
 }
 
+/** Uma natureza num mês: quanto saiu do banco e quanto segue sem conta no Tiny. */
+export interface LancamentoDaNatureza {
+  mes: string;
+  natureza: string;
+  movimentos: number;
+  valor_total: number;
+  movimentos_sem_tiny: number;
+  valor_sem_tiny: number;
+  /** 0–100, como vem do gold. */
+  pct_sem_tiny: number | null;
+  /** Só das contas lançadas depois do pagamento; nula sem nenhuma. */
+  mediana_dias_ate_lancar: number | null;
+}
+
+/** O mês inteiro (naturezas da lista somadas), para o gráfico. */
+export interface LancamentoDoMes {
+  mes: string;
+  valor_total: number;
+  valor_sem_tiny: number;
+  pct_sem_tiny: number | null;
+  /** Mês dentro do corte da lista "Lançar no Tiny" (desde `inicio`). */
+  na_lista: boolean;
+}
+
+export interface LancamentoNoTiny {
+  inicio: string;
+  naturezas: string[];
+  linhas: LancamentoDaNatureza[];
+  meses: LancamentoDoMes[];
+  dbt_em: string | null;
+}
+
 export async function fetchProjecaoDoCaixa(): Promise<ProjecaoDoCaixa> {
   const resposta = await api.get<ProjecaoDoCaixa>("/financeiro/caixa/projecao");
   return resposta.data;
@@ -188,5 +220,12 @@ export async function fetchRealizado(ano: number): Promise<Realizado> {
   const resposta = await api.get<Realizado>("/financeiro/caixa/realizado", {
     params: { ano },
   });
+  return resposta.data;
+}
+
+export async function fetchLancamentoNoTiny(): Promise<LancamentoNoTiny> {
+  const resposta = await api.get<LancamentoNoTiny>(
+    "/financeiro/caixa/lancamento",
+  );
   return resposta.data;
 }

@@ -1,4 +1,5 @@
 import type {
+  LancamentoDoMes,
   MesPeloBanco,
   SemanaDoCaixa,
   SemanaPeloBanco,
@@ -175,4 +176,18 @@ const ROTULO_DA_CONFIANCA: Record<string, string> = {
 export function rotuloDaConfianca(confianca: string | null): string {
   if (confianca === null) return "—";
   return ROTULO_DA_CONFIANCA[confianca] ?? confianca;
+}
+
+export interface PontoDoLancamento {
+  rotulo: string;
+  pct: number | null;
+}
+
+/** O % sem conta no Tiny de cada mês, do mais antigo ao mais novo. */
+export function pontosDoLancamento(
+  meses: LancamentoDoMes[],
+): PontoDoLancamento[] {
+  return [...meses]
+    .sort((a, b) => a.mes.localeCompare(b.mes))
+    .map((m) => ({ rotulo: rotuloDoMesCurto(m.mes), pct: m.pct_sem_tiny }));
 }
