@@ -1,0 +1,19 @@
+# Atende o botão "Baixar no Tiny" (contas a receber): pega o pedido do tipo `baixar_receber`
+# da fila `operacao.pedidos_atualizacao`, dá baixa no Tiny e relê os títulos.
+#
+# Instalar na VPS:
+#   cp deploy/systemd/datacore-baixar-receber.* /etc/systemd/system/
+#   cp deploy/atender-baixar-receber.sh deploy/rodar-job.sh /opt/datacore-jobs/
+#   systemctl daemon-reload
+#   systemctl enable --now datacore-baixar-receber.timer
+[Unit]
+Description=Baixa no Tiny das contas a receber pedida pela tela do DataCore
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/datacore-jobs/atender-baixar-receber.sh
+# O log vai para o journal: journalctl -u datacore-baixar-receber
+StandardOutput=journal
+StandardError=journal

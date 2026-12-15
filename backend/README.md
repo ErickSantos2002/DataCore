@@ -301,6 +301,7 @@ VPS, em `deploy/`:
 | `tiny-extrator-pluggy` | 15:30 | nada — reserva diária da sincronização Open Finance (`sincronizar_pluggy`), caso o webhook não chegue |
 | `tiny-extrator-conciliacao` | 16:15 | nada — conciliação diária do extrato da Pluggy com contas a receber e a pagar (`conciliar_bancos`) |
 | `datacore-baixas-receber` | a cada minuto | nada — atende o botão "Puxar baixas do Tiny" (fila `baixas_receber`, `atender-baixas.sh`) |
+| `datacore-baixar-receber` | a cada minuto | nada — atende o botão que baixa no Tiny o a receber já casado (fila `baixar_receber`, `atender-baixar-receber.sh`); instalar: `scp deploy/atender-baixar-receber.sh deploy/rodar-job.sh <vps>:/opt/datacore-jobs/`, `scp deploy/systemd/datacore-baixar-receber.* <vps>:/etc/systemd/system/`, na VPS `systemctl daemon-reload && systemctl enable --now datacore-baixar-receber.timer` |
 
 O `tiny-extrator-nfse` roda `python -m app.jobs.importar_nfse`: as NFS-e emitidas nos
 últimos 30 dias, do ADN nacional (não do Tiny). Até 2026-09-11 a importação só existia

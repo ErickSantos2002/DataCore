@@ -1,0 +1,11 @@
+# Olha a fila de baixas no Tiny a cada minuto. Unidade oneshot não se sobrepõe: enquanto uma
+# baixa roda, o disparo do minuto seguinte é ignorado pelo systemd.
+[Unit]
+Description=Olha a fila de baixa no Tiny das contas a receber do DataCore a cada minuto
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
