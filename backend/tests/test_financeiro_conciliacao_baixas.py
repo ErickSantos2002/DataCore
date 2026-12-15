@@ -28,9 +28,15 @@ def financeiro(criar_usuario, login, diretoria):  # noqa: F811 — diretoria fic
 
 @pytest.fixture
 def baixa(engine, titulos):  # noqa: F811
-    """`baixa(resultado, dia, ...)` grava uma tentativa de um título novo; devolve o id."""
-    def gravar(resultado, dia, detalhe=None, valor=1500, criado_em=None):
-        tit = titulos.receber(valor, dia or date(2026, 12, 1))
+    """`baixa(resultado, dia, ...)` grava uma tentativa e devolve o id. Sem `titulo`, de um
+    título novo. `dia` é o pagamento no banco (`data_baixa`); sem `criado_em`, a tentativa
+    fica no mesmo dia, ao meio-dia de São Paulo."""
+    def gravar(resultado, dia, detalhe=None, valor=1500, criado_em=None, titulo=None):
+        if criado_em is None and dia is not None:
+            criado_em = datetime(dia.year, dia.month, dia.day, 15, tzinfo=timezone.utc)
+        tit = titulo
+        if tit is None:
+            tit = titulos.receber(valor, dia or date(2026, 12, 1))
         with engine.begin() as c:
             c.execute(text("UPDATE tiny.contas_receber SET nro_documento = :n WHERE id = :i"),
                       {"n": f"NF-{tit}", "i": tit})
@@ -64,7 +70,9 @@ def test_financeiro_recebe_sem_os_campos_da_diretoria(client, financeiro, baixa)
     assert item["conta_destino"] == "Santander Empresa"
     assert item["resultado"] == "divergente"
     assert item["detalhe"] == "valor mudou no Tiny"
-    assert item["precisa_acao"] is True
+    assert item["tentado_em"].startswith("2026-12-01")
+    # divergente é a revalidação do job funcionando: não pede ação no Tiny
+    assert item["precisa_acao"] is False
 
 
 def test_diretoria_recebe_tudo(client, diretoria, baixa):  # noqa: F811
@@ -87,25 +95,92 @@ def test_admin_fora_da_diretoria_ve_o_corte(client, criar_usuario, login, direto
     assert not DA_DIRETORIA & set(item)
 
 
-def test_nao_baixados_primeiro_depois_data_desc(client, financeiro, baixa):
+def test_o_que_pede_acao_primeiro_depois_tentativa_desc(client, financeiro, baixa):
     antigo_ok = baixa("baixado", date(2026, 11, 20))
     novo_ok = baixa("baixado", date(2026, 12, 5))
     pago = baixa("ja_pago_no_tiny", date(2026, 12, 3))
     erro = baixa("erro", date(2026, 11, 10), detalhe="timeout")
     diverg = baixa("divergente", date(2026, 12, 2))
     ids = [i["id"] for i in listar(client, financeiro)["itens"]]
-    assert ids == [diverg, erro, novo_ok, pago, antigo_ok]
+    assert ids == [erro, novo_ok, pago, diverg, antigo_ok]
 
 
-def test_sem_data_da_baixa_usa_o_dia_da_tentativa(client, financeiro, baixa):
+def test_ordem_e_periodo_pela_tentativa_nao_pelo_pagamento(client, financeiro, baixa):
+    # pago no banco em 01/12, tentado em 04/12; o outro pago em 03/12, tentado em 03/12
+    tarde = baixa("baixado", date(2026, 12, 1),
+                  criado_em=datetime(2026, 12, 4, 15, tzinfo=timezone.utc))
+    cedo = baixa("baixado", date(2026, 12, 3))
+    assert [i["id"] for i in listar(client, financeiro)["itens"]] == [tarde, cedo]
+    assert [i["id"] for i in listar(client, financeiro, de="2026-12-04")["itens"]] == [tarde]
+    assert [i["id"] for i in listar(client, financeiro, ate="2026-12-03")["itens"]] == [cedo]
+
+
+def test_dia_da_tentativa_e_o_de_sao_paulo(client, financeiro, baixa):
+    # 02:00 UTC de 05/12 ainda é 04/12 em São Paulo
+    bid = baixa("baixado", date(2026, 12, 4),
+                criado_em=datetime(2026, 12, 5, 2, tzinfo=timezone.utc))
+    assert [i["id"] for i in listar(client, financeiro, ate="2026-12-04")["itens"]] == [bid]
+    assert listar(client, financeiro, de="2026-12-05")["itens"] == []
+
+
+def test_sem_data_da_baixa_vem_nula(client, financeiro, baixa):
     quando = datetime(2026, 12, 4, 15, tzinfo=timezone.utc)
     sem_data = baixa("erro", None, detalhe="sem data", criado_em=quando)
-    com_data = baixa("erro", date(2026, 12, 1))
+    [item] = listar(client, financeiro)["itens"]
+    assert item["id"] == sem_data and item["data_baixa"] is None
+    assert item["tentado_em"].startswith("2026-12-04")
+
+
+def test_erro_depois_baixado_sai_do_a_resolver(client, financeiro, baixa, titulos):  # noqa: F811
+    tit = titulos.receber(1500, date(2026, 12, 1))
+    erro = baixa("erro", date(2026, 12, 1), titulo=tit,
+                 criado_em=datetime(2026, 12, 2, 15, tzinfo=timezone.utc))
+    ok = baixa("baixado", date(2026, 12, 1), titulo=tit,
+               criado_em=datetime(2026, 12, 3, 15, tzinfo=timezone.utc))
     corpo = listar(client, financeiro)
-    assert [i["id"] for i in corpo["itens"]] == [sem_data, com_data]
-    assert corpo["itens"][0]["data_baixa"] is None
-    assert corpo["itens"][0]["tentado_em"].startswith("2026-12-04")
-    assert [i["id"] for i in listar(client, financeiro, de="2026-12-03")["itens"]] == [sem_data]
+    assert corpo["a_resolver"] == 0
+    assert [(i["id"], i["precisa_acao"]) for i in corpo["itens"]] == [(ok, False), (erro, False)]
+    assert listar(client, financeiro, resultado="a_resolver")["itens"] == []
+
+
+def test_erro_depois_ja_pago_sai_do_a_resolver(client, financeiro, baixa, titulos):  # noqa: F811
+    tit = titulos.receber(1500, date(2026, 12, 1))
+    baixa("erro", date(2026, 12, 1), titulo=tit,
+          criado_em=datetime(2026, 12, 2, 15, tzinfo=timezone.utc))
+    baixa("ja_pago_no_tiny", date(2026, 12, 1), titulo=tit,
+          criado_em=datetime(2026, 12, 3, 15, tzinfo=timezone.utc))
+    assert listar(client, financeiro)["a_resolver"] == 0
+
+
+def test_duas_tentativas_com_erro_do_mesmo_titulo_contam_uma(client, financeiro, baixa,
+                                                              titulos):  # noqa: F811
+    tit = titulos.receber(1500, date(2026, 12, 1))
+    velho = baixa("erro", date(2026, 12, 1), titulo=tit,
+                  criado_em=datetime(2026, 12, 2, 15, tzinfo=timezone.utc))
+    novo = baixa("erro", date(2026, 12, 1), titulo=tit,
+                 criado_em=datetime(2026, 12, 3, 15, tzinfo=timezone.utc))
+    corpo = listar(client, financeiro)
+    assert corpo["a_resolver"] == 1
+    # as duas ficam no histórico; só a mais recente em destaque
+    assert [(i["id"], i["precisa_acao"]) for i in corpo["itens"]] == [(novo, True), (velho, False)]
+    assert [i["id"] for i in listar(client, financeiro, resultado="a_resolver")["itens"]] == [novo]
+
+
+def test_erro_depois_divergente_sai_do_a_resolver(client, financeiro, baixa, titulos):  # noqa: F811
+    # a tentativa mais recente diz o estado do título: o divergente não pede ação
+    tit = titulos.receber(1500, date(2026, 12, 1))
+    baixa("erro", date(2026, 12, 1), titulo=tit,
+          criado_em=datetime(2026, 12, 2, 15, tzinfo=timezone.utc))
+    baixa("divergente", None, titulo=tit, detalhe="deixou de ser elegível",
+          criado_em=datetime(2026, 12, 3, 15, tzinfo=timezone.utc))
+    assert listar(client, financeiro)["a_resolver"] == 0
+
+
+def test_divergente_sem_destaque(client, financeiro, baixa):
+    baixa("divergente", date(2026, 12, 2), detalhe="valor mudou no Tiny")
+    corpo = listar(client, financeiro)
+    assert corpo["a_resolver"] == 0 and corpo["itens"][0]["precisa_acao"] is False
+    assert listar(client, financeiro, resultado="a_resolver")["itens"] == []
 
 
 def test_filtros_de_resultado_e_periodo(client, financeiro, baixa):
@@ -119,13 +194,14 @@ def test_filtros_de_resultado_e_periodo(client, financeiro, baixa):
 
     assert ids(resultado="baixado") == [ok]
     assert ids(resultado="ja_pago_no_tiny") == [pago]
-    assert ids(resultado="a_resolver") == [diverg, erro]
-    assert ids(de="2026-12-01") == [diverg, ok, pago]
-    assert ids(ate="2026-12-02") == [diverg, erro]
-    assert ids(de="2026-12-01", ate="2026-12-03", resultado="a_resolver") == [diverg]
+    assert ids(resultado="divergente") == [diverg]
+    assert ids(resultado="a_resolver") == [erro]
+    assert ids(de="2026-12-01") == [ok, pago, diverg]
+    assert ids(ate="2026-12-02") == [erro, diverg]
+    assert ids(de="2026-12-01", ate="2026-12-03", resultado="a_resolver") == []
     # a contagem do que precisa de ação ignora o filtro de resultado, respeita o período
-    assert listar(client, financeiro, resultado="baixado")["a_resolver"] == 2
-    assert listar(client, financeiro, de="2026-12-01")["a_resolver"] == 1
+    assert listar(client, financeiro, resultado="baixado")["a_resolver"] == 1
+    assert listar(client, financeiro, de="2026-12-01")["a_resolver"] == 0
 
 
 def test_resultado_invalido_422(client, financeiro, migrations_extras):  # noqa: F811

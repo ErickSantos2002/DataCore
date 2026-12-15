@@ -363,13 +363,26 @@ def socio(de: Optional[date] = None, ate: Optional[date] = None, db: Session = D
 # e quem pediu ficam com a diretoria, como no resumo.
 
 ResultadoDaBaixa = Literal["baixado", "ja_pago_no_tiny", "divergente", "erro", "a_resolver"]
-# O que pede ação manual no Tiny. `ja_pago_no_tiny` não: alguém já baixou à mão.
-A_RESOLVER = ("divergente", "erro")
 CAMPOS_DA_DIRETORIA_NA_BAIXA = ("criterio", "transacao_id", "pedido_por")
-# Sem data da baixa (o título saiu da elegibilidade antes do POST), vale o dia da tentativa.
-_DATA_DA_BAIXA = ("COALESCE(b.data_baixa,"
-                  " (b.criado_em AT TIME ZONE 'America/Sao_Paulo')::date)")
-_EH_A_RESOLVER = "b.resultado IN ('divergente', 'erro')"
+# Dia da tentativa em São Paulo: é por ele que o período filtra. `data_baixa` é a data do
+# movimento no banco (o pagamento), que o job manda ao Tiny como data da baixa.
+_DIA_DA_TENTATIVA = "(b.criado_em AT TIME ZONE 'America/Sao_Paulo')::date"
+# O que pede ação manual no Tiny é decidido por título, não por tentativa: a tabela tem
+# uma linha por tentativa, e o título pode ter dado erro e sido baixado depois.
+#  - só `erro` pede ação: é o "não sei o que aconteceu" do job (Tiny recusou, releitura
+#    falhou, resposta perdida duas vezes — "conferir no Tiny"). `divergente` não: é a
+#    revalidação do job funcionando (pago à mão, valor editado, deixou de ser elegível,
+#    conta sem nome do Tiny), e o próprio job diz que não pede ação de ninguém
+#    (`app/jobs/baixar_receber.py`, fim do `main`). `ja_pago_no_tiny`: alguém já baixou.
+#  - só a tentativa mais recente do título conta, e só se nenhuma tentativa dele terminou
+#    em `baixado` ou `ja_pago_no_tiny`. As antigas seguem no histórico, sem destaque.
+_PRECISA_ACAO = """(b.resultado = 'erro'
+        AND NOT EXISTS (SELECT 1 FROM operacao.baixas_tiny o
+                         WHERE o.titulo_id = b.titulo_id
+                           AND (o.criado_em, o.id) > (b.criado_em, b.id))
+        AND NOT EXISTS (SELECT 1 FROM operacao.baixas_tiny o
+                         WHERE o.titulo_id = b.titulo_id
+                           AND o.resultado IN ('baixado', 'ja_pago_no_tiny')))"""
 
 
 @router.get("/baixas")
@@ -381,38 +394,41 @@ def baixas(
     usuario=Depends(acesso.FINANCEIRO),
     db: Session = Depends(get_db),
 ):
-    """Tentativas de baixa no Tiny, as que pedem ação manual (`divergente`, `erro`) em
-    cima, depois da data mais recente para a mais antiga. `a_resolver` conta as que pedem
-    ação no período, ignorando o filtro de resultado."""
+    """Tentativas de baixa no Tiny: as que pedem ação manual (`precisa_acao`, ver
+    `_PRECISA_ACAO`) em cima, depois da tentativa mais recente para a mais antiga. `de` e
+    `ate` filtram o dia da tentativa (São Paulo). `a_resolver` conta os **títulos** que
+    pedem ação no período, ignorando o filtro de resultado."""
     periodo, p = ["TRUE"], {}
     if de:
-        periodo.append(f"{_DATA_DA_BAIXA} >= :de"); p["de"] = de
+        periodo.append(f"{_DIA_DA_TENTATIVA} >= :de"); p["de"] = de
     if ate:
-        periodo.append(f"{_DATA_DA_BAIXA} <= :ate"); p["ate"] = ate
+        periodo.append(f"{_DIA_DA_TENTATIVA} <= :ate"); p["ate"] = ate
     filtros = list(periodo)
     if resultado == "a_resolver":
-        filtros.append(_EH_A_RESOLVER)
+        filtros.append(_PRECISA_ACAO)
     elif resultado:
         filtros.append("b.resultado = :resultado"); p["resultado"] = resultado
     onde, onde_periodo = " AND ".join(filtros), " AND ".join(periodo)
     contagem = db.execute(text(f"""
         SELECT count(*) FILTER (WHERE {onde}) AS total,
-               count(*) FILTER (WHERE {onde_periodo} AND {_EH_A_RESOLVER}) AS a_resolver
+               count(DISTINCT b.titulo_id) FILTER (WHERE {onde_periodo} AND {_PRECISA_ACAO})
+                   AS a_resolver
           FROM operacao.baixas_tiny b"""), p).mappings().one()
     linhas = db.execute(text(f"""
         SELECT b.id, b.titulo_id, c.cliente_nome AS cliente, c.nro_documento AS numero,
                b.valor, b.data_baixa, b.criado_em AS tentado_em, b.conta_destino,
-               b.resultado, b.detalhe, b.criterio, b.transacao_id, b.pedido_por
+               b.resultado, b.detalhe, b.criterio, b.transacao_id, b.pedido_por,
+               {_PRECISA_ACAO} AS precisa_acao
           FROM operacao.baixas_tiny b
           LEFT JOIN tiny.contas_receber c ON c.id = b.titulo_id
          WHERE {onde}
-         ORDER BY {_EH_A_RESOLVER} DESC, {_DATA_DA_BAIXA} DESC, b.id DESC
+         ORDER BY precisa_acao DESC, b.criado_em DESC, b.id DESC
          LIMIT :lim OFFSET :off"""),
         {**p, "lim": TAMANHO, "off": (pagina - 1) * TAMANHO}).mappings().all()
     diretoria = _eh_diretoria(usuario)
     itens = []
     for l in linhas:
-        item = {**l, "valor": _f(l["valor"]), "precisa_acao": l["resultado"] in A_RESOLVER}
+        item = {**l, "valor": _f(l["valor"])}
         if not diretoria:
             for campo in CAMPOS_DA_DIRETORIA_NA_BAIXA:
                 del item[campo]
