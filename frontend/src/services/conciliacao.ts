@@ -221,3 +221,62 @@ export async function fetchPedidoDeBaixa(): Promise<AcompanhamentoDaBaixa | null
   );
   return resposta.data;
 }
+
+// --- Histórico da baixa automática ------------------------------------------
+
+export type ResultadoDaBaixa =
+  | "baixado"
+  | "ja_pago_no_tiny"
+  | "divergente"
+  | "erro";
+
+/** `a_resolver` filtra os que pedem ação manual no Tiny (divergente e erro). */
+export type FiltroDoResultado = ResultadoDaBaixa | "a_resolver";
+
+/**
+ * Uma tentativa de baixa. Para quem não é diretoria a API corta `criterio`,
+ * `transacao_id` e `pedido_por` — daí os opcionais. `data_baixa` nula quando o
+ * título saiu da elegibilidade antes do POST; vale então `tentado_em`.
+ */
+export interface BaixaDoDataCore {
+  id: number;
+  titulo_id: number;
+  cliente: string | null;
+  numero: string | null;
+  valor: number;
+  data_baixa: string | null;
+  tentado_em: string;
+  conta_destino: string | null;
+  resultado: ResultadoDaBaixa;
+  detalhe: string | null;
+  precisa_acao: boolean;
+  criterio?: string | null;
+  transacao_id?: string | null;
+  pedido_por?: string | null;
+}
+
+export interface PaginaDeBaixas {
+  itens: BaixaDoDataCore[];
+  total: number;
+  /** Quantos pedem ação no período, ignorando o filtro de resultado. */
+  a_resolver: number;
+  pagina: number;
+  tamanho: number;
+}
+
+export interface RecorteDasBaixas {
+  de?: string;
+  ate?: string;
+  resultado?: FiltroDoResultado;
+  pagina?: number;
+}
+
+export async function fetchBaixasDoDataCore(
+  recorte: RecorteDasBaixas,
+): Promise<PaginaDeBaixas> {
+  const resposta = await api.get<PaginaDeBaixas>(
+    "/financeiro/conciliacao/baixas",
+    { params: recorte },
+  );
+  return resposta.data;
+}

@@ -20,7 +20,9 @@ const fetchBaixarNoTiny = vi.hoisted(() =>
   }),
 );
 const fetchPedidoDeBaixa = vi.hoisted(() => vi.fn().mockResolvedValue(null));
+const fetchBaixasDoDataCore = vi.hoisted(() => vi.fn());
 vi.mock("../../services/conciliacao", () => ({
+  fetchBaixasDoDataCore,
   fetchBaixarNoTiny,
   fetchPedidoDeBaixa,
   pedirBaixaNoTiny: vi.fn(),
@@ -119,6 +121,13 @@ beforeEach(() => {
   fetchResumoConciliacao.mockResolvedValue(RESUMO);
   fetchPendencias.mockResolvedValue(PENDENCIAS);
   fetchSocio.mockResolvedValue(SOCIO);
+  fetchBaixasDoDataCore.mockResolvedValue({
+    itens: [],
+    total: 0,
+    a_resolver: 0,
+    pagina: 1,
+    tamanho: 50,
+  });
 });
 
 describe("AbaConciliacao — diretoria", () => {
@@ -359,6 +368,17 @@ describe("AbaConciliacao — diretoria", () => {
     expect(opcoes).toHaveLength(8);
   });
 
+  it("mostra o bloco 'Baixados pelo DataCore' com as colunas da diretoria", async () => {
+    render(<AbaConciliacao diretoria />);
+    expect(
+      await screen.findByText("Baixados pelo DataCore"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(fetchBaixasDoDataCore).toHaveBeenCalled());
+    expect(
+      screen.getByRole("columnheader", { name: "Pedido por" }),
+    ).toBeInTheDocument();
+  });
+
   it("mostra Alert quando a API falha", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     fetchResumoConciliacao.mockRejectedValue(new Error("falhou"));
@@ -444,5 +464,16 @@ describe("AbaConciliacao — fora da diretoria", () => {
     ).not.toBeInTheDocument();
     // "Baixar no Tiny" fica só como rótulo do card, não como o bloco da baixa
     expect(screen.getAllByText("Baixar no Tiny")).toHaveLength(1);
+  });
+
+  it("vê o histórico 'Baixados pelo DataCore', sem as colunas da diretoria", async () => {
+    render(<AbaConciliacao diretoria={false} />);
+    expect(
+      await screen.findByText("Baixados pelo DataCore"),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(fetchBaixasDoDataCore).toHaveBeenCalled());
+    expect(
+      screen.queryByRole("columnheader", { name: "Pedido por" }),
+    ).not.toBeInTheDocument();
   });
 });

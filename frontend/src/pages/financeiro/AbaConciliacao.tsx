@@ -21,6 +21,7 @@ import {
 } from "../../design-system/ui";
 import { dataDeCalendario } from "../../lib/datas";
 import { formatarDinheiro } from "../../lib/dinheiro";
+import BaixadosPeloDataCore from "./BaixadosPeloDataCore";
 import BaixarNoTiny from "./BaixarNoTiny";
 import { COR_DO_POSSIVEL_PAGAMENTO } from "../inadimplencia/TabelaDeEmpresas";
 import {
@@ -447,6 +448,9 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
       )}
 
       {diretoria && <BaixarNoTiny />}
+
+      {/* financeiro também: o que o job não baixou é ele quem resolve no Tiny */}
+      <BaixadosPeloDataCore diretoria={diretoria} />
 
       <Card padding="lg" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
