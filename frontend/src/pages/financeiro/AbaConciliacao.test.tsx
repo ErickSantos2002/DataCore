@@ -6,7 +6,18 @@ import AbaConciliacao from "./AbaConciliacao";
 const fetchResumoConciliacao = vi.hoisted(() => vi.fn());
 const fetchPendencias = vi.hoisted(() => vi.fn());
 const fetchSocio = vi.hoisted(() => vi.fn());
+const fetchBaixarNoTiny = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    itens: [],
+    total: { quantidade: 0, valor: 0 },
+    sem_conta: [],
+  }),
+);
+const fetchPedidoDeBaixa = vi.hoisted(() => vi.fn().mockResolvedValue(null));
 vi.mock("../../services/conciliacao", () => ({
+  fetchBaixarNoTiny,
+  fetchPedidoDeBaixa,
+  pedirBaixaNoTiny: vi.fn(),
   fetchResumoConciliacao,
   fetchPendencias,
   fetchSocio,

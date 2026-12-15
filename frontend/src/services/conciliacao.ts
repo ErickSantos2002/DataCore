@@ -131,3 +131,82 @@ export async function fetchSocio(recorte: {
   );
   return resposta.data;
 }
+
+// --- Baixa automática no Tiny ----------------------------------------------
+
+export interface ItemDaBaixa {
+  titulo_id: number;
+  nome: string | null;
+  documento: string | null;
+  numero: string | null;
+  vencimento: string | null;
+  valor: number;
+  data_movimento: string;
+  banco: string;
+  criterio: string;
+  conta_destino: string | null;
+}
+
+export interface PreviaDaBaixa {
+  itens: ItemDaBaixa[];
+  total: QuantidadeEValor;
+  /** Casados, mas sem conta correspondente no Tiny configurada: ficam de fora. */
+  sem_conta: ItemDaBaixa[];
+}
+
+export interface PedidoDaBaixa {
+  id: number;
+  pedido_em: string;
+  pedido_por: string;
+  iniciado_em: string | null;
+  concluido_em: string | null;
+  resultado: "sucesso" | "falha" | "abandonado" | null;
+  detalhe: string | null;
+  tipo: string;
+  parametros: { titulos?: number[] } | null;
+}
+
+export interface ProblemaDaBaixa {
+  titulo_id: number;
+  nome: string | null;
+  numero: string | null;
+  valor: number;
+  resultado: string;
+  detalhe: string | null;
+}
+
+export interface AcompanhamentoDaBaixa {
+  pedido: PedidoDaBaixa;
+  resumo: {
+    baixado: number;
+    ja_pago_no_tiny: number;
+    divergente: number;
+    erro: number;
+  } | null;
+  problemas: ProblemaDaBaixa[];
+}
+
+export async function fetchBaixarNoTiny(): Promise<PreviaDaBaixa> {
+  const resposta = await api.get<PreviaDaBaixa>(
+    "/financeiro/conciliacao/baixar-no-tiny",
+  );
+  return resposta.data;
+}
+
+/** 409 (lista mudou ou já há baixa em andamento) sobe como erro do axios, com `response.data.detail`. */
+export async function pedirBaixaNoTiny(
+  titulos: number[],
+): Promise<PedidoDaBaixa> {
+  const resposta = await api.post<PedidoDaBaixa>(
+    "/financeiro/conciliacao/baixar-no-tiny",
+    { titulos },
+  );
+  return resposta.data;
+}
+
+export async function fetchPedidoDeBaixa(): Promise<AcompanhamentoDaBaixa | null> {
+  const resposta = await api.get<AcompanhamentoDaBaixa | null>(
+    "/financeiro/conciliacao/baixar-no-tiny/pedido",
+  );
+  return resposta.data;
+}

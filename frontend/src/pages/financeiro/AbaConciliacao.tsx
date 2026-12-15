@@ -21,6 +21,7 @@ import {
 } from "../../design-system/ui";
 import { dataDeCalendario } from "../../lib/datas";
 import { formatarDinheiro } from "../../lib/dinheiro";
+import BaixarNoTiny from "./BaixarNoTiny";
 import { COR_DO_POSSIVEL_PAGAMENTO } from "../inadimplencia/TabelaDeEmpresas";
 import {
   fetchPendencias,
@@ -407,6 +408,8 @@ const AbaConciliacao: React.FC = () => {
           </div>
         </>
       )}
+
+      <BaixarNoTiny />
 
       <Card padding="lg" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
