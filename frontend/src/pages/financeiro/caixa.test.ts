@@ -221,7 +221,7 @@ describe("textoDoVies", () => {
     expect(
       textoDoVies({ entrada: 0.061, saida: -0.103, origens_entrada: 10, origens_saida: 7 }),
     ).toBe(
-      "Nos testes com o passado, a projeção errou em média 6% para mais na entrada e 10% para menos na saída (13 semanas somadas).",
+      "Nos testes com o passado, a projeção errou em média 6% para mais na entrada e 10% para menos na saída (acumulado de até 13 semanas).",
     );
   });
 
@@ -229,7 +229,7 @@ describe("textoDoVies", () => {
     expect(
       textoDoVies({ entrada: -0.02, saida: null, origens_entrada: 3, origens_saida: 0 }),
     ).toBe(
-      "Nos testes com o passado, a projeção errou em média 2% para menos na entrada (13 semanas somadas).",
+      "Nos testes com o passado, a projeção errou em média 2% para menos na entrada (acumulado de até 13 semanas).",
     );
     expect(
       textoDoVies({ entrada: null, saida: null, origens_entrada: 0, origens_saida: 0 }),

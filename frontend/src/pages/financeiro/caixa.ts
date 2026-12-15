@@ -222,5 +222,5 @@ export function textoDoVies(
     vies.saida !== null ? trechoDoVies(vies.saida, "na saída") : null,
   ].filter((p): p is string => p !== null);
   if (partes.length === 0) return null;
-  return `Nos testes com o passado, a projeção errou em média ${partes.join(" e ")} (13 semanas somadas).`;
+  return `Nos testes com o passado, a projeção errou em média ${partes.join(" e ")} (acumulado de até 13 semanas).`;
 }

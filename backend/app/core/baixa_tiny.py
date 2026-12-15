@@ -136,7 +136,7 @@ def motivos_fora_da_baixa(db: Session, ids: Sequence[int]) -> dict[int, str]:
     motivos = {}
     for l in db.execute(text(_SQL_SITUACAO_E_ULTIMA_BAIXA), {"ids": ids}).mappings():
         e = prontos.get(l["id"])
-        if l["baixado"] or (e is not None and l["ultima"] == "ja_pago_no_tiny"):
+        if l["baixado"] or l["ultima"] == "ja_pago_no_tiny":
             motivos[l["id"]] = JA_BAIXADO
         elif e is None:
             motivos[l["id"]] = PARCIAL if l["situacao"] == "parcial" else FORA_DA_REGRA

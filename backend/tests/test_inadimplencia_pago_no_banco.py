@@ -525,3 +525,15 @@ def test_motivo_fora_da_regra_quando_o_titulo_mudou(client, diretoria, contas, e
         c.execute(text("UPDATE tiny.contas_receber SET valor = 600, saldo = 600 WHERE id = :i"),
                   {"i": tid})
     assert _motivos(client, diretoria) == {tid: "fora_da_regra"}
+
+
+def test_motivo_ja_pago_no_tiny_vence_fora_da_regra(client, diretoria, contas, engine):
+    """O Tiny já disse que está pago: "puxe as baixas", não "baixar à mão", mesmo que o
+    título tenha saído da regra (valor mudou depois da rodada)."""
+    tid = contas(doc=DOC, venceu_ha=40, valor=500)
+    pagar_no_banco(engine, tid, HOJE - timedelta(days=35))
+    with engine.begin() as c:
+        c.execute(text("UPDATE tiny.contas_receber SET valor = 600, saldo = 600 WHERE id = :i"),
+                  {"i": tid})
+    _baixa(engine, tid, "ja_pago_no_tiny")
+    assert _motivos(client, diretoria) == {tid: "ja_baixado"}
