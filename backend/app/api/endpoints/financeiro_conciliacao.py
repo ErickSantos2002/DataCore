@@ -1,8 +1,15 @@
 """Conciliação extrato x Tiny: resumo da última rodada, pendências e retiradas do sócio.
 
 Lê `operacao.conciliacao_*` (gravadas pelo job `conciliar_bancos`), o extrato da Pluggy,
-os títulos do Tiny e as notas (`gold.fato_vendas`, `tiny.servicos`). Acesso: diretoria
-(ids 1, 3 e 4); as três rotas também estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
+os títulos do Tiny e as notas (`gold.fato_vendas`, `tiny.servicos`).
+
+Acesso (spec 2026-12-15-conciliacao-pagina-propria-design.md): resumo e pendências abrem
+ao papel financeiro (`FINANCEIRO`), com corte para quem não é diretoria (ids 1, 3 e 4) —
+sem a qualidade da rodada e sem os tipos de movimento sem título, que são extrato bruto
+(aporte, retirada). Retiradas do sócio e a baixa no Tiny são só da diretoria. Cada rota
+declara a sua regra (não há dependência no router): o sócio, por id, não pode depender
+também de papel, senão a tabela do agente mentiria. Resumo, pendências e sócio também
+estão em `QUEM_PASSA_NAS_ROTAS_DO_AGENTE`.
 
 O universo é o mesmo do job — movimentos e filtro de títulos vêm de
 `app.core.conciliacao_sql`, que o job também usa — então o que aparece como "sem casamento" aqui é o que o
@@ -30,8 +37,7 @@ from app.models.database import SessionLocal
 from app.services import pedidos_atualizacao
 from app.services.pluggy_sincronizacao import hoje_em_sao_paulo
 
-router = APIRouter(prefix="/financeiro/conciliacao", tags=["Financeiro — Conciliação"],
-                   dependencies=[Depends(acesso.DIRETORIA)])
+router = APIRouter(prefix="/financeiro/conciliacao", tags=["Financeiro — Conciliação"])
 
 TAMANHO = 50
 # "Baixado sem movimento": só pagos liquidados a partir de (janela - 5 dias). O job segue
@@ -42,6 +48,8 @@ Tipo = Literal["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "receb
                "nota_sem_titulo",
                "entrada_sem_titulo", "saida_sem_titulo", "baixado_sem_movimento"]
 TIPOS: tuple[str, ...] = Tipo.__args__
+# Extrato bruto (inclui aporte e retirada): só a diretoria vê.
+TIPOS_DA_DIRETORIA = frozenset({"entrada_sem_titulo", "saida_sem_titulo"})
 # Só estes têm movimento: nos outros o filtro de banco não se aplica.
 COM_MOVIMENTO = {"recebido_aberto", "pago_aberto", "entrada_sem_titulo", "saida_sem_titulo"}
 
@@ -233,21 +241,29 @@ def _contagem(db, sql: str, p: dict, onde: str = "TRUE") -> dict:
 EXTRAS = ("faturado_nao_recebido_vencido", "nfse_sem_rps")
 
 
+def _eh_diretoria(usuario) -> bool:
+    return usuario.id in acesso.DIRETORIA_IDS
+
+
 @router.get("/resumo")
-def resumo(db: Session = Depends(get_db)):
+def resumo(usuario=Depends(acesso.FINANCEIRO), db: Session = Depends(get_db)):
+    """Fora da diretoria: `rodada` só com `iniciada_em` e sem os tipos da diretoria."""
+    diretoria = _eh_diretoria(usuario)
+    tipos = [t for t in TIPOS if diretoria or t not in TIPOS_DA_DIRETORIA]
     rodada = _ultima_rodada(db)
     zero = {"quantidade": 0, "valor": 0.0}
     if rodada is None:
         return {"rodada": None,
-                "pendencias": {t: dict(zero) for t in (*TIPOS, *EXTRAS)}}
+                "pendencias": {t: dict(zero) for t in (*tipos, *EXTRAS)}}
     p = _params(rodada)
-    pendencias = {t: _contagem(db, CONSULTAS[t], p) for t in TIPOS}
+    pendencias = {t: _contagem(db, CONSULTAS[t], p) for t in tipos}
     # extra para o card separar vencido de a vencer
     pendencias["faturado_nao_recebido_vencido"] = _contagem(
         db, CONSULTAS["faturado_nao_recebido"], p, "x.vencido")
     # informativo: NFS-e sem RPS, fora da lista de nota sem título
     pendencias["nfse_sem_rps"] = _contagem(db, _NFSE_SEM_RPS, p)
-    return {"rodada": dict(rodada), "pendencias": pendencias}
+    rodada = dict(rodada) if diretoria else {"iniciada_em": rodada["iniciada_em"]}
+    return {"rodada": rodada, "pendencias": pendencias}
 
 
 def _item(l) -> dict:
@@ -276,8 +292,11 @@ def pendencias(
     ate: Optional[date] = None,
     busca: Optional[str] = Query(None, max_length=120),
     pagina: int = Query(1, ge=1),
+    usuario=Depends(acesso.FINANCEIRO),
     db: Session = Depends(get_db),
 ):
+    if tipo in TIPOS_DA_DIRETORIA and not _eh_diretoria(usuario):
+        raise HTTPException(status_code=403, detail="Acesso restrito.")
     vazio = {"itens": [], "total": 0, "pagina": pagina, "tamanho": TAMANHO}
     rodada = _ultima_rodada(db)
     if rodada is None:
@@ -318,7 +337,7 @@ def pendencias(
     return {**vazio, "itens": [_item(l) for l in linhas], "total": total}
 
 
-@router.get("/socio")
+@router.get("/socio", dependencies=[Depends(acesso.DIRETORIA)])
 def socio(de: Optional[date] = None, ate: Optional[date] = None, db: Session = Depends(get_db)):
     """Retiradas do sócio: saídas da classe `socio` nas contas BANK dos itens escolhidos."""
     filtros, p = ["t.classe = 'socio'", "t.valor_caixa < 0"], {}
@@ -397,7 +416,8 @@ def _item_da_baixa(e) -> ItemDaBaixa:
                        | {"valor": float(e.valor)})
 
 
-@router.get("/baixar-no-tiny", response_model=PreviaDaBaixa)
+@router.get("/baixar-no-tiny", response_model=PreviaDaBaixa,
+            dependencies=[Depends(acesso.DIRETORIA)])
 def previa_da_baixa(db: Session = Depends(get_db)):
     """Títulos a receber que podem ser baixados no Tiny agora; `sem_conta` são os que só
     faltam a conta do Tiny no mapa."""
@@ -431,7 +451,8 @@ def pedir_baixa(corpo: PedidoDeBaixa, usuario=Depends(acesso.DIRETORIA),
     return pedido
 
 
-@router.get("/baixar-no-tiny/pedido", response_model=Optional[AcompanhamentoDaBaixa])
+@router.get("/baixar-no-tiny/pedido", response_model=Optional[AcompanhamentoDaBaixa],
+            dependencies=[Depends(acesso.DIRETORIA)])
 def acompanhar_baixa(db: Session = Depends(get_db)):
     """O pedido de baixa mais recente, com o resumo por resultado e as linhas que não
     foram `baixado`; `null` se nunca houve pedido."""

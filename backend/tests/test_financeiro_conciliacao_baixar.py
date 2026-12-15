@@ -121,8 +121,10 @@ def test_get_pedido_com_resumo_e_problemas(client, diretoria, um, engine):  # no
     assert {"nome", "numero"} <= prob.keys()
 
 
-def test_so_diretoria(client, criar_usuario, login, diretoria, um):  # noqa: F811
-    criar_usuario("ana", papel="financeiro")
+@pytest.mark.parametrize("papel", ["financeiro", "admin"])
+def test_so_diretoria(client, criar_usuario, login, diretoria, um, papel):  # noqa: F811
+    # o router abriu ao financeiro (página /conciliacao); a baixa continua só da diretoria
+    criar_usuario("ana", papel=papel)  # id 2: fora da diretoria
     h = login("ana")
     assert client.get(URL, headers=h).status_code == 403
     assert client.post(URL, headers=h, json={"titulos": [um]}).status_code == 403

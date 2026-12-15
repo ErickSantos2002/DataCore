@@ -311,18 +311,86 @@ def test_tipo_invalido_422(client, diretoria, migration_019):  # noqa: F811
     assert r.status_code == 422
 
 
-def test_so_diretoria(client, criar_usuario, login, migration_019):  # noqa: F811
-    criar_usuario("dono", papel="admin")     # id 1
-    criar_usuario("fulano", papel="admin")   # id 2: admin, mas fora da diretoria
-    h = login("fulano")
+# Corte por perfil (spec 2026-12-15-conciliacao-pagina-propria-design.md): o papel
+# financeiro (e o admin fora da diretoria) vê a tela operacional; o que é gestão sai na API.
+TIPOS_DIRETORIA = ["entrada_sem_titulo", "saida_sem_titulo"]
+TIPOS_FINANCEIRO = [t for t in TIPOS if t not in TIPOS_DIRETORIA]
+
+
+@pytest.fixture
+def financeiro(criar_usuario, login, diretoria):  # noqa: F811 — diretoria fica com o id 1
+    criar_usuario("ana", papel="financeiro")
+    return login("ana")
+
+
+def test_comum_nao_entra(client, criar_usuario, login, diretoria, migration_019):  # noqa: F811
+    criar_usuario("joao", papel="comum")
+    h = login("joao")
     for rota, p in (("/resumo", {}), ("/pendencias", {"tipo": "recebido_aberto"}), ("/socio", {})):
         assert client.get(URL + rota, headers=h, params=p).status_code == 403
 
 
+@pytest.mark.parametrize("papel", ["financeiro", "admin"])
+def test_fora_da_diretoria_ve_o_resumo_cortado(client, criar_usuario, login, diretoria, base,
+                                               titulos, papel):  # noqa: F811
+    criar_usuario("fulano", papel=papel)  # id 2: fora da diretoria
+    h = login("fulano")
+    base.lanc(date(2026, 12, 1), 1500)
+    base.lanc(date(2026, 12, 2), -300)
+    titulos.receber(1500, date(2026, 12, 1))
+    rodar()
+    completo = resumo(client, diretoria)
+    cortado = resumo(client, h)
+    assert set(cortado["rodada"]) == {"iniciada_em"}
+    assert cortado["rodada"]["iniciada_em"] == completo["rodada"]["iniciada_em"]
+    assert not set(TIPOS_DIRETORIA) & set(cortado["pendencias"])
+    esperado = {k: v for k, v in completo["pendencias"].items() if k not in TIPOS_DIRETORIA}
+    assert cortado["pendencias"] == esperado
+    assert cortado["pendencias"]["recebido_aberto"]["quantidade"] == 1
+
+
+def test_resumo_cortado_sem_rodada(client, financeiro, migration_019, titulos):  # noqa: F811
+    r = resumo(client, financeiro)
+    assert r["rodada"] is None
+    assert set(r["pendencias"]) == {*TIPOS_FINANCEIRO, "faturado_nao_recebido_vencido",
+                                    "nfse_sem_rps"}
+
+
+def test_financeiro_lista_os_tipos_operacionais(client, financeiro, base, titulos):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 1500)
+    titulos.receber(1500, date(2026, 12, 1))
+    rodar()
+    assert pend(client, financeiro, "recebido_aberto")["total"] == 1
+    for tipo in TIPOS_FINANCEIRO:
+        pend(client, financeiro, tipo)
+
+
+@pytest.mark.parametrize("tipo", TIPOS_DIRETORIA)
+def test_financeiro_nao_lista_movimento_sem_titulo(client, financeiro, migration_019, tipo):  # noqa: F811
+    r = client.get(f"{URL}/pendencias", headers=financeiro, params={"tipo": tipo})
+    assert r.status_code == 403
+
+
+def test_financeiro_nao_ve_retiradas_do_socio(client, financeiro, migration_019):  # noqa: F811
+    assert client.get(f"{URL}/socio", headers=financeiro).status_code == 403
+
+
+def test_diretoria_ve_tudo(client, diretoria, base, titulos):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 1500)
+    rodar()
+    r = resumo(client, diretoria)
+    assert {"iniciada_em", "janela_inicio", "qualidade"} <= set(r["rodada"])
+    assert set(TIPOS) <= set(r["pendencias"])
+    for tipo in TIPOS:
+        pend(client, diretoria, tipo)
+    assert client.get(f"{URL}/socio", headers=diretoria).status_code == 200
+
+
 def test_rotas_no_agente():
-    from app.core.security import DIRETORIA_IDS, QUEM_PASSA_NAS_ROTAS_DO_AGENTE
-    for rota in ("/resumo", "/pendencias", "/socio"):
-        assert QUEM_PASSA_NAS_ROTAS_DO_AGENTE[URL + rota] is DIRETORIA_IDS
+    from app.core.security import DIRETORIA_IDS, PAPEIS_FINANCEIRO, QUEM_PASSA_NAS_ROTAS_DO_AGENTE
+    for rota in ("/resumo", "/pendencias"):
+        assert QUEM_PASSA_NAS_ROTAS_DO_AGENTE[URL + rota] is PAPEIS_FINANCEIRO
+    assert QUEM_PASSA_NAS_ROTAS_DO_AGENTE[URL + "/socio"] is DIRETORIA_IDS
 
 
 def test_aberto_antigo_fora_da_janela_e_faturado_vencido(client, diretoria, base, titulos):  # noqa: F811
