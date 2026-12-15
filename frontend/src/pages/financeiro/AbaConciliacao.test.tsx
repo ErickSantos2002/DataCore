@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import AbaConciliacao from "./AbaConciliacao";
@@ -115,9 +121,9 @@ beforeEach(() => {
   fetchSocio.mockResolvedValue(SOCIO);
 });
 
-describe("AbaConciliacao", () => {
+describe("AbaConciliacao — diretoria", () => {
   it("mostra a data e a hora da rodada, os percentuais e os 4 cards", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(
       await screen.findByText(/Conciliado em 07\/12\/2026,? 13:15/),
     ).toBeInTheDocument();
@@ -141,14 +147,14 @@ describe("AbaConciliacao", () => {
         Object.keys(RESUMO.pendencias).map((k) => [k, par(0, 0)]),
       ),
     });
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(
       await screen.findByText("Ainda não conciliado."),
     ).toBeInTheDocument();
   });
 
   it("começa em 'Recebido, aberto no Tiny' e troca de tipo chama fetchPendencias com o tipo", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     await waitFor(() =>
       expect(fetchPendencias).toHaveBeenCalledWith(
         expect.objectContaining({ tipo: "recebido_aberto", pagina: 1 }),
@@ -165,7 +171,7 @@ describe("AbaConciliacao", () => {
   });
 
   it("destaca o casamento provável e mostra o critério com a legenda", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(await screen.findByText("conferir")).toBeInTheDocument();
     expect(screen.getByText("Cliente Alfa")).toBeInTheDocument();
     expect(screen.getByTitle("boleto sem CNPJ (provável)")).toHaveTextContent(
@@ -190,7 +196,7 @@ describe("AbaConciliacao", () => {
         PENDENCIAS.itens[0],
       ],
     });
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect((await screen.findByText("Cliente Alfa")).closest("tr")).toHaveClass(
       "bg-tint-success",
     );
@@ -227,7 +233,7 @@ describe("AbaConciliacao", () => {
         PENDENCIAS.itens[0],
       ],
     });
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     fireEvent.change(await screen.findByLabelText("Tipo de pendência"), {
       target: { value: "receber_em_aberto" },
     });
@@ -256,7 +262,7 @@ describe("AbaConciliacao", () => {
       ...PENDENCIAS,
       itens: [{ ...PENDENCIAS.itens[0], forca: "forte", criterio: "R1R" }],
     });
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(await screen.findByText("forte")).toBeInTheDocument();
     expect(screen.queryByText("certo")).not.toBeInTheDocument();
     expect(screen.getByTitle("filial pela raiz do CNPJ")).toHaveTextContent(
@@ -281,14 +287,14 @@ describe("AbaConciliacao", () => {
         },
       ],
     });
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(
       await screen.findByText(/liquidado 26\/11\/2026/),
     ).toBeInTheDocument();
   });
 
   it("desabilita o banco nos tipos sem movimento", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     const banco = screen.getByLabelText("Banco");
     expect(banco).not.toBeDisabled();
     fireEvent.change(banco, { target: { value: "Itaú" } });
@@ -305,7 +311,7 @@ describe("AbaConciliacao", () => {
   });
 
   it("apagar o texto da busca limpa o filtro sem Enter", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     const campo = screen.getByLabelText("Buscar pendência");
     fireEvent.change(campo, { target: { value: "alfa" } });
     fireEvent.submit(campo);
@@ -323,14 +329,14 @@ describe("AbaConciliacao", () => {
   });
 
   it("mostra o total das retiradas do sócio", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(await screen.findByText("Retiradas do sócio")).toBeInTheDocument();
     expect((await screen.findAllByText("R$ 800,00")).length).toBeGreaterThan(0);
     expect(await screen.findByText(/Sócio Beta/)).toBeInTheDocument();
   });
 
   it("explica os critérios da tabela de qualidade", async () => {
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(
       (await screen.findAllByText("mesmo CNPJ, valor e data")).length,
     ).toBe(2);
@@ -339,12 +345,104 @@ describe("AbaConciliacao", () => {
     ).toBeInTheDocument();
   });
 
+  it("busca a baixa no Tiny e as retiradas do sócio, e oferece os oito tipos", async () => {
+    render(<AbaConciliacao diretoria />);
+    await waitFor(() => expect(fetchSocio).toHaveBeenCalled());
+    await waitFor(() => expect(fetchBaixarNoTiny).toHaveBeenCalled());
+    await screen.findByText("R$ 5.050,00");
+    const opcoes = within(screen.getByLabelText("Tipo de pendência"))
+      .getAllByRole("option")
+      .map((o) => (o as HTMLOptionElement).value)
+      .filter(Boolean);
+    expect(opcoes).toContain("entrada_sem_titulo");
+    expect(opcoes).toContain("saida_sem_titulo");
+    expect(opcoes).toHaveLength(8);
+  });
+
   it("mostra Alert quando a API falha", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     fetchResumoConciliacao.mockRejectedValue(new Error("falhou"));
-    render(<AbaConciliacao />);
+    render(<AbaConciliacao diretoria />);
     expect(
       await screen.findByText("A conciliação não carregou"),
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * Fora da diretoria (papel financeiro, ou admin fora dos ids 1, 3 e 4): a API já
+ * manda o resumo cortado — `rodada` só com a data e sem os tipos de movimento
+ * sem título. A tela esconde o resto e nem chama as rotas que dariam 403.
+ * Spec: docs/superpowers/specs/2026-12-15-conciliacao-pagina-propria-design.md
+ */
+const RESUMO_CORTADO = {
+  rodada: { iniciada_em: "2026-12-07T16:15:00Z" },
+  pendencias: {
+    recebido_aberto: par(2, 1500),
+    pago_aberto: par(1, 500),
+    faturado_nao_recebido: par(7, 7777),
+    receber_em_aberto: par(9, 9277),
+    nota_sem_titulo: par(4, 4444),
+    baixado_sem_movimento: par(0, 0),
+    faturado_nao_recebido_vencido: par(1, 700),
+    nfse_sem_rps: par(2, 300),
+  },
+};
+
+describe("AbaConciliacao — fora da diretoria", () => {
+  beforeEach(() => {
+    fetchResumoConciliacao.mockResolvedValue(RESUMO_CORTADO);
+  });
+
+  it("mostra só a data da conciliação, sem os percentuais", async () => {
+    render(<AbaConciliacao diretoria={false} />);
+    const linha = await screen.findByText(/Conciliado em 07\/12\/2026,? 13:15/);
+    expect(linha.textContent).not.toMatch(/%/);
+    expect(
+      screen.queryByText(/do dinheiro que entrou/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("mostra os três cards operacionais e não o Movimento sem título", async () => {
+    render(<AbaConciliacao diretoria={false} />);
+    expect(await screen.findByText("R$ 2.000,00")).toBeInTheDocument();
+    expect(screen.getByText("Faturado e não recebido")).toBeInTheDocument();
+    expect(screen.getByText("Nota sem título")).toBeInTheDocument();
+    expect(screen.queryByText("Movimento sem título")).not.toBeInTheDocument();
+  });
+
+  it("o tipo de pendência só oferece os seis tipos operacionais", async () => {
+    render(<AbaConciliacao diretoria={false} />);
+    await screen.findByText("R$ 2.000,00");
+    const opcoes = within(screen.getByLabelText("Tipo de pendência"))
+      .getAllByRole("option")
+      .map((o) => (o as HTMLOptionElement).value)
+      .filter(Boolean);
+    expect(opcoes).toEqual([
+      "recebido_aberto",
+      "pago_aberto",
+      "faturado_nao_recebido",
+      "receber_em_aberto",
+      "nota_sem_titulo",
+      "baixado_sem_movimento",
+    ]);
+  });
+
+  it("não mostra nem busca a baixa no Tiny, as retiradas do sócio e a qualidade", async () => {
+    render(<AbaConciliacao diretoria={false} />);
+    await screen.findByText("R$ 2.000,00");
+    await waitFor(() => expect(fetchPendencias).toHaveBeenCalled());
+    expect(fetchSocio).not.toHaveBeenCalled();
+    expect(fetchBaixarNoTiny).not.toHaveBeenCalled();
+    expect(fetchPedidoDeBaixa).not.toHaveBeenCalled();
+    expect(screen.queryByText("Retiradas do sócio")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Qualidade do casamento"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("mesmo CNPJ, valor e data"),
+    ).not.toBeInTheDocument();
+    // "Baixar no Tiny" fica só como rótulo do card, não como o bloco da baixa
+    expect(screen.getAllByText("Baixar no Tiny")).toHaveLength(1);
   });
 });

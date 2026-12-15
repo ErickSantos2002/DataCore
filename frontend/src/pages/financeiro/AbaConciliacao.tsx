@@ -29,10 +29,12 @@ import {
   fetchSocio,
   type ItemDePendencia,
   type LadoDaQualidade,
+  type QuantidadeEValor,
   type PaginaDePendencias,
   type RecorteDePendencias,
   type ResumoConciliacao,
   type RetiradasDoSocio,
+  type TipoDaDiretoria,
   type TipoPendencia,
 } from "../../services/conciliacao";
 
@@ -49,6 +51,18 @@ const ROTULO_DO_TIPO: Record<TipoPendencia, string> = {
   saida_sem_titulo: "Saída sem título",
   baixado_sem_movimento: "Baixado sem movimento",
 };
+
+// Extrato bruto (inclui aporte e retirada): fora da diretoria a API nem manda.
+const TIPOS_DA_DIRETORIA: readonly TipoDaDiretoria[] = [
+  "entrada_sem_titulo",
+  "saida_sem_titulo",
+];
+
+function tiposVisiveis(diretoria: boolean): TipoPendencia[] {
+  return (Object.keys(ROTULO_DO_TIPO) as TipoPendencia[]).filter(
+    (t) => diretoria || !(TIPOS_DA_DIRETORIA as readonly string[]).includes(t),
+  );
+}
 
 const CRITERIOS_DE_ENTRADA: [string, string][] = [
   ["R1", "mesmo CNPJ, valor e data"],
@@ -97,14 +111,24 @@ function percentual(lado: LadoDaQualidade): string {
   return `${Math.round((lado.valor_casado / lado.valor) * 100)}%`;
 }
 
+/** A contagem do tipo no resumo; os tipos da diretoria faltam no resumo cortado. */
+function contagem(
+  resumo: ResumoConciliacao,
+  tipo: TipoPendencia,
+): QuantidadeEValor | undefined {
+  return (
+    resumo.pendencias as Partial<Record<TipoPendencia, QuantidadeEValor>>
+  )[tipo];
+}
+
 function soma(
   resumo: ResumoConciliacao,
   tipos: TipoPendencia[],
 ): { quantidade: number; valor: number } {
   return tipos.reduce(
     (acc, t) => ({
-      quantidade: acc.quantidade + resumo.pendencias[t].quantidade,
-      valor: acc.valor + resumo.pendencias[t].valor,
+      quantidade: acc.quantidade + (contagem(resumo, t)?.quantidade ?? 0),
+      valor: acc.valor + (contagem(resumo, t)?.valor ?? 0),
     }),
     { quantidade: 0, valor: 0 },
   );
@@ -254,10 +278,15 @@ function LinhaDaPendencia({
 
 /**
  * Conciliação — o extrato dos bancos (Open Finance) conferido contra os
- * títulos e as notas do Tiny. Busca os próprios dados ao montar e não depende
- * do carregamento das outras abas.
+ * títulos e as notas do Tiny. Busca os próprios dados ao montar.
+ *
+ * `diretoria` decide o recorte (spec 2026-12-15-conciliacao-pagina-propria):
+ * fora dela não há percentual casado, card Movimento sem título, os tipos
+ * entrada/saída sem título, a baixa no Tiny, as retiradas do sócio nem a
+ * qualidade do casamento — e as rotas que dariam 403 nem são chamadas. A API
+ * corta o mesmo; isto aqui só não pede o que não vai receber.
  */
-const AbaConciliacao: React.FC = () => {
+const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
   const [resumo, setResumo] = useState<ResumoConciliacao | null>(null);
   const [resumoFalhou, setResumoFalhou] = useState(false);
 
@@ -316,6 +345,7 @@ const AbaConciliacao: React.FC = () => {
 
   const chaveDoSocio = JSON.stringify({ de: de || null, ate: ate || null });
   useEffect(() => {
+    if (!diretoria) return;
     let vivo = true;
     const filtro = JSON.parse(chaveDoSocio) as {
       de: string | null;
@@ -330,7 +360,7 @@ const AbaConciliacao: React.FC = () => {
     return () => {
       vivo = false;
     };
-  }, [chaveDoSocio]);
+  }, [chaveDoSocio, diretoria]);
 
   // Todo filtro novo volta à primeira página, senão o recorte menor fica vazio.
   function filtrar(aplicar: () => void) {
@@ -346,6 +376,7 @@ const AbaConciliacao: React.FC = () => {
   const socioFalhou = !carregandoSocio && socio?.dados === null;
 
   const rodada = resumo?.rodada ?? null;
+  const qualidade = diretoria ? (rodada?.qualidade ?? null) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -369,10 +400,14 @@ const AbaConciliacao: React.FC = () => {
               {rodada ? (
                 <>
                   Conciliado em {quando(rodada.iniciada_em)}
-                  {" · "}
-                  {percentual(rodada.qualidade.receber)} do dinheiro que entrou
-                  e {percentual(rodada.qualidade.pagar)} do que saiu casados com
-                  o Tiny
+                  {qualidade && (
+                    <>
+                      {" · "}
+                      {percentual(qualidade.receber)} do dinheiro que entrou e{" "}
+                      {percentual(qualidade.pagar)} do que saiu casados com o
+                      Tiny
+                    </>
+                  )}
                 </>
               ) : (
                 "Ainda não conciliado."
@@ -400,16 +435,18 @@ const AbaConciliacao: React.FC = () => {
                   : undefined
               }
             />
-            <CardDePendencia
-              rotulo="Movimento sem título"
-              total={soma(resumo, ["entrada_sem_titulo", "saida_sem_titulo"])}
-              note="entradas e saídas do banco"
-            />
+            {diretoria && (
+              <CardDePendencia
+                rotulo="Movimento sem título"
+                total={soma(resumo, ["entrada_sem_titulo", "saida_sem_titulo"])}
+                note="entradas e saídas do banco"
+              />
+            )}
           </div>
         </>
       )}
 
-      <BaixarNoTiny />
+      {diretoria && <BaixarNoTiny />}
 
       <Card padding="lg" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -420,14 +457,11 @@ const AbaConciliacao: React.FC = () => {
             onChange={(e) =>
               filtrar(() => setTipo(e.target.value as TipoPendencia))
             }
-            options={(
-              Object.entries(ROTULO_DO_TIPO) as [TipoPendencia, string][]
-            ).map(([value, label]) => ({
-              value,
-              label: resumo
-                ? `${label} (${resumo.pendencias[value].quantidade})`
-                : label,
-            }))}
+            options={tiposVisiveis(diretoria).map((value) => {
+              const label = ROTULO_DO_TIPO[value];
+              const c = resumo ? contagem(resumo, value) : undefined;
+              return { value, label: c ? `${label} (${c.quantidade})` : label };
+            })}
           />
           <span
             title={
@@ -532,69 +566,75 @@ const AbaConciliacao: React.FC = () => {
         )}
       </Card>
 
-      <Card padding="lg" className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <CardTitle>Retiradas do sócio</CardTitle>
-          {dadosDoSocio && (
-            <span className="text-lg font-semibold tabular-nums">
-              {formatarDinheiro(dadosDoSocio.total)}
-            </span>
-          )}
-        </div>
-        {socioFalhou && (
-          <Alert variant="danger" title="As retiradas do sócio não carregaram">
-            Não foi possível buscar a lista. Tente de novo em instantes.
-          </Alert>
-        )}
-        <Table>
-          <TableHead>
-            <TableRow>
-              <TableHeaderCell>Data</TableHeaderCell>
-              <TableHeaderCell>Banco</TableHeaderCell>
-              <TableHeaderCell>Descrição</TableHeaderCell>
-              <TableHeaderCell className="text-right">Valor</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {!dadosDoSocio || dadosDoSocio.itens.length === 0 ? (
-              <TableEmpty
-                colSpan={COLUNAS_DA_TABELA}
-                message={
-                  carregandoSocio
-                    ? "Carregando retiradas..."
-                    : "Nenhuma retirada no período."
-                }
-              />
-            ) : (
-              dadosDoSocio.itens.map((m) => (
-                <TableRow key={m.transacao_id}>
-                  <TableCell muted>{dataDeCalendario(m.data)}</TableCell>
-                  <TableCell>{m.banco}</TableCell>
-                  <TableCell>
-                    {[m.contraparte, m.descricao].filter(Boolean).join(" · ") ||
-                      "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatarDinheiro(m.valor)}
-                  </TableCell>
-                </TableRow>
-              ))
+      {diretoria && (
+        <Card padding="lg" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <CardTitle>Retiradas do sócio</CardTitle>
+            {dadosDoSocio && (
+              <span className="text-lg font-semibold tabular-nums">
+                {formatarDinheiro(dadosDoSocio.total)}
+              </span>
             )}
-          </TableBody>
-        </Table>
-      </Card>
+          </div>
+          {socioFalhou && (
+            <Alert
+              variant="danger"
+              title="As retiradas do sócio não carregaram"
+            >
+              Não foi possível buscar a lista. Tente de novo em instantes.
+            </Alert>
+          )}
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Data</TableHeaderCell>
+                <TableHeaderCell>Banco</TableHeaderCell>
+                <TableHeaderCell>Descrição</TableHeaderCell>
+                <TableHeaderCell className="text-right">Valor</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {!dadosDoSocio || dadosDoSocio.itens.length === 0 ? (
+                <TableEmpty
+                  colSpan={COLUNAS_DA_TABELA}
+                  message={
+                    carregandoSocio
+                      ? "Carregando retiradas..."
+                      : "Nenhuma retirada no período."
+                  }
+                />
+              ) : (
+                dadosDoSocio.itens.map((m) => (
+                  <TableRow key={m.transacao_id}>
+                    <TableCell muted>{dataDeCalendario(m.data)}</TableCell>
+                    <TableCell>{m.banco}</TableCell>
+                    <TableCell>
+                      {[m.contraparte, m.descricao]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatarDinheiro(m.valor)}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
 
-      {rodada && (
+      {qualidade && (
         <Card padding="lg" className="flex flex-col gap-4">
           <CardTitle>Qualidade do casamento</CardTitle>
           <TabelaDeQualidade
             titulo="Dinheiro que entrou"
-            lado={rodada.qualidade.receber}
+            lado={qualidade.receber}
             criterios={CRITERIOS_DE_ENTRADA}
           />
           <TabelaDeQualidade
             titulo="Dinheiro que saiu"
-            lado={rodada.qualidade.pagar}
+            lado={qualidade.pagar}
             criterios={CRITERIOS_DE_SAIDA}
           />
         </Card>

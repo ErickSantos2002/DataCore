@@ -1,7 +1,7 @@
 import { criarHttp } from "./http";
 
 /**
- * As chamadas da aba Conciliação (Gerenciamento Financeiro). Mesmo backend das
+ * As chamadas da página Conciliação (`/conciliacao`). Mesmo backend das
  * notas (`VITE_NOTAS_URL`); o contrato mora em
  * `backend/app/api/endpoints/financeiro_conciliacao.py`.
  *
@@ -40,17 +40,28 @@ export interface Qualidade {
   pagar: LadoDaQualidade;
 }
 
+/** Extrato bruto (inclui aporte e retirada): só a diretoria vê. */
+export type TipoDaDiretoria = "entrada_sem_titulo" | "saida_sem_titulo";
+
+/**
+ * Para quem não é diretoria a API corta o resumo: `rodada` vem só com
+ * `iniciada_em`, e `pendencias` sem os tipos da diretoria. Daí os opcionais.
+ */
 export interface ResumoConciliacao {
   rodada: {
     iniciada_em: string;
-    janela_inicio: string | null;
-    qualidade: Qualidade;
+    janela_inicio?: string | null;
+    qualidade?: Qualidade;
   } | null;
-  pendencias: Record<TipoPendencia, QuantidadeEValor> & {
-    faturado_nao_recebido_vencido: QuantidadeEValor;
-    /** Informativo: NFS-e sem nº do RPS, fora da lista de nota sem título. */
-    nfse_sem_rps: QuantidadeEValor;
-  };
+  pendencias: Record<
+    Exclude<TipoPendencia, TipoDaDiretoria>,
+    QuantidadeEValor
+  > &
+    Partial<Record<TipoDaDiretoria, QuantidadeEValor>> & {
+      faturado_nao_recebido_vencido: QuantidadeEValor;
+      /** Informativo: NFS-e sem nº do RPS, fora da lista de nota sem título. */
+      nfse_sem_rps: QuantidadeEValor;
+    };
 }
 
 export interface TituloDaPendencia {
