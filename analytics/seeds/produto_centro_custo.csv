@@ -10,3 +10,4 @@ id_produto,nome,chave_centro_custo,motivo
 519984147,kit impressora termica - bafometro mark x,,"Acessorio, nao o aparelho."
 473558352,bocal ativo - bafometro mark x,,"Acessorio (bocal), nao o aparelho."
 610773207,impressora bafometro phoebus,,"Acessorio (impressora), nao o aparelho."
+0,bafometro - mark x 05,,"id 0 = item avulso, sem produto no Tiny (todos os itens assim caem nesta linha da dim_produto, que leva o nome do item mais recente — em 11/12/2026, uma entrada para conserto de Mark X). Nao e produto."

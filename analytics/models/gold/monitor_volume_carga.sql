@@ -36,9 +36,12 @@ with execucoes as (
         resultado,
         erros,
         argumentos,
-        -- volume = soma de todas as contagens; a chave varia por job
+        -- volume = soma das contagens numéricas; a chave varia por job. Só número: o
+        -- dbt_build grava `nos_com_aviso` (lista de nomes) desde 10/12/2026, e somar
+        -- tudo quebrava a view — e com ela todo build (5 testes em erro até 15/12).
         (select coalesce(sum(value::numeric), 0)
-           from jsonb_each_text(contagens)) as volume
+           from jsonb_each(contagens)
+          where jsonb_typeof(value) = 'number') as volume
 
     from {{ source('operacao', 'execucoes_job') }}
     where resultado = 'sucesso'
