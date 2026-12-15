@@ -115,3 +115,17 @@ def test_fatura_continua_antes_de_socio():
 def test_lista_da_config():
     assert lista_da_config(" A, ,B ") == ["A", "B"]
     assert lista_da_config("") == []
+
+
+def test_gastos_cartao_do_bradesco_e_fatura_nao_tarifa():
+    """Bradesco debita a fatura do cartão como "GASTOS CARTAO DE CREDITO" com a categoria
+    Pluggy "Credit card fees" (R$ 7.206,69 em 12/12/2026): é pagamento de fatura."""
+    t = {"category": "Credit card fees", "type": "DEBIT",
+         "description": "GASTOS CARTAO DE CREDITO - DOCTO: 3990344"}
+    assert classe_do_movimento(t, None, CNPJ_EMPRESA) == "fatura_cartao"
+
+
+def test_anuidade_do_cartao_continua_tarifa():
+    t = {"category": "Credit card fees", "type": "DEBIT",
+         "description": "CARTAO CREDITO ANUIDADE - DOCTO: 4740286"}
+    assert classe_do_movimento(t, None, CNPJ_EMPRESA) == "externo"

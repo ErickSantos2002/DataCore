@@ -104,6 +104,12 @@ def classe_do_movimento(
 ) -> str:
     if transacao.get("operationType") == "PAGAMENTO_FATURA" or transacao.get("category") == "Credit card payment":
         return "fatura_cartao"
+    # Bradesco: a fatura do cartão debitada em conta vem como "GASTOS CARTAO DE CREDITO"
+    # com a categoria "Credit card fees" — virava tarifa no caixa e na DRE pelo banco.
+    # A anuidade ("CARTAO CREDITO ANUIDADE") tem a mesma categoria e é tarifa de verdade.
+    if (transacao.get("category") == "Credit card fees"
+            and "gastos cartao" in str(transacao.get("description") or "").casefold()):
+        return "fatura_cartao"
     if transacao.get("operationType") in _OPERACOES_APLICACAO or transacao.get("category") in _CATEGORIAS_APLICACAO:
         return "aplicacao"
     if documento_contraparte:
