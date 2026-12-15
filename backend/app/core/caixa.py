@@ -1,8 +1,8 @@
 """Caixa projetado e alertas de saída: só lê e formata o que o dbt já calculou.
 
 Lê `gold.caixa_saldo_inicial`, `gold.caixa_semanal`, `gold.saidas_fora_do_padrao`,
-`gold.semana_pelo_banco`, `gold.caixa_x_competencia_mensal`, `gold.caixa_mensal_realizado` e
-`gold.banco_sem_tiny_mensal`. Nenhuma
+`gold.semana_pelo_banco`, `gold.caixa_x_competencia_mensal`, `gold.caixa_mensal_realizado`,
+`gold.banco_sem_tiny_mensal` e `gold.caixa_semanal_backtest`. Nenhuma
 conta de negócio aqui. Pessimista = `saldo_projetado_conservador`; provável = `saldo_projetado`.
 Tabela gold ausente (dbt ainda não rodou) ou vazia devolve resposta vazia, nunca erro.
 """
@@ -44,12 +44,25 @@ class BancoLido(BaseModel):
     atualizado_em: Optional[datetime] = None
 
 
+class ViesDaProjecao(BaseModel):
+    """Quanto a projeção errou no backtest: (projetado − realizado) / realizado, positivo =
+    projetou a mais. A conta por origem é a do teste `caixa_backtest_dentro_da_tolerancia`
+    (soma do erro ÷ soma do realizado nas semanas completas, o acumulado de 13 semanas);
+    aqui é a média simples entre as origens. Saída só de origem com ≥ 6 semanas completas,
+    o mesmo corte do teste."""
+    entrada: Optional[float] = None
+    saida: Optional[float] = None
+    origens_entrada: int = 0
+    origens_saida: int = 0
+
+
 class ProjecaoDoCaixa(BaseModel):
     saldo: Optional[SaldoDoCaixa] = None
     semanas: List[SemanaDoCaixa] = []
     semana_abaixo_do_piso: Optional[int] = None
     bancos: List[BancoLido] = []
     dbt_em: Optional[datetime] = None
+    vies: Optional[ViesDaProjecao] = None  # nulo sem o gold do backtest (ou vazio)
 
 
 class AlertaDeSaida(BaseModel):
@@ -179,6 +192,39 @@ SELECT banco, atualizado_na_pluggy AS atualizado_em
  ORDER BY banco
 """)
 
+SEMANAS_MINIMAS_DE_SAIDA = 6  # igual ao `caixa_backtest_dentro_da_tolerancia`
+
+SQL_VIES = text("""
+WITH por_origem AS (
+    SELECT data_referencia,
+           sum(erro_entrada) FILTER (WHERE entrada_realizada_completa)
+             / nullif(sum(entrada_realizada) FILTER (WHERE entrada_realizada_completa), 0) AS vies_entrada,
+           sum(erro_saida_sem_importacao) FILTER (WHERE saida_realizada_completa)
+             / nullif(sum(saida_realizada_sem_importacao) FILTER (WHERE saida_realizada_completa), 0)
+             AS vies_saida,
+           count(*) FILTER (WHERE saida_realizada_completa) AS semanas_saida
+      FROM gold.caixa_semanal_backtest
+     GROUP BY 1
+)
+SELECT avg(vies_entrada) AS entrada, count(vies_entrada) AS origens_entrada,
+       avg(vies_saida) FILTER (WHERE semanas_saida >= :minimo) AS saida,
+       count(vies_saida) FILTER (WHERE semanas_saida >= :minimo) AS origens_saida
+  FROM por_origem
+""")
+
+
+def vies(db: Session) -> Optional[ViesDaProjecao]:
+    if not _existe(db, "gold.caixa_semanal_backtest"):
+        return None
+    l = db.execute(SQL_VIES, {"minimo": SEMANAS_MINIMAS_DE_SAIDA}).mappings().one()
+    if not l["origens_entrada"] and not l["origens_saida"]:
+        return None
+    return ViesDaProjecao(
+        entrada=float(l["entrada"]) if l["entrada"] is not None else None,
+        saida=float(l["saida"]) if l["saida"] is not None else None,
+        origens_entrada=l["origens_entrada"], origens_saida=l["origens_saida"])
+
+
 def projecao(db: Session) -> ProjecaoDoCaixa:
     saldo = None
     if _existe(db, "gold.caixa_saldo_inicial"):
@@ -201,7 +247,7 @@ def projecao(db: Session) -> ProjecaoDoCaixa:
 
     bancos = [BancoLido(**b) for b in db.execute(SQL_BANCOS).mappings().all()]
     return ProjecaoDoCaixa(saldo=saldo, semanas=semanas, semana_abaixo_do_piso=abaixo,
-                           bancos=bancos, dbt_em=_dbt_em(db))
+                           bancos=bancos, dbt_em=_dbt_em(db), vies=vies(db))
 
 
 def alertas(db: Session) -> AlertasDeSaida:

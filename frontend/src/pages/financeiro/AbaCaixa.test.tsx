@@ -1,5 +1,5 @@
 import type React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // O recharts mede a caixa com ResizeObserver, que o jsdom não tem; o gráfico
@@ -244,6 +244,22 @@ beforeEach(() => {
 });
 
 describe("AbaCaixa", () => {
+  it("diz embaixo do gráfico quanto a projeção errou no backtest; sem viés, sem a linha", async () => {
+    fetchProjecaoDoCaixa.mockResolvedValue({
+      ...PROJECAO,
+      vies: { entrada: 0.055, saida: -0.083, origens_entrada: 10, origens_saida: 7 },
+    });
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(
+      await screen.findByText(/errou em média 6% para mais na entrada e 8% para menos na saída/),
+    ).toBeInTheDocument();
+    cleanup();
+    fetchProjecaoDoCaixa.mockResolvedValue({ ...PROJECAO, vies: null });
+    render(<AbaCaixa onVerNoExtrato={vi.fn()} />);
+    expect(await screen.findByText(moeda(287000))).toBeInTheDocument();
+    expect(screen.queryByText(/errou em média/)).toBeNull();
+  });
+
   it("com saldo: saldo, mínimo, aviso e bancos não lidos hoje", async () => {
     fetchProjecaoDoCaixa.mockResolvedValue(PROJECAO);
     render(<AbaCaixa onVerNoExtrato={vi.fn()} />);

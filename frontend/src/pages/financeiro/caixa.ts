@@ -3,6 +3,7 @@ import type {
   MesPeloBanco,
   SemanaDoCaixa,
   SemanaPeloBanco,
+  ViesDaProjecao,
 } from "../../services/caixa";
 import { diaEMes, diaLocal } from "../../lib/datas";
 import { MESES } from "./financeiro";
@@ -204,4 +205,20 @@ export function pontosDoLancamento(
       naLista: m.na_lista,
       parcial: m.mes.slice(0, 10) === corrente,
     }));
+}
+
+function trechoDoVies(fracao: number, lado: string): string {
+  const sentido = fracao >= 0 ? "para mais" : "para menos";
+  return `${Math.round(Math.abs(fracao) * 100)}% ${sentido} ${lado}`;
+}
+
+/** A linha embaixo do gráfico: quanto a projeção errou no backtest. Sem viés, sem linha. */
+export function textoDoVies(vies: ViesDaProjecao | null | undefined): string | null {
+  if (!vies) return null;
+  const partes = [
+    vies.entrada !== null ? trechoDoVies(vies.entrada, "na entrada") : null,
+    vies.saida !== null ? trechoDoVies(vies.saida, "na saída") : null,
+  ].filter((p): p is string => p !== null);
+  if (partes.length === 0) return null;
+  return `Nos testes com o passado, a projeção errou em média ${partes.join(" e ")} (13 semanas somadas).`;
 }

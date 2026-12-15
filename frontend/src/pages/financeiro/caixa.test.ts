@@ -7,6 +7,7 @@ import type {
   SemanaPeloBanco,
 } from "../../services/caixa";
 import {
+  textoDoVies,
   comparacaoDaSemana,
   naoLidoHoje,
   pontosDoGrafico,
@@ -212,5 +213,28 @@ describe("pontosDoLancamento", () => {
       { rotulo: "Set/26", pct: 50, naLista: false, parcial: false },
       { rotulo: "Dez/26", pct: 40, naLista: true, parcial: true },
     ]);
+  });
+});
+
+describe("textoDoVies", () => {
+  it("entrada e saída, com o sentido do erro", () => {
+    expect(
+      textoDoVies({ entrada: 0.061, saida: -0.103, origens_entrada: 10, origens_saida: 7 }),
+    ).toBe(
+      "Nos testes com o passado, a projeção errou em média 6% para mais na entrada e 10% para menos na saída (13 semanas somadas).",
+    );
+  });
+
+  it("só um lado, ou nenhum", () => {
+    expect(
+      textoDoVies({ entrada: -0.02, saida: null, origens_entrada: 3, origens_saida: 0 }),
+    ).toBe(
+      "Nos testes com o passado, a projeção errou em média 2% para menos na entrada (13 semanas somadas).",
+    );
+    expect(
+      textoDoVies({ entrada: null, saida: null, origens_entrada: 0, origens_saida: 0 }),
+    ).toBeNull();
+    expect(textoDoVies(null)).toBeNull();
+    expect(textoDoVies(undefined)).toBeNull();
   });
 });

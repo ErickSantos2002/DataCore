@@ -36,6 +36,7 @@ import {
   pontosDoGrafico,
   rotuloDaConfianca,
   textoDoMinimo,
+  textoDoVies,
 } from "./caixa";
 import { formatarMoeda } from "./financeiro";
 
@@ -76,6 +77,7 @@ export default function BlocoDoCaixa({
     .join(" · ");
   const agora = new Date();
   const pontos = pontosDoGrafico(semanas, comSaldo);
+  const vies = textoDoVies(projecao.vies);
 
   return (
     <Card>
@@ -200,6 +202,7 @@ export default function BlocoDoCaixa({
           />
         </LineChart>
       </ResponsiveContainer>
+      {vies && <p className="mt-2 text-xs text-conteudo-muted">{vies}</p>}
 
       <button
         type="button"

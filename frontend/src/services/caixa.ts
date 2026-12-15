@@ -43,6 +43,16 @@ export interface ProjecaoDoCaixa {
   semana_abaixo_do_piso: number | null;
   bancos: BancoLido[];
   dbt_em: string | null;
+  /** Viés do backtest (`gold.caixa_semanal_backtest`); nulo sem o gold. */
+  vies?: ViesDaProjecao | null;
+}
+
+/** (projetado − realizado) / realizado no acumulado de 13 semanas, média das origens; positivo = projetou a mais. */
+export interface ViesDaProjecao {
+  entrada: number | null;
+  saida: number | null;
+  origens_entrada: number;
+  origens_saida: number;
 }
 
 export interface AlertaDeSaida {

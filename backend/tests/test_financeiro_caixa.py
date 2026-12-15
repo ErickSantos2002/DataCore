@@ -13,7 +13,8 @@ from tests.test_token_agente import chave_configurada, flag, token  # noqa: F401
 
 URL = "/financeiro/caixa"
 TABELAS = ("gold.caixa_saldo_inicial, gold.caixa_semanal, gold.saidas_fora_do_padrao,"
-           " gold.semana_pelo_banco, gold.caixa_x_competencia_mensal, gold.caixa_mensal_realizado")
+           " gold.semana_pelo_banco, gold.caixa_x_competencia_mensal, gold.caixa_mensal_realizado,"
+           " gold.caixa_semanal_backtest")
 # colunas e tipos do gold real (parte 2: o modelo Pydantic declara todas)
 DDL_SEMANA = "semana date, semana_fim date, semana_completa boolean, movimentos bigint, entradas_total numeric, saidas_total numeric, variacao_extrato numeric, entradas_clientes numeric, saidas_operacionais numeric, impostos numeric, tarifas_bancarias numeric, importacao numeric, amortizacao_de_divida numeric, dividendos numeric, investimento numeric, aporte_socio numeric, rendimento numeric, estorno numeric, aplicacao_financeira_liquida numeric, sem_classificacao_entrada numeric, sem_classificacao_saida numeric, outras numeric, fora_dos_baldes numeric, pct_saida_classificada_pelo_tiny numeric, saldo_fim numeric, saldo_dia date, pago_sem_tiny bigint, pago_sem_tiny_valor numeric, recebido_ainda_sem_baixa bigint, recebido_ainda_sem_baixa_valor numeric, alertas_novos bigint, alertas_altos bigint"
 DDL_MES = "mes date, mes_completo boolean, entradas_clientes numeric, receita_bruta_papel numeric, diferenca_receita numeric, saidas_operacionais numeric, despesa_operacional_papel numeric, diferenca_despesa numeric, impostos numeric, impostos_papel numeric, diferenca_impostos numeric, tarifas_bancarias numeric, despesa_financeira_papel numeric, resultado_caixa numeric, resultado_papel_sem_cmv numeric, diferenca_resultado numeric, resultado_papel numeric, importacao numeric, importacao_papel numeric, cmv_papel numeric, amortizacao_de_divida numeric, amortizacao_de_divida_papel numeric, dividendos numeric, dividendos_papel numeric, investimento numeric, investimento_papel numeric, aporte_socio numeric, rendimento numeric, estorno numeric, aplicacao_financeira_liquida numeric, sem_classificacao_entrada numeric, sem_classificacao_saida numeric, outras numeric, fora_dos_baldes numeric, variacao_saldo numeric, papel_provisorio boolean, pct_saida_classificada_pelo_tiny numeric, pct_saida_por_palpite numeric, pct_saida_sem_classificacao numeric"
@@ -41,6 +42,11 @@ def gold(engine, migration_018):  # noqa: F811
         c.execute(text(
             "CREATE TABLE gold.caixa_mensal_realizado (mes date, lado text, linha_dre text,"
             " natureza_dre text, origem text, movimentos bigint, valor numeric, mes_completo boolean)"))
+        c.execute(text(
+            "CREATE TABLE gold.caixa_semanal_backtest (data_referencia date, semana integer,"
+            " erro_entrada numeric, entrada_realizada numeric, entrada_realizada_completa boolean,"
+            " erro_saida_sem_importacao numeric, saida_realizada_sem_importacao numeric,"
+            " saida_realizada_completa boolean)"))
     yield
     with engine.begin() as c:
         c.execute(text(f"DROP TABLE IF EXISTS {TABELAS}"))
@@ -233,3 +239,35 @@ def test_acesso_parte_2(client, criar_usuario, login, gold, flag, chave_configur
         assert client.get(f"{URL}/{rota}", headers=login("fulano")).status_code == 403
         assert client.get(f"{URL}/{rota}", headers=token(sub="fulano@healthsafetytech.com")).status_code == 403
         assert client.get(f"{URL}/{rota}", headers=token(sub="terceiro@healthsafetytech.com")).status_code == 200
+
+
+# ───────────────────────────── viés da projeção (entrega 8, 15/12/2026)
+
+def _backtest(engine, origem, semanas):
+    """`semanas`: (erro_entrada, entrada_realizada, entrada_completa, erro_saida, saida_realizada, saida_completa)."""
+    with engine.begin() as c:
+        for i, (ee, er, ec, es, sr, sc) in enumerate(semanas, start=1):
+            c.execute(text("INSERT INTO gold.caixa_semanal_backtest VALUES (:o, :i, :ee, :er, :ec, :es, :sr, :sc)"),
+                      {"o": origem, "i": i, "ee": ee, "er": er, "ec": ec, "es": es, "sr": sr, "sc": sc})
+
+
+def test_vies_e_a_media_das_origens_como_no_teste_do_dbt(client, diretoria, gold, engine):
+    # origem A: entrada +10% (somas: 20/200), saída −20% nas 6 semanas completas (−120/600);
+    # a semana incompleta não conta
+    _backtest(engine, date(2026, 4, 6), [(10, 100, True, -20, 100, True)] * 2
+              + [(0, 0, True, -20, 100, True)] * 4 + [(999, 1, False, 999, 1, False)])
+    # origem B: entrada −20%; saída com só 2 semanas completas fica fora (o teste pede ≥ 6)
+    _backtest(engine, date(2026, 9, 1), [(-20, 100, True, 50, 100, True)] * 2
+              + [(0, 0, False, 0, 0, False)] * 5)
+    v = client.get(f"{URL}/projecao", headers=diretoria).json()["vies"]
+    assert v["entrada"] == pytest.approx(-0.05)   # média de +10% e −20%
+    assert v["saida"] == pytest.approx(-0.20)
+    assert (v["origens_entrada"], v["origens_saida"]) == (2, 1)
+
+
+def test_vies_nulo_sem_backtest(client, diretoria, gold, engine):
+    assert client.get(f"{URL}/projecao", headers=diretoria).json()["vies"] is None
+    with engine.begin() as c:
+        c.execute(text("DROP TABLE gold.caixa_semanal_backtest"))
+    r = client.get(f"{URL}/projecao", headers=diretoria)
+    assert r.status_code == 200 and r.json()["vies"] is None
