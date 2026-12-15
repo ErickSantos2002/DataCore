@@ -15,15 +15,19 @@ import re
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import security as acesso
+from app.api.endpoints.operacao import PedidoDeAtualizacao
+from app.core import baixa_tiny
 from app.core.conciliacao_sql import (
     DE_ONDE_MOVIMENTOS, FILTRO_TITULOS_BASE, MOVIMENTO_EXTERNO, documentos_socios,
 )
 from app.models.database import SessionLocal
+from app.services import pedidos_atualizacao
 from app.services.pluggy_sincronizacao import hoje_em_sao_paulo
 
 router = APIRouter(prefix="/financeiro/conciliacao", tags=["Financeiro — Conciliação"],
@@ -331,3 +335,119 @@ def socio(de: Optional[date] = None, ate: Optional[date] = None, db: Session = D
               "descricao": l["descricao"], "contraparte": l["contraparte_nome"],
               "valor": _f(l["valor_caixa"])} for l in linhas]
     return {"total": -sum(i["valor"] for i in itens), "itens": itens}
+
+
+# --- Baixa automática no Tiny -------------------------------------------------------
+# Prévia, pedido na fila e acompanhamento. Quem baixa é o job da VPS; aqui só se lê e se
+# grava o pedido. Fora de ROTAS_DO_AGENTE de propósito: o agente não manda baixar título.
+
+class ItemDaBaixa(BaseModel):
+    titulo_id: int
+    nome: Optional[str] = None
+    documento: Optional[str] = None
+    numero: Optional[str] = None
+    vencimento: Optional[date] = None
+    valor: float
+    data_movimento: date
+    banco: str
+    criterio: str
+    conta_destino: Optional[str] = None
+
+
+class PreviaDaBaixa(BaseModel):
+    itens: list[ItemDaBaixa]
+    total: dict
+    sem_conta: list[ItemDaBaixa]
+
+
+class PedidoDaBaixa(PedidoDeAtualizacao):
+    parametros: Optional[dict] = None
+
+
+class PedidoDeBaixa(BaseModel):
+    titulos: list[int] = Field(min_length=1, max_length=500)
+
+    @field_validator("titulos")
+    @classmethod
+    def _sem_repetidos(cls, v):
+        if len(set(v)) != len(v):
+            raise ValueError("ids repetidos")
+        return v
+
+
+class ProblemaDaBaixa(BaseModel):
+    titulo_id: int
+    nome: Optional[str] = None
+    numero: Optional[str] = None
+    valor: float
+    resultado: str
+    detalhe: Optional[str] = None
+
+
+class AcompanhamentoDaBaixa(BaseModel):
+    pedido: PedidoDaBaixa
+    resumo: Optional[dict] = None
+    problemas: list[ProblemaDaBaixa]
+
+
+def _item_da_baixa(e) -> ItemDaBaixa:
+    return ItemDaBaixa(**{c: getattr(e, c) for c in ItemDaBaixa.model_fields}
+                       | {"valor": float(e.valor)})
+
+
+@router.get("/baixar-no-tiny", response_model=PreviaDaBaixa)
+def previa_da_baixa(db: Session = Depends(get_db)):
+    """Títulos a receber que podem ser baixados no Tiny agora; `sem_conta` são os que só
+    faltam a conta do Tiny no mapa."""
+    todos = [_item_da_baixa(e) for e in baixa_tiny.elegiveis(db)]
+    itens = [i for i in todos if i.conta_destino]
+    return PreviaDaBaixa(
+        itens=itens,
+        total={"quantidade": len(itens), "valor": round(sum(i.valor for i in itens), 2)},
+        sem_conta=[i for i in todos if not i.conta_destino])
+
+
+@router.post("/baixar-no-tiny", response_model=PedidoDaBaixa, status_code=202)
+def pedir_baixa(corpo: PedidoDeBaixa, usuario=Depends(acesso.DIRETORIA),
+                db: Session = Depends(get_db)):
+    """Põe na fila a baixa dos títulos escolhidos. Id que não está mais na prévia → 409
+    (a lista mudou desde que a tela abriu); pedido aberto → 409 com ele no corpo."""
+    atuais = {e.titulo_id for e in baixa_tiny.elegiveis(db) if e.conta_destino}
+    fora = [i for i in corpo.titulos if i not in atuais]
+    if fora:
+        raise HTTPException(status_code=409, detail={
+            "mensagem": "Alguns títulos não estão mais elegíveis para baixa.", "fora": fora})
+    try:
+        pedido = pedidos_atualizacao.pedir(db, usuario.username, tipo="baixar_receber",
+                                           parametros={"titulos": corpo.titulos})
+    except pedidos_atualizacao.PedidoEmAndamento as aberto:
+        raise HTTPException(status_code=409, detail={
+            "mensagem": "Já existe uma baixa em andamento.",
+            "pedido": PedidoDaBaixa(**aberto.pedido).model_dump(mode="json")
+            if aberto.pedido else None,
+        })
+    return pedido
+
+
+@router.get("/baixar-no-tiny/pedido", response_model=Optional[AcompanhamentoDaBaixa])
+def acompanhar_baixa(db: Session = Depends(get_db)):
+    """O pedido de baixa mais recente, com o resumo por resultado e as linhas que não
+    foram `baixado`; `null` se nunca houve pedido."""
+    pedido = pedidos_atualizacao.ultimo(db, tipo="baixar_receber")
+    if pedido is None:
+        return None
+    linhas = db.execute(text("""
+        SELECT b.titulo_id, c.cliente_nome AS nome, c.nro_documento AS numero,
+               b.valor, b.resultado, b.detalhe
+          FROM operacao.baixas_tiny b
+          LEFT JOIN tiny.contas_receber c ON c.id = b.titulo_id
+         WHERE b.pedido_id = :p ORDER BY b.id"""), {"p": pedido["id"]}).mappings().all()
+    resumo = None
+    if linhas:
+        resumo = {k: 0 for k in ("baixado", "ja_pago_no_tiny", "divergente", "erro")}
+        for l in linhas:
+            resumo[l["resultado"]] += 1
+    return AcompanhamentoDaBaixa(
+        pedido=PedidoDaBaixa(**pedido), resumo=resumo,
+        problemas=[ProblemaDaBaixa(**{**l, "valor": float(l["valor"])})
+                   for l in linhas if l["resultado"] != "baixado"])
