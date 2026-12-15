@@ -42,6 +42,7 @@ const ROTULO_DO_TIPO: Record<TipoPendencia, string> = {
   recebido_aberto: "Recebido, aberto no Tiny",
   pago_aberto: "Pago, aberto no Tiny",
   faturado_nao_recebido: "Faturado e não recebido",
+  receber_em_aberto: "A receber em aberto",
   nota_sem_titulo: "Nota sem título",
   entrada_sem_titulo: "Entrada sem título",
   saida_sem_titulo: "Saída sem título",
@@ -172,13 +173,22 @@ function TabelaDeQualidade({
   );
 }
 
-function LinhaDaPendencia({ item }: { item: ItemDePendencia }) {
+function LinhaDaPendencia({
+  item,
+  pintarTodoAchado,
+}: {
+  item: ItemDePendencia;
+  pintarTodoAchado: boolean;
+}) {
   const { titulo, movimento } = item;
-  // provável: bateu, falta conferir — a API já o manda para o fim da lista
+  // provável: bateu, falta conferir — a API já o manda para o fim da lista. No a receber
+  // em aberto (pedido do Nicholson), tudo que já bateu no banco ganha a cor, forte
+  // também: ali a cor separa o que baixar do que cobrar.
+  const pintada = pintarTodoAchado
+    ? item.forca !== null
+    : item.forca === "provavel";
   return (
-    <TableRow
-      className={item.forca === "provavel" ? COR_DO_POSSIVEL_PAGAMENTO : undefined}
-    >
+    <TableRow className={pintada ? COR_DO_POSSIVEL_PAGAMENTO : undefined}>
       <TableCell>
         {titulo ? (
           <div className="flex flex-col">
@@ -502,6 +512,7 @@ const AbaConciliacao: React.FC = () => {
                 <LinhaDaPendencia
                   key={`${item.titulo?.id ?? item.movimento?.transacao_id ?? "x"}-${i}`}
                   item={item}
+                  pintarTodoAchado={tipo === "receber_em_aberto"}
                 />
               ))
             )}

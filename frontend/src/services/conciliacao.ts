@@ -16,6 +16,7 @@ export type TipoPendencia =
   | "recebido_aberto"
   | "pago_aberto"
   | "faturado_nao_recebido"
+  | "receber_em_aberto"
   | "nota_sem_titulo"
   | "entrada_sem_titulo"
   | "saida_sem_titulo"

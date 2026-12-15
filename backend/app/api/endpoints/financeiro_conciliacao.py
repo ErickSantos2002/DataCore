@@ -34,7 +34,8 @@ TAMANHO = 50
 # com a folga dele (FOLGA_DIAS) para casar; aqui é o que dá para cobrar do extrato.
 FOLGA_PAGO_DIAS = 5
 
-Tipo = Literal["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "nota_sem_titulo",
+Tipo = Literal["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "receber_em_aberto",
+               "nota_sem_titulo",
                "entrada_sem_titulo", "saida_sem_titulo", "baixado_sem_movimento"]
 TIPOS: tuple[str, ...] = Tipo.__args__
 # Só estes têm movimento: nos outros o filtro de banco não se aplica.
@@ -171,14 +172,22 @@ _NFSE_SEM_RPS = f"""
           FROM tiny.servicos s
          WHERE {_NFSE_VIVA_NA_JANELA} AND s."número_do_rps" IS NULL"""
 
-CONSULTAS = {
-    "recebido_aberto": _casado_aberto("receber"),
-    "pago_aberto": _casado_aberto("pagar"),
-    "faturado_nao_recebido": f"""
+_FATURADO_NAO_RECEBIDO = f"""
         SELECT {_T}, {_M_NULO}, {_SEM_CASAMENTO}, tit.vencimento < :hoje AS vencido,
                tit.valor AS ordem
           FROM tit
-         WHERE tit.lado = 'receber' AND NOT tit.pago AND {_SEM_CAS_DO_TITULO}""",
+         WHERE tit.lado = 'receber' AND NOT tit.pago AND {_SEM_CAS_DO_TITULO}"""
+
+CONSULTAS = {
+    "recebido_aberto": _casado_aberto("receber"),
+    "pago_aberto": _casado_aberto("pagar"),
+    "faturado_nao_recebido": _FATURADO_NAO_RECEBIDO,
+    # Pedido do Nicholson (10/12/2026): todo título a receber aberto no Tiny numa lista só
+    # — o não achado no banco para cobrar, o achado (forte ou provável) para baixar.
+    # São as duas listas acima juntas; a ordem é a de `pendencias`.
+    "receber_em_aberto": f"""{_FATURADO_NAO_RECEBIDO}
+        UNION ALL
+        SELECT * FROM ({_casado_aberto("receber")}) achados""",
     "nota_sem_titulo": _NOTA_SEM_TITULO,
     "entrada_sem_titulo": _movimento_sem_titulo(">"),
     "saida_sem_titulo": _movimento_sem_titulo("<"),
@@ -295,7 +304,9 @@ def pendencias(
     linhas = db.execute(text(
         f"{_BASE} SELECT * FROM ({CONSULTAS[tipo]}) x WHERE {onde}"
         # o provável (bateu, falta conferir) vai para o fim; cada grupo do maior valor ao menor
-        # (spec 2026-12-10-possivel-pagamento-em-cor-design.md). Só os casados têm forca.
+        # (spec 2026-12-10-possivel-pagamento-em-cor-design.md). Só os casados têm forca:
+        # o NULL (não achado no banco) vem antes do forte, o que põe o que cobrar em cima
+        # no a receber em aberto.
         " ORDER BY x.forca = 'provavel' NULLS FIRST, x.ordem DESC NULLS LAST,"
         " x.t_lado, x.t_numero, x.t_id, x.m_id"
         " LIMIT :lim OFFSET :off"),

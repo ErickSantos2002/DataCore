@@ -82,7 +82,7 @@ def historico(engine, tabela, id_, texto):
                   {"h": texto, "i": id_})
 
 
-TIPOS = ["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "nota_sem_titulo",
+TIPOS = ["recebido_aberto", "pago_aberto", "faturado_nao_recebido", "receber_em_aberto", "nota_sem_titulo",
          "entrada_sem_titulo", "saida_sem_titulo", "baixado_sem_movimento"]
 
 
@@ -382,3 +382,29 @@ def test_provavel_vai_para_o_fim(client, diretoria, base, titulos, engine):  # n
                        " WHERE lado = 'receber' AND titulo_id = ANY(:ids)"), {"ids": [grande, pequeno]})
     p = pend(client, diretoria, "recebido_aberto")
     assert [i["titulo"]["id"] for i in p["itens"]] == [medio, grande, pequeno]
+
+
+def test_receber_em_aberto_junta_as_duas_listas(client, diretoria, base, titulos, engine):  # noqa: F811
+    """Pedido do Nicholson (10/12): a receber não achado no banco primeiro, do maior para o
+    menor; o que já bateu no banco (forte ou provável) no fim, também por valor."""
+    base.lanc(date(2026, 12, 1), 1500)
+    base.lanc(date(2026, 12, 2), 200)
+    achado_forte = titulos.receber(1500, date(2026, 12, 1))
+    achado_provavel = titulos.receber(200, date(2026, 12, 2))
+    nao_achado_maior = titulos.receber(900, date(2026, 11, 20))
+    nao_achado_menor = titulos.receber(100, date(2027, 1, 10))
+    titulos.receber(400, date(2026, 11, 25), situacao="pago")  # baixado: fora
+    rodar()
+    with engine.begin() as c:
+        c.execute(text("UPDATE operacao.conciliacao_casamentos SET forca = 'provavel'"
+                       " WHERE lado = 'receber' AND titulo_id = :i"), {"i": achado_provavel})
+    p = pend(client, diretoria, "receber_em_aberto")
+    assert [(i["titulo"]["id"], i["forca"]) for i in p["itens"]] == [
+        (nao_achado_maior, None), (nao_achado_menor, None),
+        (achado_forte, "forte"), (achado_provavel, "provavel")]
+    assert p["itens"][0]["vencido"] is True and p["itens"][1]["vencido"] is False
+    assert p["itens"][2]["movimento"]["banco"] == "Santander"
+    r = resumo(client, diretoria)["pendencias"]
+    assert r["receber_em_aberto"] == {"quantidade": 4, "valor": 2700}
+    # o filtro de banco não se aplica: os não achados não têm movimento
+    assert pend(client, diretoria, "receber_em_aberto", banco="Itaú")["total"] == 4

@@ -42,6 +42,7 @@ const RESUMO = {
     recebido_aberto: par(2, 1500),
     pago_aberto: par(1, 500),
     faturado_nao_recebido: par(7, 7777),
+    receber_em_aberto: par(9, 9277),
     nota_sem_titulo: par(4, 4444),
     entrada_sem_titulo: par(3, 3030),
     saida_sem_titulo: par(2, 2020),
@@ -165,14 +166,78 @@ describe("AbaConciliacao", () => {
     fetchPendencias.mockResolvedValue({
       ...PENDENCIAS,
       itens: [
-        { ...PENDENCIAS.itens[0], forca: "forte", criterio: "R1",
-          titulo: { ...PENDENCIAS.itens[0].titulo, id: 2, nome: "Cliente Forte" } },
+        {
+          ...PENDENCIAS.itens[0],
+          forca: "forte",
+          criterio: "R1",
+          titulo: {
+            ...PENDENCIAS.itens[0].titulo,
+            id: 2,
+            nome: "Cliente Forte",
+          },
+        },
         PENDENCIAS.itens[0],
       ],
     });
     render(<AbaConciliacao />);
-    expect((await screen.findByText("Cliente Alfa")).closest("tr")).toHaveClass("bg-tint-success");
-    expect(screen.getByText("Cliente Forte").closest("tr")).not.toHaveClass("bg-tint-success");
+    expect((await screen.findByText("Cliente Alfa")).closest("tr")).toHaveClass(
+      "bg-tint-success",
+    );
+    expect(screen.getByText("Cliente Forte").closest("tr")).not.toHaveClass(
+      "bg-tint-success",
+    );
+  });
+
+  it("no a receber em aberto pinta tudo que já bateu no banco, forte também", async () => {
+    fetchPendencias.mockResolvedValue({
+      ...PENDENCIAS,
+      itens: [
+        {
+          ...PENDENCIAS.itens[0],
+          forca: null,
+          criterio: null,
+          movimento: null,
+          titulo: {
+            ...PENDENCIAS.itens[0].titulo,
+            id: 3,
+            nome: "Cliente Sem Banco",
+          },
+        },
+        {
+          ...PENDENCIAS.itens[0],
+          forca: "forte",
+          criterio: "R1",
+          titulo: {
+            ...PENDENCIAS.itens[0].titulo,
+            id: 2,
+            nome: "Cliente Forte",
+          },
+        },
+        PENDENCIAS.itens[0],
+      ],
+    });
+    render(<AbaConciliacao />);
+    fireEvent.change(await screen.findByLabelText("Tipo de pendência"), {
+      target: { value: "receber_em_aberto" },
+    });
+    await waitFor(() =>
+      expect(fetchPendencias).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tipo: "receber_em_aberto", pagina: 1 }),
+      ),
+    );
+    expect(
+      screen.getByRole("option", { name: "A receber em aberto (9)" }),
+    ).toBeInTheDocument();
+    expect(
+      (await screen.findByText("Cliente Forte")).closest("tr"),
+    ).toHaveClass("bg-tint-success");
+    expect(screen.getByText("Cliente Alfa").closest("tr")).toHaveClass(
+      "bg-tint-success",
+    );
+    expect(screen.getByText("Cliente Sem Banco").closest("tr")).not.toHaveClass(
+      "bg-tint-success",
+    );
+    expect(screen.getByLabelText("Banco")).toBeDisabled();
   });
 
   it("casamento forte tem o selo 'forte' e o critério, nunca 'certo'", async () => {
