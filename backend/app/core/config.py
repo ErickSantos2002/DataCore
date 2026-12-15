@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     # que achasse a URL forjaria evento. Vazio = POST /pluggy/webhook recusa tudo (503).
     PLUGGY_WEBHOOK_SECRET: str = ""
 
+    # Baixa automática no Tiny: JSON {chave da conta bancária (operacao.contas_bancarias):
+    # nome da conta de destino no Tiny}. Vazio/inválido = nenhuma conta mapeada.
+    TINY_CONTA_DESTINO_POR_CONTA: Optional[str] = None
+
     @property
     def sso_ativo(self) -> bool:
         return all((
