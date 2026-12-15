@@ -22,6 +22,7 @@ minuto. Foi exatamente assim que a carga levou "API Bloqueada" na primeira tenta
 from __future__ import annotations
 
 import json
+import re
 import logging
 import time
 import unicodedata
@@ -104,6 +105,21 @@ HISTORICO_MAX = 300
 SEPARADOR_HISTORICO = " · "
 
 
+_TOKEN_NA_URL = re.compile(r"token=[^&\s]+")
+
+
+def sem_token(texto: str, token: Optional[str]) -> str:
+    """Tira o token do Tiny de um texto que vai para log ou mensagem de erro.
+
+    O `requests` põe a URL inteira (com `?token=...`) na mensagem do HTTPError: em
+    10/12/2026 sete 504 gravaram o token em claro no journal da VPS.
+    """
+    texto = _TOKEN_NA_URL.sub("token=***", texto)
+    if token:
+        texto = texto.replace(token, "***")
+    return texto
+
+
 def historico_da_baixa(original: Optional[str], data_movimento: date) -> str:
     """Histórico da baixa: o texto original da conta + o carimbo de quem baixou.
 
@@ -172,7 +188,7 @@ class TinyAPI:
             except (requests.RequestException, ValueError) as e:
                 ultimo_erro = e
                 logger.warning("%s: falha de rede (tentativa %d/%d): %s",
-                               caminho, tentativa, self.tentativas, e)
+                               caminho, tentativa, self.tentativas, sem_token(str(e), self.token))
                 time.sleep(self.espera * tentativa)
                 continue
 
@@ -195,7 +211,8 @@ class TinyAPI:
                 raise erro
             return retorno
 
-        raise TinyAPIError(f"{caminho}: falhou em {self.tentativas} tentativas: {ultimo_erro}")
+        raise TinyAPIError(f"{caminho}: falhou em {self.tentativas} tentativas: "
+                           f"{sem_token(str(ultimo_erro), self.token)}")
 
     def baixar_conta_receber(self, id_tiny: str, data: date, valor: Decimal,
                              conta_destino: str, historico: str) -> None:
@@ -227,7 +244,8 @@ class TinyAPI:
                 self._ajustar_ritmo(r)
                 resposta = r.json()
             except (requests.RequestException, ValueError) as e:
-                raise TinyConexaoPerdida(f"{caminho}: resultado desconhecido: {e}") from e
+                raise TinyConexaoPerdida(
+                    f"{caminho}: resultado desconhecido: {sem_token(str(e), self.token)}") from e
             _conferir_baixa(resposta)
             return
         raise TinyAPIError(f"{caminho}: bloqueada (429) em {self.tentativas} tentativas")

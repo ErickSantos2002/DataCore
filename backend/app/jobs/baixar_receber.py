@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import re
 import sys
 from decimal import Decimal
 from typing import Optional
@@ -42,7 +41,7 @@ from app.models.database import SessionLocal, engine
 from app.services import pedidos_atualizacao
 from app.services.execucao import registrar_execucao
 from app.services.tiny_api import (TinyAPI, TinyConexaoPerdida, TinyJaPago,
-                                   TinyNaoLocalizado, historico_da_baixa)
+                                   TinyNaoLocalizado, historico_da_baixa, sem_token)
 from app.services.tiny_contas import _num, _txt
 
 logger = logging.getLogger("baixar_receber")
@@ -64,14 +63,10 @@ TRAVA = 626_178_697
 # `TinyAPI._get` manda o token na query string, e o texto das exceções do `requests`
 # traz a URL inteira. O `detalhe` vai para a tela e o log para o journal: sem isto, o
 # token do Tiny apareceria para quem abre a aba Conciliação.
-_TOKEN_NA_URL = re.compile(r"token=[^&\s]+")
 
 
 def _sem_token(texto: str) -> str:
-    texto = _TOKEN_NA_URL.sub("token=***", texto)
-    if settings.TINY_TOKEN:
-        texto = texto.replace(settings.TINY_TOKEN, "***")
-    return texto
+    return sem_token(texto, settings.TINY_TOKEN)
 
 
 class PedidoSemTitulos(ValueError):
