@@ -21,9 +21,11 @@ minuto. Foi exatamente assim que a carga levou "API Bloqueada" na primeira tenta
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from datetime import date
+from decimal import Decimal
 from typing import Any, Iterator, Optional
 
 import requests
@@ -83,6 +85,36 @@ class TinyAPIError(Exception):
     @property
     def temporario(self) -> bool:
         return self.codigo in CODIGOS_TEMPORARIOS
+
+
+class TinyConexaoPerdida(TinyAPIError):
+    """Rede, timeout ou resposta ilegível no POST da baixa: **resultado desconhecido**.
+
+    A baixa pode ter sido feita. Quem chama não deve repetir às cegas; precisa conferir
+    no Tiny antes.
+    """
+
+
+class TinyJaPago(TinyAPIError):
+    """O Tiny diz que a conta já foi paga. Fato, não falha: a baixa não precisa ser feita."""
+
+
+HISTORICO_MAX = 300
+SEPARADOR_HISTORICO = " · "
+
+
+def historico_da_baixa(original: Optional[str], data_movimento: date) -> str:
+    """Histórico da baixa: o texto original da conta + o carimbo de quem baixou.
+
+    O carimbo sempre cabe inteiro; é o texto original que é cortado para o total
+    respeitar `HISTORICO_MAX`.
+    """
+    sufixo = f"baixado pelo DataCore (conciliação {data_movimento:%d/%m/%Y})"
+    original = (original or "").strip()
+    if not original:
+        return sufixo
+    sobra = HISTORICO_MAX - len(SEPARADOR_HISTORICO) - len(sufixo)
+    return f"{original[:sobra]}{SEPARADOR_HISTORICO}{sufixo}"
 
 
 class TinyAPI:
@@ -163,6 +195,41 @@ class TinyAPI:
             return retorno
 
         raise TinyAPIError(f"{caminho}: falhou em {self.tentativas} tentativas: {ultimo_erro}")
+
+    def baixar_conta_receber(self, id_tiny: str, data: date, valor: Decimal,
+                             conta_destino: str, historico: str) -> None:
+        """Dá baixa numa conta a receber. **Sem retry**: uma baixa repetida é irreversível.
+
+        Só o HTTP 429 é repetido (o Tiny recusou antes de processar, nada foi baixado).
+        Rede, timeout ou resposta ilegível viram `TinyConexaoPerdida`: o resultado é
+        desconhecido e quem chama decide como conferir.
+        """
+        # TODO: confirmar na primeira baixa real se a doc aceita o JSON embrulhado em
+        # {"conta": {...}} (como o `incluir` das outras rotas v2) ou sem o embrulho.
+        conta = {"id": str(id_tiny), "data": f"{data:%d/%m/%Y}", "valorPago": float(valor),
+                 "contaDestino": conta_destino, "historico": historico}
+        corpo = {"token": self.token, "formato": "json",
+                 "conta": json.dumps({"conta": conta}, ensure_ascii=False)}
+        caminho = "conta.receber.baixar.php"
+
+        for tentativa in range(1, self.tentativas + 1):
+            self._aguardar()
+            self._ultima_chamada = time.monotonic()
+            try:
+                r = self.sessao.post(f"{URL_BASE}/{caminho}", data=corpo, timeout=TIMEOUT)
+                if r.status_code == 429:
+                    logger.warning("%s: 429, aguardando %.0fs (tentativa %d/%d)", caminho,
+                                   ESPERA_APOS_BLOQUEIO, tentativa, self.tentativas)
+                    time.sleep(ESPERA_APOS_BLOQUEIO)
+                    continue
+                r.raise_for_status()
+                self._ajustar_ritmo(r)
+                resposta = r.json()
+            except (requests.RequestException, ValueError) as e:
+                raise TinyConexaoPerdida(f"{caminho}: resultado desconhecido: {e}") from e
+            _conferir_baixa(resposta)
+            return
+        raise TinyAPIError(f"{caminho}: bloqueada (429) em {self.tentativas} tentativas")
 
     # ------------------------------------------------------------------ público
 
@@ -297,3 +364,28 @@ def _texto_do_erro(retorno: dict) -> str:
         if partes:
             return "; ".join(partes)
     return str(retorno.get("erro") or "erro sem descrição")
+
+
+def _conferir_baixa(resposta: Any) -> None:
+    """Sucesso = retorno OK e todos os registros OK; qualquer outra coisa é erro."""
+    retorno = resposta.get("retorno") if isinstance(resposta, dict) else None
+    if not isinstance(retorno, dict):
+        raise TinyConexaoPerdida("baixa: resposta sem `retorno`: resultado desconhecido")
+
+    registros = [x.get("registro") or {} for x in (retorno.get("registros") or [])
+                 if isinstance(x, dict)]
+    erros = []
+    if retorno.get("status") != "OK":
+        erros.append((str(retorno.get("codigo_erro") or ""), _texto_do_erro(retorno)))
+    for reg in registros:
+        if reg.get("status") != "OK":
+            erros.append((str(reg.get("codigo_erro") or ""), _texto_do_erro(reg)))
+    if not erros and not registros:
+        erros.append(("", "resposta sem registros"))
+    if not erros:
+        return
+
+    texto = "; ".join(t for _, t in erros)
+    if "já foi paga" in texto.lower():
+        raise TinyJaPago(texto, "31")
+    raise TinyAPIError(texto, erros[0][0] or None)
