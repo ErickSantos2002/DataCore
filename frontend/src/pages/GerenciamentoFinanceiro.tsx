@@ -17,6 +17,7 @@ import AbaCustos from "./financeiro/AbaCustos";
 import AbaMeta from "./financeiro/AbaMeta";
 import AbaNotasEntrada from "./financeiro/AbaNotasEntrada";
 import { AbaBalancete } from "./financeiro/AbaBalancete";
+import AbaResultado from "./financeiro/AbaResultado";
 import { AbaVisaoGeral } from "./financeiro/AbaVisaoGeral";
 import {
   ANOS,
@@ -50,6 +51,8 @@ const ABAS = [
   { valor: "visao-geral", rotulo: "Visão Geral", usa: ["faturamento"] },
   // O Balancete lê do gold (`/financeiro/balancete`) e busca o próprio dado.
   { valor: "balancete", rotulo: "Balancete", usa: [] },
+  // O Resultado (DRE e margem por linha, só diretoria) lê `/financeiro/resultado`.
+  { valor: "resultado", rotulo: "Resultado", usa: [] },
   { valor: "centro-de-custo", rotulo: "Centro de Custo", usa: [] },
   // A Meta recebe daqui o faturamento do ano anterior.
   { valor: "meta", rotulo: "Meta", usa: ["faturamento"] },
@@ -136,6 +139,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
   const [anosAtivos, setAnosAtivos] = useState<Set<Ano>>(new Set(ANOS));
   const [tipo, setTipo] = useState<TipoDeReceita>("combinado");
   const [anoBalancete, setAnoBalancete] = useState<number>(2026);
+  const [anoResultado, setAnoResultado] = useState<number>(2026);
   const [anoCentro, setAnoCentro] = useState(2025);
 
   /**
@@ -267,6 +271,10 @@ const GerenciamentoFinanceiro: React.FC = () => {
 
         <TabsContent value="balancete">
           <AbaBalancete ano={anoBalancete} onAno={setAnoBalancete} />
+        </TabsContent>
+
+        <TabsContent value="resultado">
+          <AbaResultado ano={anoResultado} onAno={setAnoResultado} />
         </TabsContent>
 
         <TabsContent value="centro-de-custo">

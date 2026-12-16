@@ -158,6 +158,10 @@ vi.mock("./financeiro/AbaCustos", () => ({
   default: () => <p>custos e dívida</p>,
 }));
 
+vi.mock("./financeiro/AbaResultado", () => ({
+  default: ({ ano }: { ano: number }) => <p>resultado · ano {ano}</p>,
+}));
+
 vi.mock("./financeiro/AbaNotasEntrada", () => ({
   default: () => <p>notas de entrada</p>,
 }));
@@ -530,6 +534,29 @@ describe("Financeiro — carregando, aba por aba", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("a aba Resultado abre na hora, sem esperar faturamento nem contas a pagar", () => {
+    estadoFaturamento.carregando = true;
+    estadoPagar.carregando = true;
+    renderizar("/financeiro?aba=resultado");
+
+    expect(screen.getByText("resultado · ano 2026")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Resultado" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      screen.queryByText(/Carregando dados financeiros/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a barra tem Resultado logo depois de Balancete", () => {
+    baseFechada();
+    renderizar();
+
+    const nomes = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(nomes.indexOf("Resultado")).toBe(nomes.indexOf("Balancete") + 1);
+  });
 
   it("o Balancete abre mesmo com as contas a pagar e o faturamento carregando", () => {
     // Ele busca o próprio dado: nem a lista de contas a pagar (que a página
