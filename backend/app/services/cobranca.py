@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.core.inadimplencia import (
     FUSO_DA_EMPRESA,
     SQL_BASE,
-    filiais_da_empresa,
     params_base,
     valores_da_empresa,
 )
@@ -39,7 +38,8 @@ class Promessa(BaseModel):
 class NovoEvento(BaseModel):
     ocorrido_em: datetime
     canal: Optional[str] = None
-    filial_cnpj: Optional[str] = None
+    # `filial_cnpj` saiu: a empresa já é o CNPJ. O pydantic ignora campo a mais, então o
+    # cliente antigo que ainda o manda (HS.OS) segue funcionando, sem o campo gravado.
     status_novo: Optional[str] = None
     promessa: Optional[Promessa] = None
     anotacao: Optional[str] = None
@@ -63,15 +63,15 @@ def _evento(db, ciclo_id, *, por, tipo, ocorrido_em=None, valor=None, **campos) 
     """Grava o evento e devolve o id dele (a tela precisa do id para mandar os anexos)."""
     return db.execute(text("""
         INSERT INTO tiny.cobranca_eventos
-            (ciclo_id, ocorrido_em, registrado_por, tipo, canal, filial_cnpj, status_anterior,
+            (ciclo_id, ocorrido_em, registrado_por, tipo, canal, status_anterior,
              status_novo, promessa_data, promessa_valor, promessa_condicoes, anotacao,
              valor_inadimplente)
-        VALUES (:ciclo, :quando, :por, :tipo, :canal, :filial, :antes, :novo, :pd, :pv, :pc,
+        VALUES (:ciclo, :quando, :por, :tipo, :canal, :antes, :novo, :pd, :pv, :pc,
                 :anotacao, :valor)
         RETURNING id
     """), {
         "ciclo": ciclo_id, "quando": ocorrido_em or datetime.now(timezone.utc), "por": por,
-        "tipo": tipo, "canal": campos.get("canal"), "filial": campos.get("filial_cnpj"),
+        "tipo": tipo, "canal": campos.get("canal"),
         "antes": campos.get("status_anterior"), "novo": campos.get("status_novo"),
         "pd": campos.get("promessa_data"), "pv": campos.get("promessa_valor"),
         "pc": campos.get("promessa_condicoes"), "anotacao": campos.get("anotacao"),
@@ -141,6 +141,8 @@ def sincronizar(db: Session, hoje: date) -> dict:
     quebradas = db.execute(text("""
         SELECT id, empresa, promessa_data, promessa_valor FROM tiny.cobranca_ciclos
         WHERE encerrado_em IS NULL AND status = 'promessa' AND promessa_data < CAST(:hoje AS date)
+          -- ciclo pela raiz (chave antiga) é da migração 025, como na fase dos quitados
+          AND length(empresa) <> 8
     """), p).mappings().all()
     for c in quebradas:
         valores = valores_da_empresa(db, hoje, c["empresa"]) or {}
@@ -186,9 +188,6 @@ def registrar_evento(db: Session, hoje: date, empresa: str, dados: NovoEvento, u
         raise ErroDeCobranca("A data prometida já passou.")
     if dados.ocorrido_em > datetime.now(timezone.utc) + timedelta(minutes=5):
         raise ErroDeCobranca("A data do contato está no futuro.")
-    filial = "".join(c for c in (dados.filial_cnpj or "") if c.isdigit()) or None
-    if filial is not None and filial not in filiais_da_empresa(db, empresa):
-        raise ErroDeCobranca("Este CNPJ não é filial desta empresa.")
 
     if ciclo is None:
         id_ciclo = _abrir_ciclo(db, empresa, novo or "em_contato", usuario)
@@ -226,7 +225,7 @@ def registrar_evento(db: Session, hoje: date, empresa: str, dados: NovoEvento, u
         "pc": promessa.condicoes if promessa else (ciclo["promessa_condicoes"] if manter_promessa else None),
     })
     return _evento(db, id_ciclo, por=usuario, tipo="contato" if dados.canal else "status",
-                   ocorrido_em=dados.ocorrido_em, canal=dados.canal, filial_cnpj=filial,
+                   ocorrido_em=dados.ocorrido_em, canal=dados.canal,
                    status_anterior=anterior if novo else None, status_novo=novo,
                    promessa_data=promessa.data if promessa else None,
                    promessa_valor=promessa.valor if promessa else None,

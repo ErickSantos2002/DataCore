@@ -97,6 +97,19 @@ def test_sincronizar_nao_fecha_ciclo_de_raiz(db, contas, engine):
     assert _ciclos(db)[0] == ("11222333", "em_contato", False)
 
 
+def test_sincronizar_nao_quebra_promessa_de_ciclo_de_raiz(db, contas, engine):
+    from app.services.cobranca import sincronizar
+
+    contas(doc="11.222.333/0001-81", venceu_ha=40)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO tiny.cobranca_ciclos (empresa, status, promessa_data, aberto_por)"
+                          " VALUES ('11222333', 'promessa', CURRENT_DATE - 3, 'teste')"))
+    assert sincronizar(db, HOJE)["quebradas"] == 0
+    assert _ciclos(db)[0] == ("11222333", "promessa", False)
+    assert db.execute(text("SELECT count(*) FROM tiny.cobranca_eventos ev JOIN tiny.cobranca_ciclos c"
+                           " ON c.id = ev.ciclo_id WHERE c.empresa = '11222333'")).scalar() == 0
+
+
 def test_quebra_promessa_vencida_uma_vez_so(db, contas):
     from app.services.cobranca import NovoEvento, Promessa, registrar_evento, sincronizar
 
@@ -151,7 +164,6 @@ def test_contato_tira_de_sem_contato_e_atualiza_ultimo_contato(db, contas):
     ({"canal": "telefone", "promessa": {"data": "2999-01-01"}}, "Promessa de pagamento"),
     ({"canal": "pombo"}, "canal"),
     ({}, "canal ou um status"),
-    ({"canal": "telefone", "filial_cnpj": "22222222000122"}, "filial"),
     ({"canal": "telefone", "ocorrido_em": "2999-01-01T00:00:00Z"}, "futuro"),
     ({"canal": "telefone", "anotacao": "x" * 4001}, "4.000"),
 ])

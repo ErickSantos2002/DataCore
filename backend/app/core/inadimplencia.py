@@ -141,7 +141,7 @@ def params_do_recorte(hoje: date, *, status: Optional[List[str]] = None, faixa: 
     return p
 
 
-# A chave da empresa: raiz do CNPJ (8 dígitos), CPF inteiro, ou o nome normalizado.
+# A chave da empresa: CNPJ inteiro (14 dígitos), CPF inteiro (11), ou o nome normalizado.
 # `CAST` e nunca o cast com dois-pontos — ver o aviso em `contas_agregado._clausulas`.
 SQL_BASE = """
 WITH banco AS (
@@ -460,7 +460,7 @@ SQL_LISTA = f"""
            OR lower(e.nome) LIKE '%' || lower(CAST(:busca AS text)) || '%'
            -- só dígitos (com pontuação) e exatamente 8: é a raiz (o clique no grupo), por prefixo
            OR (CAST(:busca_raiz AS text) IS NOT NULL
-               AND EXISTS (SELECT 1 FROM t WHERE t.empresa = e.empresa
+               AND EXISTS (SELECT 1 FROM t WHERE t.empresa = e.empresa AND length(t.doc) = 14
                    AND t.doc LIKE CAST(:busca_raiz AS text) || '%'))
            OR (CAST(:busca_raiz AS text) IS NULL
                AND length(regexp_replace(CAST(:busca AS text), '[^0-9]', '', 'g')) >= 3
@@ -513,13 +513,6 @@ def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status:
 
 # ─────────────────────────────────────────────────────────────── detalhe
 
-class Filial(BaseModel):
-    cnpj: str
-    nome: str
-    titulos: int
-    valor_vencido: float
-
-
 class Ciclo(BaseModel):
     id: int
     status: str
@@ -530,6 +523,8 @@ class Ciclo(BaseModel):
     aberto_por: str
     encerrado_em: Optional[datetime]
     ultimo_contato_em: Optional[datetime]
+    #: ciclo da raiz do CNPJ, de antes da cobrança passar a ser por CNPJ
+    do_grupo: bool = False
 
 
 class AnexoDoEvento(BaseModel):
@@ -558,12 +553,18 @@ class Evento(BaseModel):
     anotacao: Optional[str]
     valor_inadimplente: Optional[float]
     anexos: List[AnexoDoEvento] = []
+    #: evento de um ciclo da raiz do CNPJ, de antes da cobrança passar a ser por CNPJ
+    do_grupo: bool = False
 
 
 class DetalheDaEmpresa(BaseModel):
     empresa: str
     nome: str
     documento: Optional[str]
+    #: raiz do CNPJ (8 dígitos); nulo para CPF e sem documento
+    grupo: Optional[str]
+    #: quantos CNPJs da mesma raiz estão devendo, ele incluído (1 sem grupo)
+    cnpjs_no_grupo: int
     valor_devido: float
     valor_inadimplente: float
     maior_atraso: int
@@ -572,7 +573,8 @@ class DetalheDaEmpresa(BaseModel):
     observacao: Optional[str]
     observacao_por: Optional[str]
     observacao_em: Optional[datetime]
-    filiais: List[Filial]
+    #: a observação mostrada é a da raiz (o CNPJ não tem a própria)
+    observacao_do_grupo: bool
     ciclo: Optional[Ciclo]
     ciclos_anteriores: List[Ciclo]
     eventos: List[Evento]
@@ -586,44 +588,42 @@ def valores_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[dict]:
     return dict(linha) if linha else None
 
 
-def filiais_da_empresa(db: Session, empresa: str) -> set:
-    linhas = db.execute(
-        text(SQL_BASE + "SELECT DISTINCT doc FROM t WHERE empresa = :empresa AND doc <> ''"),
-        {**params_base(hoje_na_empresa()), "empresa": empresa},
-    ).scalars()
-    return set(linhas)
+def grupo_da_empresa(empresa: str) -> Optional[str]:
+    """A raiz do CNPJ (8 dígitos); CPF e sem documento não têm grupo."""
+    return empresa[:8] if len(empresa) == 14 and empresa.isdigit() else None
 
 
 def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[DetalheDaEmpresa]:
-    p = {**params_base(hoje), "empresa": empresa}
+    grupo = grupo_da_empresa(empresa)
+    # `:grupo` nulo (CPF, sem documento) não casa nada: `c.empresa = NULL` nunca é verdade.
+    # Os ciclos e eventos do grupo são os da chave antiga (a raiz), de antes da migração 025.
+    p = {**params_base(hoje), "empresa": empresa, "grupo": grupo}
     valores = valores_da_empresa(db, hoje, empresa)
     ciclos = [Ciclo(**dict(c)) for c in db.execute(text(
         "SELECT id, status, promessa_data, promessa_valor, promessa_condicoes, aberto_em,"
-        " aberto_por, encerrado_em, ultimo_contato_em"
-        " FROM tiny.cobranca_ciclos WHERE empresa = :empresa ORDER BY aberto_em DESC"
+        " aberto_por, encerrado_em, ultimo_contato_em, empresa <> :empresa AS do_grupo"
+        " FROM tiny.cobranca_ciclos"
+        " WHERE empresa = :empresa OR empresa = CAST(:grupo AS text) ORDER BY aberto_em DESC"
     ), p).mappings()]
-    if valores is None and not any(c.encerrado_em is None for c in ciclos):
+    aberto = next((c for c in ciclos if c.encerrado_em is None and not c.do_grupo), None)
+    if valores is None and aberto is None:
         return None
 
-    filiais = [Filial(cnpj=f["doc"], nome=f["nome"] or "", titulos=f["titulos"],
-                      valor_vencido=float(f["valor"])) for f in db.execute(text(SQL_BASE + """
-        SELECT doc, (array_agg(NULLIF(trim(cliente_nome), '') ORDER BY emissao DESC, id DESC)
-                    FILTER (WHERE NULLIF(trim(cliente_nome), '') IS NOT NULL))[1] AS nome,
-               count(*) AS titulos, COALESCE(sum(saldo), 0) AS valor
-        FROM t WHERE empresa = :empresa AND atraso > 0
-        GROUP BY doc ORDER BY valor DESC, doc
-    """), p).mappings()]
     contato = db.execute(text(SQL_BASE + """
         SELECT cliente_fone, cliente_email FROM t WHERE empresa = :empresa
         ORDER BY emissao DESC, id DESC LIMIT 1
     """), p).mappings().first() or {}
+    # a observação do CNPJ vence; sem ela, vale a da raiz (gravar grava sempre no CNPJ)
     obs = db.execute(text(
-        "SELECT observacao, alterado_por, alterado_em FROM tiny.cobranca_empresas WHERE empresa = :empresa"
+        "SELECT observacao, alterado_por, alterado_em, empresa <> :empresa AS do_grupo"
+        " FROM tiny.cobranca_empresas"
+        " WHERE empresa = :empresa OR empresa = CAST(:grupo AS text)"
+        " ORDER BY empresa = :empresa DESC LIMIT 1"
     ), p).mappings().first() or {}
     eventos = [Evento(**dict(e)) for e in db.execute(text("""
-        SELECT ev.* FROM tiny.cobranca_eventos ev
+        SELECT ev.*, c.empresa <> :empresa AS do_grupo FROM tiny.cobranca_eventos ev
         JOIN tiny.cobranca_ciclos c ON c.id = ev.ciclo_id
-        WHERE c.empresa = :empresa
+        WHERE c.empresa = :empresa OR c.empresa = CAST(:grupo AS text)
         ORDER BY ev.ocorrido_em DESC, ev.id DESC
     """), p).mappings()]
     # Os anexos de todos os eventos numa consulta só; apagado não aparece. Sem a tabela (backend
@@ -636,7 +636,7 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
         FROM tiny.cobranca_anexos a
         JOIN tiny.cobranca_eventos ev ON ev.id = a.evento_id
         JOIN tiny.cobranca_ciclos c ON c.id = ev.ciclo_id
-        WHERE c.empresa = :empresa AND a.apagado_em IS NULL
+        WHERE (c.empresa = :empresa OR c.empresa = CAST(:grupo AS text)) AND a.apagado_em IS NULL
         ORDER BY a.enviado_em, a.id
     """), p).mappings():
         dados = dict(a)
@@ -650,17 +650,26 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
         v["nome"] = db.execute(text(SQL_BASE + """
             SELECT cliente_nome FROM t WHERE empresa = :empresa ORDER BY emissao DESC, id DESC LIMIT 1
         """), p).scalar() or empresa
-    aberto = next((c for c in ciclos if c.encerrado_em is None), None)
+    if valores is not None:
+        cnpjs_no_grupo = valores["cnpjs_no_grupo"]
+    elif grupo is not None:
+        # sem vencido (só o ciclo aberto): conta os outros CNPJs da raiz que estão devendo
+        cnpjs_no_grupo = db.execute(text(SQL_BASE + "SELECT count(*) FROM empresas WHERE grupo = :grupo"),
+                                    p).scalar_one()
+    else:
+        cnpjs_no_grupo = 1
     return DetalheDaEmpresa(
         empresa=empresa, nome=v["nome"],
         documento=documento_exibido(empresa),
+        grupo=grupo, cnpjs_no_grupo=cnpjs_no_grupo,
         valor_devido=float(v["valor_vencido"]), valor_inadimplente=float(v["valor_inadimplente"]),
         maior_atraso=v["maior_atraso"],
         telefone=contato.get("cliente_fone"), email=contato.get("cliente_email"),
         observacao=obs.get("observacao"), observacao_por=obs.get("alterado_por"),
-        observacao_em=obs.get("alterado_em"),
-        filiais=filiais, ciclo=aberto,
-        ciclos_anteriores=[c for c in ciclos if c.encerrado_em is not None],
+        observacao_em=obs.get("alterado_em"), observacao_do_grupo=bool(obs.get("do_grupo")),
+        ciclo=aberto,
+        # o ciclo da raiz ainda aberto (antes da migração 025) também vai para cá: não é deste CNPJ
+        ciclos_anteriores=[c for c in ciclos if c is not aberto],
         eventos=eventos,
     )
 

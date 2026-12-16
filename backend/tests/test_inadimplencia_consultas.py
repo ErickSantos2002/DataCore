@@ -148,11 +148,13 @@ def test_busca_8_digitos_e_prefixo(db, contas):
     contas(nome="Alfa - B", doc="11.222.333/0002-62", venceu_ha=40)
     # contém 11222333 no meio, não no começo
     contas(nome="Delta", doc="99.112.223/3300-01", venceu_ha=40)
+    # CPF cujos 8 primeiros dígitos são a raiz: não é do grupo
+    contas(nome="Pessoa", doc="112.223.330-01", venceu_ha=40)
     assert {e.empresa for e in _pagina(db, busca="11222333").itens} == {"11222333000181", "11222333000262"}
     assert {e.empresa for e in _pagina(db, busca="11.222.333").itens} == {"11222333000181", "11222333000262"}
     # outro tamanho segue procurando dentro do documento
     assert {e.empresa for e in _pagina(db, busca="122233").itens} == {
-        "11222333000181", "11222333000262", "99112223330001"}
+        "11222333000181", "11222333000262", "99112223330001", "11222333001"}
 
 
 def test_busca_acha_pela_grafia_antiga_do_nome(db, contas):
@@ -289,7 +291,8 @@ def test_detalhe(db, contas):
     d = detalhe_da_empresa(db, HOJE, "11111111000111")
     assert d.valor_devido == 300
     assert d.documento == "11.111.111/0001-11"
-    assert [f.cnpj for f in d.filiais] == ["11111111000111"]
+    assert d.grupo == "11111111" and d.cnpjs_no_grupo == 2  # a outra filial também deve
+    assert not hasattr(d, "filiais")
     assert d.telefone == "(11) 0000-0000"
     assert d.ciclo is None and d.eventos == []
     assert detalhe_da_empresa(db, HOJE, "99999999") is None
@@ -302,7 +305,6 @@ def test_detalhe_com_filial_sem_nome_nao_quebra(db, engine, contas):
     with engine.begin() as conn:
         conn.execute(text("UPDATE tiny.contas_receber SET cliente_nome = '' WHERE id = :i"), {"i": sem_nome})
     d = detalhe_da_empresa(db, HOJE, "11111111000222")
-    assert {f.cnpj: f.nome for f in d.filiais} == {"11111111000222": ""}
     assert d.nome == "11111111000222"
 
 

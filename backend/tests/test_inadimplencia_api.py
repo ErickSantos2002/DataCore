@@ -264,3 +264,91 @@ def test_puxar_baixas_papel(client, comum, fila):
 def test_puxar_baixas_fora_do_alcance_do_agente():
     from app.core.security import ROTAS_DO_AGENTE
     assert URL_PUXAR not in ROTAS_DO_AGENTE
+
+
+# ───────────────────────────────────── histórico do grupo (inadimplência por CNPJ)
+
+def _ciclo_e_evento(engine, empresa, *, status="em_contato", encerrado=False, anotacao="x"):
+    with engine.begin() as conn:
+        ciclo = conn.execute(text(
+            "INSERT INTO tiny.cobranca_ciclos (empresa, status, aberto_por, encerrado_em)"
+            " VALUES (:e, :s, 'teste', CASE WHEN :enc THEN now() END) RETURNING id"
+        ), {"e": empresa, "s": status, "enc": encerrado}).scalar_one()
+        conn.execute(text(
+            "INSERT INTO tiny.cobranca_eventos (ciclo_id, ocorrido_em, registrado_por, tipo, canal, anotacao)"
+            " VALUES (:c, now(), 'teste', 'contato', 'telefone', :a)"
+        ), {"c": ciclo, "a": anotacao})
+    return ciclo
+
+
+def _observacao(engine, empresa, texto):
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO tiny.cobranca_empresas (empresa, observacao, alterado_por)"
+                          " VALUES (:e, :t, 'teste')"), {"e": empresa, "t": texto})
+
+
+def test_detalhe_traz_historico_do_grupo(client, financeiro, contas, engine):
+    contas(nome="Alfa - A", doc="11.222.333/0001-81", venceu_ha=40)
+    contas(nome="Alfa - B", doc="11.222.333/0002-62", venceu_ha=40)
+    grupo = _ciclo_e_evento(engine, "11222333", status="migrado", encerrado=True, anotacao="do grupo")
+    proprio = _ciclo_e_evento(engine, "11222333000181", anotacao="do CNPJ")
+    _ciclo_e_evento(engine, "11222333000262", anotacao="da outra filial")
+    d = client.get("/inadimplencia/empresas/11222333000181", headers=financeiro.headers).json()
+    assert d["grupo"] == "11222333" and d["cnpjs_no_grupo"] == 2
+    assert "filiais" not in d
+    assert {e["anotacao"]: e["do_grupo"] for e in d["eventos"]} == {"do grupo": True, "do CNPJ": False}
+    assert d["ciclo"]["id"] == proprio and d["ciclo"]["do_grupo"] is False
+    assert [(c["id"], c["do_grupo"]) for c in d["ciclos_anteriores"]] == [(grupo, True)]
+
+
+def test_observacao_do_grupo_quando_nao_ha_propria(client, financeiro, contas, engine):
+    contas(doc="11.222.333/0001-81", venceu_ha=40)
+    _observacao(engine, "11222333", "Do grupo: só boleto")
+    d = client.get("/inadimplencia/empresas/11222333000181", headers=financeiro.headers).json()
+    assert d["observacao"] == "Do grupo: só boleto" and d["observacao_do_grupo"] is True
+
+
+def test_observacao_propria_vence_a_do_grupo(client, financeiro, contas, engine):
+    contas(doc="11.222.333/0001-81", venceu_ha=40)
+    _observacao(engine, "11222333", "Do grupo")
+    _observacao(engine, "11222333000181", "Do CNPJ")
+    d = client.get("/inadimplencia/empresas/11222333000181", headers=financeiro.headers).json()
+    assert d["observacao"] == "Do CNPJ" and d["observacao_do_grupo"] is False
+    # gravar vale sempre o CNPJ inteiro; a do grupo fica como está
+    r = client.put("/inadimplencia/empresas/11222333000181/observacao", json={"texto": "Nova"},
+                   headers=financeiro.headers).json()
+    assert r["observacao"] == "Nova" and r["observacao_do_grupo"] is False
+    with engine.connect() as conn:
+        assert dict(conn.execute(text("SELECT empresa, observacao FROM tiny.cobranca_empresas")).all()) == {
+            "11222333": "Do grupo", "11222333000181": "Nova"}
+
+
+def test_gravar_observacao_com_a_do_grupo_grava_no_cnpj(client, financeiro, contas, engine):
+    contas(doc="11.222.333/0001-81", venceu_ha=40)
+    _observacao(engine, "11222333", "Do grupo")
+    r = client.put("/inadimplencia/empresas/11222333000181/observacao", json={"texto": "Minha"},
+                   headers=financeiro.headers).json()
+    assert r["observacao"] == "Minha" and r["observacao_do_grupo"] is False
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT observacao FROM tiny.cobranca_empresas"
+                                 " WHERE empresa = '11222333000181'")).scalar() == "Minha"
+
+
+def test_cpf_nao_procura_grupo(client, financeiro, contas, engine):
+    contas(nome="Pessoa", doc="112.223.330-01", venceu_ha=40)
+    _ciclo_e_evento(engine, "11222333", status="migrado", encerrado=True, anotacao="do grupo")
+    _observacao(engine, "11222333", "Do grupo")
+    d = client.get("/inadimplencia/empresas/11222333001", headers=financeiro.headers).json()
+    assert d["grupo"] is None and d["cnpjs_no_grupo"] == 1
+    assert d["eventos"] == [] and d["ciclos_anteriores"] == []
+    assert d["observacao"] is None and d["observacao_do_grupo"] is False
+
+
+def test_registrar_contato_sem_filial(client, financeiro, contas, engine):
+    contas(doc="11.222.333/0001-81", venceu_ha=40)
+    # cliente antigo (HS.OS) ainda manda o campo: a API ignora, sem 422
+    r = client.post("/inadimplencia/empresas/11222333000181/eventos", headers=financeiro.headers,
+                    json=_contato(filial_cnpj="11222333000262"))
+    assert r.status_code == 200, r.text
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT filial_cnpj FROM tiny.cobranca_eventos")).one() == (None,)
