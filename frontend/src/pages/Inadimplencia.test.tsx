@@ -568,6 +568,47 @@ describe("Inadimplência — modal da empresa", () => {
     expect(within(modal).getByText("Só boleto por e-mail")).toBeInTheDocument();
   });
 
+  it("editar a observação do grupo avisa e abre com o texto do grupo; salvar manda o texto novo", async () => {
+    falso.atual!.estado.detalhes = { "11111111": { ...DETALHE, observacao_do_grupo: true } };
+    const modal = await abrir();
+    fireEvent.click(within(modal).getByRole("button", { name: "Editar observação" }));
+    expect(within(modal).getByText(/Esta observação é do grupo\. Ao salvar, este CNPJ passa a ter a própria/)).toBeInTheDocument();
+    const campo = within(modal).getByLabelText("Observação");
+    expect(campo).toHaveValue("Só boleto por e-mail");
+    fireEvent.change(campo, { target: { value: "Só deste CNPJ" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Salvar observação" }));
+    await assentar();
+    expect(falso.atual!.estado.observacoes).toEqual([{ empresa: "11111111", texto: "Só deste CNPJ" }]);
+    expect(within(modal).getByText("Só deste CNPJ")).toBeInTheDocument();
+    expect(within(modal).queryByText(/Observação do grupo/)).toBeNull();
+  });
+
+  it("apagar a observação própria volta à do grupo, sem erro, e reabrir o editor traz o texto atual", async () => {
+    falso.atual!.estado.detalhes = { "11111111": { ...DETALHE, observacao: "Própria" } };
+    falso.atual!.estado.observacaoDoGrupoAoLimpar = "Texto do grupo";
+    const modal = await abrir();
+    fireEvent.click(within(modal).getByRole("button", { name: "Editar observação" }));
+    fireEvent.change(within(modal).getByLabelText("Observação"), { target: { value: "" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Salvar observação" }));
+    await assentar();
+    expect(falso.atual!.estado.observacoes).toEqual([{ empresa: "11111111", texto: "" }]);
+    expect(within(modal).getByText("Texto do grupo")).toBeInTheDocument();
+    expect(within(modal).getByText(/Observação do grupo/)).toBeInTheDocument();
+    expect(within(modal).queryByText("Não foi possível gravar. Tente de novo.")).toBeNull();
+    fireEvent.click(within(modal).getByRole("button", { name: "Editar observação" }));
+    expect(within(modal).getByLabelText("Observação")).toHaveValue("Texto do grupo");
+  });
+
+  it("anexo de evento do grupo aparece na linha do tempo", async () => {
+    const anexo = { id: 7, nome_original: "foto.png", tipo: "image/png" as const, tamanho: 10, enviado_por: "ana", enviado_em: "2026-10-01T10:00:00Z" };
+    falso.atual!.estado.detalhes = { "11111111": { ...DETALHE,
+      eventos: [{ ...DETALHE.eventos[0], anotacao: "Do grupo", do_grupo: true, anexos: [anexo] }, DETALHE.eventos[1]] } };
+    const modal = await abrir();
+    fireEvent.click(within(modal).getByRole("tab", { name: "Cobrança" }));
+    await assentar(); await assentar();
+    expect(within(modal).getByRole("img", { name: "foto.png" })).toBeInTheDocument();
+  });
+
   it("formulário de contato sem o campo Filial", async () => {
     const modal = await abrir();
     fireEvent.click(within(modal).getByRole("button", { name: "Registrar contato" }));

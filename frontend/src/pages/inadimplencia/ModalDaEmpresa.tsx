@@ -102,6 +102,11 @@ function Observacao({ detalhe, onGravou, onErro }: {
   if (editando) {
     return (
       <div className="flex flex-col gap-2">
+        {detalhe.observacao_do_grupo ? (
+          <p className="text-xs text-conteudo-muted">
+            Esta observação é do grupo. Ao salvar, este CNPJ passa a ter a própria. Para voltar à do grupo, apague o texto e salve.
+          </p>
+        ) : null}
         <Textarea label="Observação" value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} maxLength={4000} />
         <div className="flex gap-2">
           <Button onClick={salvar} disabled={gravando}>Salvar observação</Button>
@@ -118,7 +123,7 @@ function Observacao({ detalhe, onGravou, onErro }: {
         ) : null}
         <p className="whitespace-pre-wrap text-sm">{detalhe.observacao || <span className="text-conteudo-muted">Sem observação.</span>}</p>
       </div>
-      <Button variant="ghost" size="sm" onClick={() => setEditando(true)} aria-label="Editar observação">Editar</Button>
+      <Button variant="ghost" size="sm" onClick={() => { setTexto(detalhe.observacao ?? ""); setEditando(true); }} aria-label="Editar observação">Editar</Button>
     </div>
   );
 }

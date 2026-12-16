@@ -33,6 +33,8 @@ export function criarServidorDeInadimplencia() {
     eventos: [] as { empresa: string; dados: NovoEvento }[],
     observacoes: [] as { empresa: string; texto: string }[],
     erroDeGravacao: null as string | null,
+    /** Se definido, apagar a observação devolve esta (a do grupo, herdada), marcada como do grupo. */
+    observacaoDoGrupoAoLimpar: null as string | null,
     /** O id que o registro de contato devolve como `evento_id`. */
     proximoEventoId: 99,
     anexosEnviados: [] as { eventoId: number; arquivos: File[] }[],
@@ -103,7 +105,10 @@ export function criarServidorDeInadimplencia() {
     gravarObservacao: (empresa: string, texto: string) => {
       if (estado.erroDeGravacao) return recusar();
       estado.observacoes.push({ empresa, texto });
-      return Promise.resolve({ ...estado.detalhes[empresa], observacao: texto || null });
+      if (!texto && estado.observacaoDoGrupoAoLimpar) {
+        return Promise.resolve({ ...estado.detalhes[empresa], observacao: estado.observacaoDoGrupoAoLimpar, observacao_do_grupo: true });
+      }
+      return Promise.resolve({ ...estado.detalhes[empresa], observacao: texto || null, observacao_do_grupo: false });
     },
   };
   return { estado, servico };
