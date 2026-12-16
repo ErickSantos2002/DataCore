@@ -109,6 +109,17 @@ SELECT banco, atualizado_na_pluggy AS atualizado_em
 """)
 
 
+def rodada_do_gold(db: Session) -> Optional[datetime]:
+    """A rodada do dado que a lista mostra: a do gold inteiro (sem o filtro da rota).
+
+    A conciliação roda antes do dbt, então a rodada mais nova pode ainda não estar no gold.
+    Gold vazio ("nada para lançar"): cai para a última rodada da conciliação.
+    """
+    return db.execute(text(
+        "SELECT coalesce((SELECT max(conciliacao_rodada_em) FROM gold.banco_sem_tiny),"
+        " (SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas))")).scalar()
+
+
 def lancar_no_tiny(db: Session, *, prioridades: list[str], semana: Optional[date]) -> LancarNoTiny:
     linhas = db.execute(SQL_LISTA, {
         **parametros_da_lista(), "prioridades": list(prioridades), "semana": semana,
@@ -135,12 +146,7 @@ def lancar_no_tiny(db: Session, *, prioridades: list[str], semana: Optional[date
         totais.append(TotalDaPrioridade(prioridade=p, quantidade=len(da_prioridade),
                                         valor=round(sum(s.valor for s in da_prioridade), 2)))
 
-    # A rodada do dado que a lista mostra: a do gold inteiro (sem o filtro da rota). A
-    # conciliação roda antes do dbt, então a rodada mais nova pode ainda não estar no gold.
-    # Gold vazio ("nada para lançar"): cai para a última rodada da conciliação.
-    rodada_em = db.execute(text(
-        "SELECT coalesce((SELECT max(conciliacao_rodada_em) FROM gold.banco_sem_tiny),"
-        " (SELECT max(iniciada_em) FROM operacao.conciliacao_rodadas))")).scalar()
+    rodada_em = rodada_do_gold(db)
     parados = db.execute(SQL_BANCOS_PARADOS, {"dias": DIAS_BANCO_PARADO}).mappings().all()
     return LancarNoTiny(lancar=lancar, talvez_lancadas=talvez, totais=totais,
                         conciliacao_rodada_em=rodada_em,

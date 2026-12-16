@@ -159,6 +159,7 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     "/contas_receber/resumo": PAPEIS_FINANCEIRO, "/contas_receber/pagina": PAPEIS_FINANCEIRO,
     "/contas_pagar/resumo": PAPEIS_FINANCEIRO, "/contas_pagar/pagina": PAPEIS_FINANCEIRO,
     "/contas_pagar/lancar-no-tiny": PAPEIS_FINANCEIRO,
+    "/contas_receber/recebido-sem-conta": PAPEIS_FINANCEIRO,
     "/inadimplencia/resumo": PAPEIS_FINANCEIRO, "/inadimplencia/empresas": PAPEIS_FINANCEIRO,
     "/inadimplencia/empresas/{empresa}": PAPEIS_FINANCEIRO,
     "/inadimplencia/empresas/{empresa}/titulos": PAPEIS_FINANCEIRO,

@@ -13,6 +13,8 @@ from app.core.contas_agregado import (
     pagina_de_contas,
     resumo_de_contas,
 )
+from app.core.lancar_no_tiny import PRIORIDADES
+from app.core.recebido_sem_conta import RecebidoSemConta, recebido_sem_conta
 from app.core.paginacao import Pagina, limite_query, offset_query, paginar
 
 from app.models.contas_receber import ContasReceber as ContasReceberModel
@@ -183,3 +185,29 @@ def pagina_contas_receber(
         prazo=prazo,
         colunas_extras=["forma_pagamento", "portador", "ocorrencia"],
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Recebido sem conta no Tiny: o que entrou no banco e não tem conta a receber
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@router.get("/recebido-sem-conta", dependencies=[Depends(acesso.FINANCEIRO)], response_model=RecebidoSemConta)
+def recebido_sem_conta_contas_receber(
+    prioridade: List[str] = Query(
+        ["alta", "media"], description="Prioridades (repetível): `alta`, `media`, `baixa`"
+    ),
+    db: Session = Depends(get_db),
+):
+    """Entradas de cliente no banco desde 01/10/2026 sem conta a receber no Tiny.
+
+    As que têm título provável vão em `talvez_lancadas` (conferir antes de lançar).
+    `bancos_parados` avisa banco que a Pluggy não atualiza há mais de 3 dias.
+    """
+    invalidas = [p for p in prioridade if p not in PRIORIDADES]
+    if invalidas:
+        raise HTTPException(
+            status_code=422,
+            detail=f"`prioridade` deve ser uma de: {', '.join(PRIORIDADES)}.",
+        )
+    return recebido_sem_conta(db, prioridades=prioridade)
