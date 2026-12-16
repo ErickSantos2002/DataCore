@@ -18,6 +18,16 @@ job viu e não casou. Exceção deliberada: título aberto entra sempre, por mai
 título `pago` só entra se liquidado a partir de 5 dias antes do primeiro lançamento do
 extrato (`FOLGA_PAGO_DIAS`) — pago antes disso não tem como ter movimento no extrato.
 Sem rodada, as pendências ficam vazias.
+
+Entrada e saída sem título (spec 2026-12-16-entregas-5-10-11-design.md, entrega 5) usam a
+régua da aba Caixa: `gold.banco_sem_tiny` (dbt), que tira só o casamento forte e olha 180
+dias. O JOIN em `mov` mantém o universo da conciliação (itens escolhidos, movimento
+externo). Linha com casamento provável no gold vem marcada (`forca = 'provavel'`, com o
+título provável) e vai para o fim. O item traz o `palpite` do gold (natureza, categoria
+sugerida, prioridade, recorrente e se está na lista "Lançar no Tiny" do Financeiro — a
+condição é a de `app.core.lancar_no_tiny`). Sem o gold, os dois tipos vêm vazios. O
+resumo da diretoria traz `gold_em` (último dbt) e o extra
+`saida_sem_titulo_na_lista_do_financeiro`.
 """
 import re
 from datetime import date, datetime
@@ -25,12 +35,13 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from app.core import security as acesso
 from app.api.endpoints.operacao import PedidoDeAtualizacao
-from app.core import baixa_tiny
+from app.core import baixa_tiny, gold
+from app.core.lancar_no_tiny import CONDICAO_DA_LISTA, parametros_da_lista
 from app.core.nota_citada import CITADAS_SQL
 from app.core.conciliacao_sql import (
     DE_ONDE_MOVIMENTOS, FILTRO_TITULOS_BASE, MOVIMENTO_EXTERNO, documentos_socios,
@@ -102,7 +113,6 @@ _M_NULO = """NULL::text AS m_id, NULL::date AS m_data, NULL::text AS m_banco,
         NULL::text AS m_descricao, NULL::text AS m_contraparte, NULL::numeric AS m_valor"""
 _SEM_CASAMENTO = "NULL::text AS forca, NULL::text AS criterio"
 _SEM_CAS_DO_TITULO = "NOT EXISTS (SELECT 1 FROM cas WHERE cas.lado = tit.lado AND cas.titulo_id = tit.id)"
-_SEM_CAS_DO_MOV = "NOT EXISTS (SELECT 1 FROM cas WHERE cas.transacao_id = mov.transacao_id)"
 
 
 def _casado_aberto(lado: str) -> str:
@@ -117,12 +127,39 @@ def _casado_aberto(lado: str) -> str:
          WHERE tit.lado = '{lado}' AND NOT tit.pago"""
 
 
-def _movimento_sem_titulo(sinal: str) -> str:
+GOLD_SEM_TINY = "gold.banco_sem_tiny"
+
+
+def _sem_titulo_do_gold(lado: str, tabela: str) -> str:
+    """Movimento sem conta firme no Tiny, pela régua do gold. O título provável (se o
+    gold achou um) vem nos campos `t_*`."""
     return f"""
-        SELECT {_T_NULO}, {_M}, {_SEM_CASAMENTO}, NULL::boolean AS vencido,
-               abs(mov.valor_caixa) AS ordem
-          FROM mov
-         WHERE mov.valor_caixa {sinal} 0 AND {_SEM_CAS_DO_MOV}"""
+        SELECT tp.id AS t_id, CASE WHEN tp.id IS NOT NULL THEN '{lado}' END AS t_lado,
+               tp.cliente_nome::text AS t_nome, tp.cliente_cpf_cnpj::text AS t_documento,
+               tp.nro_documento::text AS t_numero, tp.vencimento AS t_vencimento,
+               tp.valor AS t_valor, tp.situacao::text AS t_situacao, {_M},
+               CASE WHEN b.casamento_provavel_titulo_id IS NOT NULL THEN 'provavel' END AS forca,
+               b.casamento_provavel_criterio::text AS criterio,
+               NULL::boolean AS vencido, b.valor AS ordem,
+               b.natureza::text AS b_natureza, b.categoria_sugerida::text AS b_categoria_sugerida,
+               b.categoria_sugerida_peso AS b_categoria_sugerida_peso,
+               b.prioridade::text AS b_prioridade, b.recorrente AS b_recorrente,
+               COALESCE(b.lado = 'pagar' AND {CONDICAO_DA_LISTA}, false) AS b_na_lista
+          FROM {GOLD_SEM_TINY} b
+          JOIN mov ON mov.transacao_id = b.transacao_id
+          LEFT JOIN tiny.{tabela} tp ON tp.id = b.casamento_provavel_titulo_id
+         WHERE b.lado = '{lado}'"""
+
+
+# Gold ausente: o Postgres recusa a consulta que cita tabela inexistente já no parse, então
+# troca-se por uma vazia do mesmo formato.
+_SEM_TITULO_VAZIO = f"""
+        SELECT {_T_NULO}, {_M_NULO}, {_SEM_CASAMENTO}, NULL::boolean AS vencido,
+               NULL::numeric AS ordem, NULL::text AS b_natureza,
+               NULL::text AS b_categoria_sugerida, NULL::numeric AS b_categoria_sugerida_peso,
+               NULL::text AS b_prioridade, NULL::boolean AS b_recorrente,
+               NULL::boolean AS b_na_lista
+         WHERE false"""
 
 
 # Nota sem título: o número da NF-e (ou o RPS da NFS-e) não aparece no `historico` de
@@ -198,8 +235,8 @@ CONSULTAS = {
         UNION ALL
         SELECT * FROM ({_casado_aberto("receber")}) achados""",
     "nota_sem_titulo": _NOTA_SEM_TITULO,
-    "entrada_sem_titulo": _movimento_sem_titulo(">"),
-    "saida_sem_titulo": _movimento_sem_titulo("<"),
+    "entrada_sem_titulo": _sem_titulo_do_gold("receber", "contas_receber"),
+    "saida_sem_titulo": _sem_titulo_do_gold("pagar", "contas_pagar"),
     "baixado_sem_movimento": f"""
         SELECT {_T}, {_M_NULO}, {_SEM_CASAMENTO}, NULL::boolean AS vencido,
                tit.valor AS ordem, tit.liquidacao AS t_liquidacao
@@ -226,16 +263,33 @@ def _ultima_rodada(db):
 
 def _params(rodada) -> dict:
     return {"socios": documentos_socios(), "inicio": rodada["janela_inicio"],
-            "folga_pago": FOLGA_PAGO_DIAS, "hoje": hoje_em_sao_paulo()}
+            "folga_pago": FOLGA_PAGO_DIAS, "hoje": hoje_em_sao_paulo(), **parametros_da_lista()}
+
+
+def _consultas(db) -> dict:
+    """`CONSULTAS`, com os tipos do gold vazios se a tabela não existe (decidido a cada
+    pedido: o dbt pode recriá-la)."""
+    if gold.existe(db, GOLD_SEM_TINY):
+        return CONSULTAS
+    return {**CONSULTAS, **{t: _SEM_TITULO_VAZIO for t in TIPOS_DA_DIRETORIA}}
+
+
+def _texto(sql: str):
+    # a condição da lista do Financeiro usa `IN :naturezas_lista` (expanding)
+    if ":naturezas_lista" in sql:
+        return text(sql).bindparams(bindparam("naturezas_lista", expanding=True))
+    return text(sql)
 
 
 def _contagem(db, sql: str, p: dict, onde: str = "TRUE") -> dict:
-    l = db.execute(text(f"{_BASE} SELECT count(*) AS q, COALESCE(sum(ordem), 0) AS v"
-                        f" FROM ({sql}) x WHERE {onde}"), p).mappings().one()
+    l = db.execute(_texto(f"{_BASE} SELECT count(*) AS q, COALESCE(sum(ordem), 0) AS v"
+                          f" FROM ({sql}) x WHERE {onde}"), p).mappings().one()
     return {"quantidade": l["q"], "valor": float(l["v"])}
 
 
 EXTRAS = ("faturado_nao_recebido_vencido", "nfse_sem_rps")
+# Só a diretoria: quantas saídas sem título estão na lista "Lançar no Tiny" do Financeiro.
+EXTRA_DA_LISTA = "saida_sem_titulo_na_lista_do_financeiro"
 
 
 def _eh_diretoria(usuario) -> bool:
@@ -244,25 +298,32 @@ def _eh_diretoria(usuario) -> bool:
 
 @router.get("/resumo")
 def resumo(usuario=Depends(acesso.FINANCEIRO), db: Session = Depends(get_db)):
-    """Fora da diretoria: `rodada` só com `iniciada_em` e sem os tipos da diretoria."""
+    """Fora da diretoria: `rodada` só com `iniciada_em`, sem os tipos da diretoria, sem o
+    extra da lista do Financeiro e sem `gold_em`."""
     diretoria = _eh_diretoria(usuario)
     tipos = [t for t in TIPOS if diretoria or t not in TIPOS_DA_DIRETORIA]
+    extras = (*EXTRAS, EXTRA_DA_LISTA) if diretoria else EXTRAS
     rodada = _ultima_rodada(db)
     zero = {"quantidade": 0, "valor": 0.0}
     bancos = [l[0] for l in db.execute(text(
         "SELECT DISTINCT banco FROM operacao.itens_escolhidos ORDER BY banco"))]
+    # o gold é montado 3× ao dia: o movimento mais novo que o último build só entra no seguinte
+    do_gold = {"gold_em": gold.dbt_em(db)} if diretoria else {}
     if rodada is None:
-        return {"rodada": None, "bancos": bancos,
-                "pendencias": {t: dict(zero) for t in (*tipos, *EXTRAS)}}
+        return {"rodada": None, "bancos": bancos, **do_gold,
+                "pendencias": {t: dict(zero) for t in (*tipos, *extras)}}
     p = _params(rodada)
-    pendencias = {t: _contagem(db, CONSULTAS[t], p) for t in tipos}
+    consultas = _consultas(db)
+    pendencias = {t: _contagem(db, consultas[t], p) for t in tipos}
     # extra para o card separar vencido de a vencer
     pendencias["faturado_nao_recebido_vencido"] = _contagem(
-        db, CONSULTAS["faturado_nao_recebido"], p, "x.vencido")
+        db, consultas["faturado_nao_recebido"], p, "x.vencido")
     # informativo: NFS-e sem RPS, fora da lista de nota sem título
     pendencias["nfse_sem_rps"] = _contagem(db, _NFSE_SEM_RPS, p)
+    if diretoria:
+        pendencias[EXTRA_DA_LISTA] = _contagem(db, consultas["saida_sem_titulo"], p, "x.b_na_lista")
     rodada = dict(rodada) if diretoria else {"iniciada_em": rodada["iniciada_em"]}
-    return {"rodada": rodada, "bancos": bancos, "pendencias": pendencias}
+    return {"rodada": rodada, "bancos": bancos, **do_gold, "pendencias": pendencias}
 
 
 def _item(l) -> dict:
@@ -279,8 +340,14 @@ def _item(l) -> dict:
         movimento = {"transacao_id": l["m_id"], "data": l["m_data"], "banco": l["m_banco"],
                      "descricao": l["m_descricao"], "contraparte": l["m_contraparte"],
                      "valor": _f(l["m_valor"])}
+    palpite = None
+    if "b_natureza" in l:  # só os tipos sem título, que leem o gold
+        palpite = {"natureza": l["b_natureza"], "categoria_sugerida": l["b_categoria_sugerida"],
+                   "categoria_sugerida_peso": _f(l["b_categoria_sugerida_peso"]),
+                   "prioridade": l["b_prioridade"], "recorrente": bool(l["b_recorrente"]),
+                   "na_lista_do_financeiro": bool(l["b_na_lista"])}
     return {"titulo": titulo, "movimento": movimento, "forca": l["forca"],
-            "criterio": l["criterio"], "vencido": l["vencido"]}
+            "criterio": l["criterio"], "vencido": l["vencido"], "palpite": palpite}
 
 
 @router.get("/pendencias")
@@ -322,9 +389,10 @@ def pendencias(
             p["digitos"] = f"%{digitos}%"
         filtros.append("(" + " OR ".join(condicoes) + ")")
     onde = " AND ".join(filtros)
-    total = _contagem(db, CONSULTAS[tipo], p, onde)["quantidade"]
-    linhas = db.execute(text(
-        f"{_BASE} SELECT * FROM ({CONSULTAS[tipo]}) x WHERE {onde}"
+    sql = _consultas(db)[tipo]
+    total = _contagem(db, sql, p, onde)["quantidade"]
+    linhas = db.execute(_texto(
+        f"{_BASE} SELECT * FROM ({sql}) x WHERE {onde}"
         # o provável (bateu, falta conferir) vai para o fim; cada grupo do maior valor ao menor
         # (spec 2026-12-10-possivel-pagamento-em-cor-design.md). Só os casados têm forca:
         # o NULL (não achado no banco) vem antes do forte, o que põe o que cobrar em cima

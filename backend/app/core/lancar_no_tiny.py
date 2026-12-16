@@ -26,6 +26,18 @@ NATUREZAS_DA_LISTA = ("fornecedor", "imposto", "folha", "cartao", "importacao", 
 PRIORIDADES = ("alta", "media", "baixa")
 DIAS_BANCO_PARADO = 3
 
+# A condição da lista sobre o alias `b` de `gold.banco_sem_tiny`, sem o lado. Fonte única:
+# a Conciliação marca com ela a saída sem título que está "na lista do Financeiro".
+# Parâmetros em `parametros_da_lista()`; `:naturezas_lista` é expanding.
+CONDICAO_DA_LISTA = """b.natureza IN :naturezas_lista
+   AND b.natureza_regra IS DISTINCT FROM :regra_iof
+   AND b.data >= :inicio_lista"""
+
+
+def parametros_da_lista() -> dict:
+    return {"naturezas_lista": list(NATUREZAS_DA_LISTA), "regra_iof": REGRA_IOF,
+            "inicio_lista": INICIO_DA_LISTA}
+
 
 class TituloProvavel(BaseModel):
     id: int
@@ -69,7 +81,7 @@ class LancarNoTiny(BaseModel):
     bancos_parados: List[BancoParado]
 
 
-SQL_LISTA = text("""
+SQL_LISTA = text(f"""
 SELECT b.transacao_id, b.data, b.dias_desde AS dias_parado, b.valor, b.banco,
        b.contraparte_nome AS contraparte, b.contraparte_documento AS documento,
        b.descricao, b.natureza, b.categoria_sugerida, b.categoria_sugerida_peso,
@@ -79,15 +91,13 @@ SELECT b.transacao_id, b.data, b.dias_desde AS dias_parado, b.valor, b.banco,
   FROM gold.banco_sem_tiny b
   LEFT JOIN tiny.contas_pagar p ON p.id = b.casamento_provavel_titulo_id
  WHERE b.lado = 'pagar'
-   AND b.natureza IN :naturezas
-   AND b.natureza_regra IS DISTINCT FROM :regra_iof
-   AND b.data >= :inicio
+   AND {CONDICAO_DA_LISTA}
    AND b.prioridade IN :prioridades
    AND (CAST(:semana AS date) IS NULL
         OR date_trunc('week', b.data) = date_trunc('week', CAST(:semana AS date)))
  ORDER BY CASE b.prioridade WHEN 'alta' THEN 1 WHEN 'media' THEN 2 ELSE 3 END,
           b.dias_desde DESC, b.transacao_id
-""").bindparams(bindparam("naturezas", expanding=True), bindparam("prioridades", expanding=True))
+""").bindparams(bindparam("naturezas_lista", expanding=True), bindparam("prioridades", expanding=True))
 
 # Banco que a Pluggy não atualiza há dias deixa a lista "limpa" sem estar: a tela avisa.
 SQL_BANCOS_PARADOS = text("""
@@ -101,8 +111,7 @@ SELECT banco, atualizado_na_pluggy AS atualizado_em
 
 def lancar_no_tiny(db: Session, *, prioridades: list[str], semana: Optional[date]) -> LancarNoTiny:
     linhas = db.execute(SQL_LISTA, {
-        "naturezas": list(NATUREZAS_DA_LISTA), "regra_iof": REGRA_IOF, "inicio": INICIO_DA_LISTA,
-        "prioridades": list(prioridades), "semana": semana,
+        **parametros_da_lista(), "prioridades": list(prioridades), "semana": semana,
     }).mappings().all()
 
     lancar: List[SaidaSemConta] = []

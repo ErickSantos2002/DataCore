@@ -145,19 +145,182 @@ def test_faturado_nao_recebido_separa_vencido(client, diretoria, base, titulos):
     assert r["faturado_nao_recebido_vencido"] == {"quantidade": 1, "valor": 700}
 
 
-def test_entrada_e_saida_sem_titulo(client, diretoria, base, titulos):  # noqa: F811
+# --- Sem título pela régua do gold (entrega 5, spec 2026-12-16-entregas-5-10-11) -----
+# `gold.banco_sem_tiny` (dbt) criado à mão com as colunas do modelo; `gold.sem_tiny(...)`
+# copia um movimento do extrato para ele, como o dbt faria.
+
+_COLUNAS_GOLD = (
+    "transacao_id text, data date, dias_desde integer, lado text, valor numeric, banco text,"
+    " descricao text, contraparte_nome text, contraparte_documento text, contraparte_raiz text,"
+    " categoria_pluggy text, metodo text, natureza text, natureza_regra text,"
+    " contas_no_tiny_12m integer, ultima_conta_no_tiny date, categoria_sugerida text,"
+    " grupo_dre_sugerido text, categoria_sugerida_peso numeric, meses_com_movimento_6m integer,"
+    " recorrente boolean, valor_medio_6m numeric, casamento_provavel_titulo_id bigint,"
+    " casamento_provavel_criterio text, casamento_provavel_valor numeric, prioridade text,"
+    " conciliacao_rodada_em timestamptz, ainda_nao_conciliado boolean")
+
+
+@pytest.fixture
+def gold(engine, base):
+    with engine.begin() as c:
+        c.execute(text("CREATE SCHEMA IF NOT EXISTS gold"))
+        c.execute(text("DROP TABLE IF EXISTS gold.banco_sem_tiny"))
+        c.execute(text(f"CREATE TABLE gold.banco_sem_tiny ({_COLUNAS_GOLD})"))
+
+    class G:
+        def sem_tiny(self, transacao_id, natureza="fornecedor", natureza_regra="documento",
+                     provavel=None, criterio=None, categoria="Material de escritório",
+                     peso=80, prioridade="media", recorrente=False):
+            """Grava a linha do gold do movimento (lado e valor vêm do extrato)."""
+            with engine.begin() as c:
+                c.execute(text("""
+                    INSERT INTO gold.banco_sem_tiny (transacao_id, data, dias_desde, lado, valor,
+                           banco, descricao, contraparte_nome, natureza, natureza_regra,
+                           categoria_sugerida, categoria_sugerida_peso, prioridade, recorrente,
+                           casamento_provavel_titulo_id, casamento_provavel_criterio)
+                    SELECT t.transacao_id, t.data, CAST(:hoje AS date) - t.data,
+                           CASE WHEN t.valor_caixa < 0 THEN 'pagar' ELSE 'receber' END,
+                           abs(t.valor_caixa), 'Santander', t.descricao, t.contraparte_nome,
+                           :nat, :regra, :cat, :peso, :pri, :rec, :prov, :crit
+                      FROM operacao.pluggy_transacoes t WHERE t.transacao_id = :t"""),
+                    {"t": transacao_id, "hoje": HOJE, "nat": natureza, "regra": natureza_regra,
+                     "cat": categoria, "peso": peso, "pri": prioridade, "rec": recorrente,
+                     "prov": provavel, "crit": criterio})
+
+        def solta(self, transacao_id, lado="pagar", valor=10):
+            """Linha do gold sem movimento no extrato (fora do universo da conciliação)."""
+            with engine.begin() as c:
+                c.execute(text(
+                    "INSERT INTO gold.banco_sem_tiny (transacao_id, data, lado, valor, natureza)"
+                    " VALUES (:t, '2026-12-01', :l, :v, 'fornecedor')"),
+                    {"t": transacao_id, "l": lado, "v": valor})
+    yield G()
+    with engine.begin() as c:
+        c.execute(text("DROP TABLE IF EXISTS gold.banco_sem_tiny"))
+
+
+def _ids_mov(p):
+    return [i["movimento"]["transacao_id"] for i in p["itens"]]
+
+
+def test_sem_titulo_le_o_gold(client, diretoria, base, titulos, gold):  # noqa: F811
     e = base.lanc(date(2026, 12, 3), 250, doc="44444444000144")
     s = base.lanc(date(2026, 12, 4), -80, doc="55555555000155")
-    base.lanc(date(2026, 12, 4), -90, classe="interno")
+    base.lanc(date(2026, 12, 4), -70, doc="66666666000166")  # só no extrato: fora
+    i = base.lanc(date(2026, 12, 4), -90, classe="interno")
     rodar()
+    for t in (e, s, i):  # o interno no gold não passa: fora do universo (`mov`)
+        gold.sem_tiny(t)
     ent = pend(client, diretoria, "entrada_sem_titulo")
     sai = pend(client, diretoria, "saida_sem_titulo")
-    assert [i["movimento"]["transacao_id"] for i in ent["itens"]] == [e]
-    assert [i["movimento"]["transacao_id"] for i in sai["itens"]] == [s]
+    assert _ids_mov(ent) == [e]
+    assert _ids_mov(sai) == [s]
     assert ent["itens"][0]["titulo"] is None and ent["itens"][0]["forca"] is None
+    assert sai["itens"][0]["movimento"]["valor"] == -80
     r = resumo(client, diretoria)["pendencias"]
     assert r["entrada_sem_titulo"] == {"quantidade": 1, "valor": 250}
     assert r["saida_sem_titulo"] == {"quantidade": 1, "valor": 80}
+
+
+def test_sem_titulo_fora_do_universo_some(client, diretoria, base, titulos, gold):  # noqa: F811
+    s = base.lanc(date(2026, 12, 4), -80, doc="55555555000155")
+    rodar()
+    gold.sem_tiny(s)
+    gold.solta("t-fora-1", valor=999)
+    gold.solta("t-fora-2", lado="receber", valor=888)
+    sai = pend(client, diretoria, "saida_sem_titulo")
+    assert _ids_mov(sai) == [s] and sai["total"] == 1
+    assert pend(client, diretoria, "entrada_sem_titulo")["total"] == 0
+    r = resumo(client, diretoria)["pendencias"]
+    assert r["saida_sem_titulo"] == {"quantidade": 1, "valor": 80}
+    assert r["entrada_sem_titulo"] == {"quantidade": 0, "valor": 0}
+
+
+def test_sem_titulo_provavel_vai_no_fim_com_titulo(client, diretoria, base, titulos, gold):  # noqa: F811
+    maior = base.lanc(date(2026, 12, 4), -900, doc="55555555000155")
+    menor = base.lanc(date(2026, 12, 4), -100, doc="66666666000166")
+    rodar()
+    tit = titulos.pagar(905, date(2026, 12, 5), doc="77.777.777/0001-77")
+    gold.sem_tiny(maior, provavel=tit, criterio="P2", recorrente=True)
+    gold.sem_tiny(menor)
+    itens = pend(client, diretoria, "saida_sem_titulo")["itens"]
+    assert _ids_mov({"itens": itens}) == [menor, maior]
+    assert itens[0]["forca"] is None and itens[0]["titulo"] is None
+    prov = itens[1]
+    assert (prov["forca"], prov["criterio"]) == ("provavel", "P2")
+    assert prov["titulo"]["id"] == tit and prov["titulo"]["lado"] == "pagar"
+    assert prov["titulo"]["valor"] == 905
+    assert prov["palpite"] == {"natureza": "fornecedor",
+                               "categoria_sugerida": "Material de escritório",
+                               "categoria_sugerida_peso": 80.0, "prioridade": "media",
+                               "recorrente": True, "na_lista_do_financeiro": True}
+
+
+def test_sem_titulo_na_lista_do_financeiro(client, diretoria, base, titulos, gold):  # noqa: F811
+    na_lista = base.lanc(date(2026, 12, 4), -500, doc="55555555000155")
+    tarifa = base.lanc(date(2026, 12, 4), -30, doc="66666666000166")
+    antiga = base.lanc(date(2026, 9, 30), -200, doc="77777777000177")
+    iof = base.lanc(date(2026, 12, 3), -40, doc="88888888000188")
+    entrada = base.lanc(date(2026, 12, 3), 60, doc="99999999000199")
+    rodar()
+    from app.core.lancar_no_tiny import REGRA_IOF
+    gold.sem_tiny(na_lista)
+    gold.sem_tiny(tarifa, natureza="tarifa")
+    gold.sem_tiny(antiga)
+    gold.sem_tiny(iof, natureza="imposto", natureza_regra=REGRA_IOF)
+    gold.sem_tiny(entrada)  # entrada nunca está na lista (é lista de contas a pagar)
+    sai = pend(client, diretoria, "saida_sem_titulo")["itens"]
+    marca = {i["movimento"]["transacao_id"]: i["palpite"]["na_lista_do_financeiro"] for i in sai}
+    assert marca == {na_lista: True, tarifa: False, antiga: False, iof: False}
+    ent = pend(client, diretoria, "entrada_sem_titulo")["itens"]
+    assert ent[0]["palpite"]["na_lista_do_financeiro"] is False
+    r = resumo(client, diretoria)["pendencias"]
+    assert r["saida_sem_titulo_na_lista_do_financeiro"] == {"quantidade": 1, "valor": 500}
+    assert r["saida_sem_titulo"] == {"quantidade": 4, "valor": 770}
+
+
+def test_palpite_so_nos_tipos_sem_titulo(client, diretoria, base, titulos, gold):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 1500)
+    titulos.receber(1500, date(2026, 12, 1))
+    rodar()
+    itens = pend(client, diretoria, "recebido_aberto")["itens"]
+    assert itens and all(i["palpite"] is None for i in itens)
+
+
+def test_sem_titulo_sem_gold_vazio(client, diretoria, base, titulos, gold, engine):  # noqa: F811
+    s = base.lanc(date(2026, 12, 4), -80, doc="55555555000155")
+    rodar()
+    gold.sem_tiny(s)
+    with engine.begin() as c:
+        c.execute(text("DROP TABLE gold.banco_sem_tiny"))
+    for tipo in TIPOS_DIRETORIA:
+        assert pend(client, diretoria, tipo)["itens"] == []
+    r = resumo(client, diretoria)["pendencias"]
+    for chave in (*TIPOS_DIRETORIA, "saida_sem_titulo_na_lista_do_financeiro"):
+        assert r[chave] == {"quantidade": 0, "valor": 0}
+
+
+def test_resumo_da_diretoria_tem_gold_em(client, diretoria, base, titulos, engine):  # noqa: F811
+    from datetime import datetime, timezone
+    with engine.begin() as c:
+        for coluna, tipo in (("job", "text"), ("fim", "timestamptz"), ("resultado", "text")):
+            c.execute(text(f"ALTER TABLE operacao.execucoes_job ADD COLUMN IF NOT EXISTS {coluna} {tipo}"))
+        c.execute(text("DELETE FROM operacao.execucoes_job WHERE job = 'dbt_build'"))
+        c.execute(text("INSERT INTO operacao.execucoes_job (job, fim, resultado)"
+                       " VALUES ('dbt_build', :f, 'sucesso')"),
+                  {"f": datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)})
+    rodar()
+    r = resumo(client, diretoria)
+    assert r["gold_em"].startswith("2026-12-07T12:00")
+    assert "saida_sem_titulo_na_lista_do_financeiro" in r["pendencias"]
+
+
+def test_resumo_do_financeiro_sem_gold_em_nem_extra_da_lista(client, financeiro, base, titulos):  # noqa: F811
+    base.lanc(date(2026, 12, 1), 1500)
+    rodar()
+    r = resumo(client, financeiro)
+    assert "gold_em" not in r
+    assert "saida_sem_titulo_na_lista_do_financeiro" not in r["pendencias"]
 
 
 def test_baixado_sem_movimento(client, diretoria, base, titulos):  # noqa: F811
@@ -295,9 +458,9 @@ def test_rota_socio_soma_retiradas(client, diretoria, base, titulos):  # noqa: F
     assert todos["total"] == 1800
 
 
-def test_filtros_e_paginacao(client, diretoria, base, titulos, engine):  # noqa: F811
+def test_filtros_e_paginacao(client, diretoria, base, titulos, engine, gold):  # noqa: F811
     for i in range(55):
-        base.lanc(date(2026, 12, 1 + i % 5), 100 + i, doc="44444444000144")
+        gold.sem_tiny(base.lanc(date(2026, 12, 1 + i % 5), 100 + i, doc="44444444000144"))
     rodar()
     p1 = pend(client, diretoria, "entrada_sem_titulo")
     assert p1["total"] == 55 and len(p1["itens"]) == 50
@@ -353,7 +516,9 @@ def test_fora_da_diretoria_ve_o_resumo_cortado(client, criar_usuario, login, dir
     assert set(cortado["rodada"]) == {"iniciada_em"}
     assert cortado["rodada"]["iniciada_em"] == completo["rodada"]["iniciada_em"]
     assert not set(TIPOS_DIRETORIA) & set(cortado["pendencias"])
-    esperado = {k: v for k, v in completo["pendencias"].items() if k not in TIPOS_DIRETORIA}
+    so_da_diretoria = {*TIPOS_DIRETORIA, "saida_sem_titulo_na_lista_do_financeiro"}
+    assert not so_da_diretoria & set(cortado["pendencias"]) and "gold_em" not in cortado
+    esperado = {k: v for k, v in completo["pendencias"].items() if k not in so_da_diretoria}
     assert cortado["pendencias"] == esperado
     assert cortado["pendencias"]["recebido_aberto"]["quantidade"] == 1
 
@@ -415,9 +580,10 @@ def test_aberto_antigo_fora_da_janela_e_faturado_vencido(client, diretoria, base
     assert r["baixado_sem_movimento"]["quantidade"] == 0  # pago antigo: a janela vale
 
 
-def test_busca_trata_curinga_como_literal(client, diretoria, base, titulos, engine):  # noqa: F811
+def test_busca_trata_curinga_como_literal(client, diretoria, base, titulos, engine, gold):  # noqa: F811
     a = base.lanc(date(2026, 12, 1), 100, doc="44444444000144")
-    base.lanc(date(2026, 12, 1), 200, doc="44444444000144")
+    gold.sem_tiny(a)
+    gold.sem_tiny(base.lanc(date(2026, 12, 1), 200, doc="44444444000144"))
     with engine.begin() as c:
         c.execute(text("UPDATE operacao.pluggy_transacoes SET descricao = 'Taxa 100% ok'"
                        " WHERE transacao_id = :t"), {"t": a})
