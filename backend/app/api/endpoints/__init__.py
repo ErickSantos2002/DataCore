@@ -20,6 +20,7 @@ from .financeiro_bancos import router as financeiro_bancos
 from .financeiro_conciliacao import router as financeiro_conciliacao
 from .financeiro_caixa import router as financeiro_caixa
 from .financeiro_custos import router as financeiro_custos
+from .financeiro_resultado import router as financeiro_resultado
 from .agente import router as agente
 from .comissao import router as comissao
 from .pluggy import router as pluggy

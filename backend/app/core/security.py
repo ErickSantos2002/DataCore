@@ -181,6 +181,7 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     "/financeiro/caixa/realizado": DIRETORIA_IDS, "/financeiro/caixa/lancamento": DIRETORIA_IDS,
     "/financeiro/custos/bancario": DIRETORIA_IDS, "/financeiro/custos/cartoes": DIRETORIA_IDS,
     "/financeiro/custos/divida": DIRETORIA_IDS, "/financeiro/custos/investimentos": DIRETORIA_IDS,
+    "/financeiro/balancete": DIRETORIA_IDS,
 }
 ROTAS_DO_AGENTE = frozenset(QUEM_PASSA_NAS_ROTAS_DO_AGENTE)
 
