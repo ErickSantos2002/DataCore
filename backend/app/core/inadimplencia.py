@@ -7,7 +7,7 @@ outro lugar. A tela recebe tudo somado, como em `contas_agregado.py` (item 9.4).
 """
 import re
 from calendar import monthrange
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
@@ -1050,3 +1050,68 @@ def fila_do_dia(db: Session, hoje: date) -> FilaDoDia:
             promessa_data=l["promessa_data"], ultimo_contato=l["ultimo_contato"],
             fone=l["fone"], email=l["email"]))
     return FilaDoDia(dia=hoje, itens=itens, total_candidatos=linhas[0]["total"] if linhas else 0)
+
+
+# ---------------------------------------------------------------------------
+# Uso da fila de cobrança: contatos por semana e o retrato de hoje.
+# Spec: docs/superpowers/specs/2026-12-16-entregas-5-10-11-design.md (entrega 10)
+# ---------------------------------------------------------------------------
+class HojeDaCobranca(BaseModel):
+    abertas: int
+    nunca_contatadas: int
+    sem_contato_7_dias: int
+
+
+class SemanaDaCobranca(BaseModel):
+    semana: date          # a segunda-feira
+    parcial: bool         # a semana corrente, ainda em andamento
+    contatos: int
+    empresas_contatadas: int
+    promessas: int
+
+
+class UsoDaCobranca(BaseModel):
+    hoje: HojeDaCobranca
+    semanas: List[SemanaDaCobranca]
+
+
+SQL_USO_HOJE = """
+SELECT count(*)                                                         AS abertas,
+       count(*) FILTER (WHERE ultimo_contato_em IS NULL)                AS nunca_contatadas,
+       -- Corte: o início de `hoje` em São Paulo menos 7 dias (fixo em `hoje`, não em now()).
+       count(*) FILTER (WHERE ultimo_contato_em
+              < (CAST(:hoje AS date)::timestamp AT TIME ZONE 'America/Sao_Paulo') - interval '7 days'
+       )                                                                AS sem_contato_7_dias
+  FROM tiny.cobranca_ciclos
+ WHERE encerrado_em IS NULL
+"""
+
+SQL_USO_SEMANAS = """
+WITH semanas AS (
+    SELECT CAST(generate_series(CAST(:primeira AS date), CAST(:atual AS date), interval '7 days') AS date) AS semana
+), contatos AS (
+    SELECT CAST(date_trunc('week', e.ocorrido_em AT TIME ZONE 'America/Sao_Paulo') AS date) AS semana,
+           e.id, c.empresa, e.promessa_data
+      FROM tiny.cobranca_eventos e
+      JOIN tiny.cobranca_ciclos c ON c.id = e.ciclo_id
+     WHERE e.tipo = 'contato'
+)
+SELECT s.semana,
+       s.semana = CAST(:atual AS date)                                AS parcial,
+       count(c.id)                                                    AS contatos,
+       count(DISTINCT c.empresa)                                      AS empresas_contatadas,
+       count(c.id) FILTER (WHERE c.promessa_data IS NOT NULL)         AS promessas
+  FROM semanas s
+  LEFT JOIN contatos c ON c.semana = s.semana
+ GROUP BY s.semana
+ ORDER BY s.semana
+"""
+
+
+def uso_da_cobranca(db: Session, *, semanas: int, hoje: date) -> UsoDaCobranca:
+    """Quanto a fila está sendo usada: `semanas` semanas completas mais a corrente (parcial)."""
+    atual = hoje - timedelta(days=hoje.weekday())
+    p = {"hoje": hoje, "atual": atual, "primeira": atual - timedelta(weeks=semanas)}
+    h = db.execute(text(SQL_USO_HOJE), p).mappings().one()
+    linhas = db.execute(text(SQL_USO_SEMANAS), p).mappings().all()
+    return UsoDaCobranca(hoje=HojeDaCobranca(**h), semanas=[SemanaDaCobranca(**l) for l in linhas])

@@ -289,3 +289,9 @@ def apagar_anexo(anexo_id: int, db: Session = Depends(get_db), usuario: Usuario 
     except OSError:
         log.exception("Anexo %s marcado como apagado, mas o arquivo ficou no disco.", anexo_id)
     return Response(status_code=204)
+
+
+@router.get("/uso-da-cobranca", response_model=consultas.UsoDaCobranca)
+def uso_da_cobranca(semanas: int = Query(12, ge=1, le=52),
+                    _u: Usuario = Depends(FINANCEIRO), db: Session = Depends(get_db)):
+    return consultas.uso_da_cobranca(db, semanas=semanas, hoje=hoje_na_empresa())
