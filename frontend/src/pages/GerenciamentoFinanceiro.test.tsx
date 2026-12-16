@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import GerenciamentoFinanceiro from "./GerenciamentoFinanceiro";
+import { anoCorrente } from "./financeiro/financeiro";
 import type { RespostaDoBalancete } from "../services/resultado";
 
 /**
@@ -712,6 +713,14 @@ describe("Financeiro — as quatro abas", () => {
     expect(screen.getByText("Comparativo Mensal")).toBeInTheDocument();
   });
 
+  it("o subtítulo lista os anos até o corrente", () => {
+    baseFechada();
+    renderizar();
+    expect(
+      screen.getByText(new RegExp(`2022 · .*${anoCorrente()} —`)),
+    ).toBeInTheDocument();
+  });
+
   it("o ano do Centro de Custo é da página e sobrevive à troca de aba", () => {
     // O estado mora aqui de propósito: sair para o Balancete e voltar não
     // pode devolver a aba de custo ao ano padrão.
@@ -719,7 +728,10 @@ describe("Financeiro — as quatro abas", () => {
     renderizar();
 
     abrirAba("Centro de Custo");
-    expect(screen.getByText("centro de custo · ano 2025")).toBeInTheDocument();
+    // nasce no ano corrente, não num ano fixo
+    expect(
+      screen.getByText(`centro de custo · ano ${anoCorrente()}`),
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "trocar ano do centro" }),
     );

@@ -141,7 +141,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
   const [tipo, setTipo] = useState<TipoDeReceita>("combinado");
   const [anoBalancete, setAnoBalancete] = useState<number>(anoCorrente());
   const [anoResultado, setAnoResultado] = useState<number>(anoCorrente());
-  const [anoCentro, setAnoCentro] = useState(2025);
+  const [anoCentro, setAnoCentro] = useState<number>(anoCorrente());
 
   /**
    * Troca pela barra de abas: SUBSTITUI a entrada do histórico.
@@ -224,7 +224,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
             Gerenciamento Financeiro
           </h1>
           <p className="mt-1 text-sm text-conteudo-muted">
-            Análise comparativa de receitas 2022 · 2023 · 2024 · 2025 · 2026 —
+            Análise comparativa de receitas {ANOS.join(" · ")} —
             Vendas e Serviços
           </p>
           <TabsList className="mt-4">

@@ -373,7 +373,9 @@ dia.
 
 As entradas do Balancete vêm do `dre_mensal` e as saídas, do `fato_contas_pagar`. Se um
 build do dbt falhar no meio, o fato fica mais novo que o `dre_mensal`, e o rodapé `dbt_em`
-mostra só o último sucesso, sem avisar da diferença. Seguimento: um teste singular do dbt
-com a identidade "saídas por `mes_dre` = soma das naturezas do `dre_mensal`".
+mostra só o último sucesso, sem avisar da diferença. A identidade "saídas por `mes_dre` =
+soma das naturezas do `dre_mensal`" já é conferida a cada build por
+`analytics/tests/dre_mensal_fecha_com_os_fatos.sql`; o risco que sobra é só o do build que
+falha e ninguém vê (como em 15/12, ~21 h sem DRE novo).
 
 **Rodada de 16/12/2026, 17:50 UTC** (depois do build do dbt que voltou a passar): saída 0. Sem explicação 0; rota × `dre_mensal` zero nos 12 meses; entradas × `/faturamento/mensal` zero; "vencer depois" igual (R$ 3.378.120,06). O script foi apagado no fechamento; fica no histórico do git.
