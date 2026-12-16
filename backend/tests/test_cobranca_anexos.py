@@ -60,9 +60,9 @@ def _contato(**extra):
 
 @pytest.fixture
 def evento(client, financeiro, contas):
-    """Registra um contato na empresa 11111111 e devolve o id do evento novo."""
+    """Registra um contato na empresa 11111111000111 e devolve o id do evento novo."""
     contas(venceu_ha=40)
-    r = client.post("/inadimplencia/empresas/11111111/eventos", json=_contato(), headers=financeiro.headers)
+    r = client.post("/inadimplencia/empresas/11111111000111/eventos", json=_contato(), headers=financeiro.headers)
     assert r.status_code == 200, r.text
     return r.json()["evento_id"]
 
@@ -104,7 +104,7 @@ def test_migracao_e_idempotente_e_da_permissao_sem_delete(engine):
 
 def test_registrar_evento_devolve_o_id_do_evento_novo(client, financeiro, contas, engine):
     contas(venceu_ha=40)
-    r = client.post("/inadimplencia/empresas/11111111/eventos", json=_contato(), headers=financeiro.headers)
+    r = client.post("/inadimplencia/empresas/11111111000111/eventos", json=_contato(), headers=financeiro.headers)
     with engine.connect() as conn:
         ultimo = conn.execute(text("SELECT max(id) FROM tiny.cobranca_eventos")).scalar()
     assert r.json()["evento_id"] == ultimo
@@ -343,7 +343,7 @@ def test_apagar_marca_remove_o_arquivo_e_some_da_linha_do_tempo(client, financei
     assert linha["apagado_por"] == "chefe" and linha["apagado_em"] is not None
     assert not (pasta / linha["caminho"]).exists()
     assert len(_arquivos_no_disco(pasta)) == 1
-    detalhe = client.get("/inadimplencia/empresas/11111111", headers=financeiro.headers).json()
+    detalhe = client.get("/inadimplencia/empresas/11111111000111", headers=financeiro.headers).json()
     [ev] = [e for e in detalhe["eventos"] if e["id"] == evento]
     assert [x["id"] for x in ev["anexos"]] == [b["id"]]
     assert client.get(f"/inadimplencia/anexos/{a['id']}", headers=financeiro.headers).status_code == 404
@@ -353,14 +353,14 @@ def test_apagar_marca_remove_o_arquivo_e_some_da_linha_do_tempo(client, financei
 # ───────────────────────────────────────────────────────── detalhe
 
 def test_detalhe_traz_os_anexos_no_evento_certo(client, financeiro, evento):
-    r = client.post("/inadimplencia/empresas/11111111/eventos", json=_contato(canal="email"),
+    r = client.post("/inadimplencia/empresas/11111111000111/eventos", json=_contato(canal="email"),
                     headers=financeiro.headers)
     outro = r.json()["evento_id"]
     assert outro != evento
     _enviar(client, financeiro.headers, evento, ("um.png", PNG, "image/png"))
     _enviar(client, financeiro.headers, outro, ("dois.pdf", PDF, "application/pdf"),
             ("tres.jpg", JPEG, "image/jpeg"))
-    detalhe = client.get("/inadimplencia/empresas/11111111", headers=financeiro.headers).json()
+    detalhe = client.get("/inadimplencia/empresas/11111111000111", headers=financeiro.headers).json()
     por_evento = {e["id"]: [a["nome_original"] for a in e["anexos"]] for e in detalhe["eventos"]}
     assert por_evento[evento] == ["um.png"]
     assert por_evento[outro] == ["dois.pdf", "tres.jpg"]
@@ -374,7 +374,7 @@ def test_detalhe_busca_os_anexos_numa_consulta_so(client, financeiro, evento, en
     from app.models.database import engine as engine_do_app
 
     for canal in ("email", "whatsapp", "presencial"):
-        r = client.post("/inadimplencia/empresas/11111111/eventos", json=_contato(canal=canal),
+        r = client.post("/inadimplencia/empresas/11111111000111/eventos", json=_contato(canal=canal),
                         headers=financeiro.headers)
         _enviar(client, financeiro.headers, r.json()["evento_id"], ("a.png", PNG, "image/png"))
     consultas = []
@@ -385,7 +385,7 @@ def test_detalhe_busca_os_anexos_numa_consulta_so(client, financeiro, evento, en
 
     sa_event.listen(engine_do_app, "before_cursor_execute", contar)
     try:
-        client.get("/inadimplencia/empresas/11111111", headers=financeiro.headers)
+        client.get("/inadimplencia/empresas/11111111000111", headers=financeiro.headers)
     finally:
         sa_event.remove(engine_do_app, "before_cursor_execute", contar)
     assert len(consultas) == 1
@@ -397,10 +397,10 @@ def test_sem_a_tabela_014_o_detalhe_e_o_registro_seguem_funcionando(client, fina
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE tiny.cobranca_anexos RENAME TO cobranca_anexos_fora"))
     try:
-        r = client.post("/inadimplencia/empresas/11111111/eventos", json=_contato(), headers=financeiro.headers)
+        r = client.post("/inadimplencia/empresas/11111111000111/eventos", json=_contato(), headers=financeiro.headers)
         assert r.status_code == 200, r.text
         assert all(e["anexos"] == [] for e in r.json()["eventos"])
-        assert client.get("/inadimplencia/empresas/11111111", headers=financeiro.headers).status_code == 200
+        assert client.get("/inadimplencia/empresas/11111111000111", headers=financeiro.headers).status_code == 200
     finally:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE tiny.cobranca_anexos_fora RENAME TO cobranca_anexos"))

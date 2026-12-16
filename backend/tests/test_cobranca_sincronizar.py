@@ -45,7 +45,7 @@ def test_abre_ciclo_so_para_inadimplente(db, contas):
     contas(doc="11111111000111", venceu_ha=40)
     contas(doc="22222222000122", venceu_ha=10)
     assert sincronizar(db, HOJE) == {"abertos": 1, "pagos": 0, "quebradas": 0}
-    assert _ciclos(db) == [("11111111", "sem_contato", False)]
+    assert _ciclos(db) == [("11111111000111", "sem_contato", False)]
     assert _eventos(db) == [("sistema", None, "sem_contato", "sistema")]
 
 
@@ -66,7 +66,7 @@ def test_fecha_como_pago_quando_nao_ha_mais_vencido(db, contas, engine):
     with engine.begin() as conn:
         conn.execute(text("UPDATE tiny.contas_receber SET situacao = 'pago', saldo = 0, liquidacao = CURRENT_DATE"))
     assert sincronizar(db, HOJE)["pagos"] == 1
-    assert _ciclos(db) == [("11111111", "pago", True)]
+    assert _ciclos(db) == [("11111111000111", "pago", True)]
 
 
 def test_nao_fecha_enquanto_houver_titulo_em_atraso(db, contas, engine):
@@ -80,12 +80,29 @@ def test_nao_fecha_enquanto_houver_titulo_em_atraso(db, contas, engine):
     assert sincronizar(db, HOJE)["pagos"] == 0
 
 
+def test_sincronizar_nao_fecha_ciclo_de_raiz(db, contas, engine):
+    from app.services.cobranca import sincronizar
+
+    contas(doc="11.222.333/0001-81", venceu_ha=40)
+    contas(doc="11.222.333/0002-62", venceu_ha=50)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO tiny.cobranca_ciclos (empresa, status, aberto_por)"
+                          " VALUES ('11222333', 'em_contato', 'teste')"))
+    assert sincronizar(db, HOJE) == {"abertos": 2, "pagos": 0, "quebradas": 0}
+    assert _ciclos(db) == [("11222333", "em_contato", False),
+                           ("11222333000181", "sem_contato", False),
+                           ("11222333000262", "sem_contato", False)]
+    # a segunda rodada também não mexe no ciclo da raiz
+    assert sincronizar(db, HOJE) == {"abertos": 0, "pagos": 0, "quebradas": 0}
+    assert _ciclos(db)[0] == ("11222333", "em_contato", False)
+
+
 def test_quebra_promessa_vencida_uma_vez_so(db, contas):
     from app.services.cobranca import NovoEvento, Promessa, registrar_evento, sincronizar
 
     contas(venceu_ha=40)
     sincronizar(db, HOJE)
-    registrar_evento(db, HOJE, "11111111", NovoEvento(
+    registrar_evento(db, HOJE, "11111111000111", NovoEvento(
         ocorrido_em=AGORA, canal="telefone", status_novo="promessa",
         promessa=Promessa(data=HOJE)), "erick")
     amanha = HOJE + timedelta(days=1)
@@ -111,8 +128,8 @@ def test_registrar_contato_abre_ciclo_para_empresa_so_em_atraso(db, contas):
     from app.services.cobranca import NovoEvento, registrar_evento
 
     contas(venceu_ha=10)
-    registrar_evento(db, HOJE, "11111111", NovoEvento(ocorrido_em=AGORA, canal="email"), "erick")
-    assert _ciclos(db) == [("11111111", "em_contato", False)]
+    registrar_evento(db, HOJE, "11111111000111", NovoEvento(ocorrido_em=AGORA, canal="email"), "erick")
+    assert _ciclos(db) == [("11111111000111", "em_contato", False)]
 
 
 def test_contato_tira_de_sem_contato_e_atualiza_ultimo_contato(db, contas):
@@ -120,7 +137,7 @@ def test_contato_tira_de_sem_contato_e_atualiza_ultimo_contato(db, contas):
 
     contas(venceu_ha=40)
     sincronizar(db, HOJE)
-    registrar_evento(db, HOJE, "11111111", NovoEvento(ocorrido_em=AGORA, canal="whatsapp",
+    registrar_evento(db, HOJE, "11111111000111", NovoEvento(ocorrido_em=AGORA, canal="whatsapp",
                                                       anotacao="Falei com o financeiro"), "erick")
     status, ultimo = db.execute(text("SELECT status, ultimo_contato_em FROM tiny.cobranca_ciclos")).one()
     assert status == "em_contato" and ultimo is not None
@@ -149,7 +166,7 @@ def test_validacao(db, contas, dados, mensagem):
         assert mensagem in str(erro)
         return
     with pytest.raises(ErroDeCobranca) as erro:
-        registrar_evento(db, HOJE, "11111111", evento, "erick")
+        registrar_evento(db, HOJE, "11111111000111", evento, "erick")
     assert erro.value.status_code == 422
     assert mensagem in str(erro.value)
 
@@ -167,12 +184,12 @@ def test_observacao_grava_apaga_e_registra_evento(db, contas):
 
     contas(venceu_ha=40)
     sincronizar(db, HOJE)
-    gravar_observacao(db, "11111111", "Só boleto por e-mail", "erick")
-    gravar_observacao(db, "11111111", "Pagam dia 10", "erick")
+    gravar_observacao(db, "11111111000111", "Só boleto por e-mail", "erick")
+    gravar_observacao(db, "11111111000111", "Pagam dia 10", "erick")
     assert db.execute(text("SELECT observacao FROM tiny.cobranca_empresas")).scalar() == "Pagam dia 10"
     anot = db.execute(text("SELECT anotacao FROM tiny.cobranca_eventos WHERE tipo = 'observacao' ORDER BY id")).scalars().all()
     assert anot[-1] == "Antes: Só boleto por e-mail"
-    gravar_observacao(db, "11111111", "  ", "erick")
+    gravar_observacao(db, "11111111000111", "  ", "erick")
     assert db.execute(text("SELECT count(*) FROM tiny.cobranca_empresas")).scalar() == 0
 
 
@@ -181,7 +198,7 @@ def test_observacao_vazia_sem_observacao_previa_nao_gera_evento(db, contas):
 
     contas(venceu_ha=40)
     sincronizar(db, HOJE)
-    gravar_observacao(db, "11111111", "   ", "erick")
+    gravar_observacao(db, "11111111000111", "   ", "erick")
     assert db.execute(text("SELECT count(*) FROM tiny.cobranca_eventos WHERE tipo = 'observacao'")).scalar() == 0
 
 
@@ -280,7 +297,7 @@ def test_data_sem_fuso_vale_horario_de_brasilia(db, contas):
     naive = datetime.now(ZoneInfo("America/Sao_Paulo")).replace(tzinfo=None) - timedelta(hours=2)
     evento = NovoEvento(ocorrido_em=naive, canal="telefone")
     assert evento.ocorrido_em.tzinfo is not None
-    registrar_evento(db, HOJE, "11111111", evento, "erick")
+    registrar_evento(db, HOJE, "11111111000111", evento, "erick")
     gravado = db.execute(text("SELECT ocorrido_em FROM tiny.cobranca_eventos WHERE tipo = 'contato'")).scalar()
     assert gravado == naive.replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
 
@@ -291,7 +308,7 @@ def test_data_sem_fuso_no_futuro_e_422(db, contas):
     contas(venceu_ha=40)
     evento = NovoEvento(ocorrido_em=datetime(2999, 1, 1, 10, 0, 0), canal="telefone")
     with pytest.raises(ErroDeCobranca) as erro:
-        registrar_evento(db, HOJE, "11111111", evento, "erick")
+        registrar_evento(db, HOJE, "11111111000111", evento, "erick")
     assert erro.value.status_code == 422 and "futuro" in str(erro.value)
 
 
@@ -339,10 +356,10 @@ def test_corrida_quebrar_nao_pisa_em_quem_saiu_de_promessa(db, contas, monkeypat
 
     contas(venceu_ha=40)
     sincronizar(db, HOJE)
-    registrar_evento(db, HOJE, "11111111", NovoEvento(
+    registrar_evento(db, HOJE, "11111111000111", NovoEvento(
         ocorrido_em=AGORA, canal="telefone", status_novo="promessa",
         promessa=Promessa(data=HOJE)), "erick")
-    registrar_evento(db, HOJE, "11111111", NovoEvento(ocorrido_em=AGORA, status_novo="negociacao"), "erick")
+    registrar_evento(db, HOJE, "11111111000111", NovoEvento(ocorrido_em=AGORA, status_novo="negociacao"), "erick")
     ciclo = db.execute(text("SELECT id, empresa FROM tiny.cobranca_ciclos")).one()
     eventos = len(_eventos(db))
     _com_candidatos_velhos(db, monkeypatch, "status = 'promessa' AND promessa_data <",
@@ -358,7 +375,7 @@ def test_corrida_abrir_ciclo_ja_aberto_nao_estoura_nem_duplica(db, contas, monke
     sincronizar(db, HOJE)
     eventos = len(_eventos(db))
     _com_candidatos_velhos(db, monkeypatch, "e.valor_inadimplente > 0",
-                           [{"empresa": "11111111", "valor_inadimplente": 1000, "maior_atraso": 40}])
+                           [{"empresa": "11111111000111", "valor_inadimplente": 1000, "maior_atraso": 40}])
     assert sincronizar(db, HOJE)["abertos"] == 0
     assert len(_ciclos(db)) == 1 and len(_eventos(db)) == eventos
 
@@ -377,5 +394,5 @@ def test_registrar_evento_perde_a_corrida_de_abrir_ciclo(db, contas, monkeypatch
         return None if len(chamadas) == 1 else original(d, empresa)
 
     monkeypatch.setattr(cobranca, "_ciclo_aberto", primeira_vez_vazio)
-    registrar_evento(db, HOJE, "11111111", NovoEvento(ocorrido_em=AGORA, canal="email"), "erick")
-    assert _ciclos(db) == [("11111111", "em_contato", False)]
+    registrar_evento(db, HOJE, "11111111000111", NovoEvento(ocorrido_em=AGORA, canal="email"), "erick")
+    assert _ciclos(db) == [("11111111000111", "em_contato", False)]

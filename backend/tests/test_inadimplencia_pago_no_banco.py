@@ -197,7 +197,7 @@ def test_ciclo_fechado_pelo_tiny_nao_diz_banco(db, contas, engine):
     sincronizar(db, HOJE)
     ciclos = db.execute(text("SELECT e.anotacao FROM tiny.cobranca_eventos e"
                              " JOIN tiny.cobranca_ciclos c ON c.id = e.ciclo_id"
-                             " WHERE c.empresa = '22222222' AND c.encerrado_em IS NOT NULL"
+                             " WHERE c.empresa = '22222222000122' AND c.encerrado_em IS NOT NULL"
                              " ORDER BY e.id DESC LIMIT 1")).scalar_one()
     assert ciclos == "Sem títulos vencidos no Tiny."
 
@@ -207,7 +207,7 @@ def test_quebra_diz_tiny_nem_banco(db, contas):
 
     contas(doc=DOC, venceu_ha=40, valor=500)
     sincronizar(db, HOJE)
-    registrar_evento(db, HOJE, "22222222", NovoEvento(
+    registrar_evento(db, HOJE, "22222222000122", NovoEvento(
         ocorrido_em=datetime.now(timezone.utc), canal="telefone", status_novo="promessa",
         promessa=Promessa(data=HOJE)), "erick")
     sincronizar(db, HOJE + timedelta(days=1))
@@ -234,8 +234,8 @@ def test_empresa_mista(db, contas, engine):
     a = contas(doc=DOC, venceu_ha=50, valor=500)
     b = contas(doc=DOC, venceu_ha=40, valor=300)
     pagar_no_banco(engine, a, HOJE - timedelta(days=45))
-    assert float(valores_da_empresa(db, HOJE, "22222222")["valor_inadimplente"]) == 300
-    titulos = {t.id: t for t in titulos_da_empresa(db, HOJE, "22222222")}
+    assert float(valores_da_empresa(db, HOJE, "22222222000122")["valor_inadimplente"]) == 300
+    titulos = {t.id: t for t in titulos_da_empresa(db, HOJE, "22222222000122")}
     assert set(titulos) == {a, b}
     assert titulos[a].pago_no_banco_em == HOJE - timedelta(days=45)
     assert titulos[b].pago_no_banco_em is None
@@ -246,7 +246,7 @@ def test_titulo_provavel_vem_com_aviso(db, contas, engine):
 
     tid = contas(doc=DOC, venceu_ha=40, valor=500)
     pagar_no_banco(engine, tid, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
-    [t] = titulos_da_empresa(db, HOJE, "22222222")
+    [t] = titulos_da_empresa(db, HOJE, "22222222000122")
     assert t.possivel_pagamento_em == HOJE - timedelta(days=3)
     assert t.pago_no_banco_em is None
 

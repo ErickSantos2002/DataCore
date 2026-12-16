@@ -210,8 +210,8 @@ titulos AS (
 ),
 t AS (
     SELECT *,
-           CASE WHEN length(doc) = 14 THEN left(doc, 8)
-                WHEN length(doc) = 11 THEN doc
+           -- a chave é o documento inteiro: cada CNPJ (filial) é uma empresa; o grupo é a raiz
+           CASE WHEN length(doc) IN (11, 14) THEN doc
                 ELSE 'nome' || chr(58) || md5(lower(trim(COALESCE(cliente_nome, ''))))
            END AS empresa,
            NOT quitada AS em_aberto,
@@ -224,8 +224,12 @@ empresas AS (
            -- nome nunca vazio: o do título aberto mais novo que tem nome (senão, o de qualquer título)
            (array_agg(NULLIF(trim(cliente_nome), '') ORDER BY em_aberto DESC, emissao DESC, id DESC)
                FILTER (WHERE NULLIF(trim(cliente_nome), '') IS NOT NULL))[1] AS nome,
-           count(DISTINCT doc) FILTER (WHERE atraso > 0)             AS filiais,
-           min(cliente_cpf_cnpj) FILTER (WHERE atraso > 0)           AS cnpj_unico,
+           -- grupo: a raiz do CNPJ (nulo para CPF e sem documento); a contagem roda depois do
+           -- HAVING, então só conta os CNPJs da raiz que estão devendo, ele incluído
+           CASE WHEN length(empresa) = 14 THEN left(empresa, 8) END   AS grupo,
+           CASE WHEN length(empresa) = 14
+                THEN count(*) OVER (PARTITION BY CASE WHEN length(empresa) = 14 THEN left(empresa, 8) END)
+                ELSE 1 END                                            AS cnpjs_no_grupo,
            count(*) FILTER (WHERE atraso > 0)                        AS titulos,
            COALESCE(sum(saldo) FILTER (WHERE atraso > 0), 0)         AS valor_vencido,
            -- o provável não quita: só diz quanto do vencido o banco talvez já pagou
@@ -245,20 +249,14 @@ empresas AS (
 # o nome cru podia ter "/" e a rota nunca o alcançaria (o Starlette decodifica %2F antes de rotear).
 
 
-def documento_exibido(empresa: str, filiais: int, cnpj_unico: Optional[str]) -> Optional[str]:
-    """O que vai embaixo do nome: o CNPJ completo se for uma filial só, senão a raiz."""
-    if empresa.startswith("nome:"):
-        return None
-    if len(empresa) == 11:  # CPF
-        d = empresa
+def documento_exibido(empresa: str) -> Optional[str]:
+    """O que vai embaixo do nome: o CNPJ ou o CPF formatado; sem documento, nada."""
+    d = empresa
+    if len(d) == 14 and d.isdigit():
+        return f"{d[0:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:14]}"
+    if len(d) == 11 and d.isdigit():
         return f"{d[0:3]}.{d[3:6]}.{d[6:9]}-{d[9:11]}"
-    if filiais <= 1 and cnpj_unico:
-        d = "".join(c for c in cnpj_unico if c.isdigit())
-        if len(d) == 14:
-            return f"{d[0:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:14]}"
-        return cnpj_unico
-    raiz = f"{empresa[0:2]}.{empresa[2:5]}.{empresa[5:8]}"
-    return f"{raiz} · {filiais} filiais"
+    return None
 
 
 # ─────────────────────────────────────────────────────────────── resumo
@@ -412,7 +410,10 @@ class EmpresaDaLista(BaseModel):
     empresa: str
     nome: str
     documento: Optional[str]
-    filiais: int
+    #: raiz do CNPJ (8 dígitos); nulo para CPF e sem documento
+    grupo: Optional[str]
+    #: quantos CNPJs da mesma raiz estão devendo, ele incluído (1 sem grupo)
+    cnpjs_no_grupo: int
     titulos: int
     valor_devido: float
     valor_inadimplente: float
@@ -457,13 +458,25 @@ SQL_LISTA = f"""
       {FILTROS_DE_EMPRESA}
       AND (CAST(:busca AS text) IS NULL
            OR lower(e.nome) LIKE '%' || lower(CAST(:busca AS text)) || '%'
-           OR (length(regexp_replace(CAST(:busca AS text), '[^0-9]', '', 'g')) >= 3
+           -- só dígitos (com pontuação) e exatamente 8: é a raiz (o clique no grupo), por prefixo
+           OR (CAST(:busca_raiz AS text) IS NOT NULL
+               AND EXISTS (SELECT 1 FROM t WHERE t.empresa = e.empresa
+                   AND t.doc LIKE CAST(:busca_raiz AS text) || '%'))
+           OR (CAST(:busca_raiz AS text) IS NULL
+               AND length(regexp_replace(CAST(:busca AS text), '[^0-9]', '', 'g')) >= 3
                AND EXISTS (SELECT 1 FROM t WHERE t.empresa = e.empresa
                    AND t.doc LIKE '%' || regexp_replace(CAST(:busca AS text), '[^0-9]', '', 'g') || '%'))
            OR EXISTS (SELECT 1 FROM t WHERE t.empresa = e.empresa
                    AND lower(t.cliente_nome) LIKE '%' || lower(CAST(:busca AS text)) || '%'))
 )
 """
+
+
+def raiz_da_busca(busca: Optional[str]) -> Optional[str]:
+    """Busca só de dígitos (aceita `.`, `/`, `-` e espaço) com exatamente 8: a raiz do CNPJ."""
+    texto = (busca or "").strip()
+    digitos = re.sub(r"[^0-9]", "", texto)
+    return digitos if _SO_DOCUMENTO.fullmatch(texto) and len(digitos) == 8 else None
 
 
 def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status: Optional[List[str]],
@@ -473,7 +486,8 @@ def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status:
                        sem_contato: Optional[str] = None) -> PaginaDeEmpresas:
     p = {**params_do_recorte(hoje, status=status, faixa=faixa, data_tipo=data_tipo,
                              data_inicio=data_inicio, data_fim=data_fim, sem_contato=sem_contato),
-         "busca": (busca or "").strip() or None, "incluir_atraso": incluir_atraso}
+         "busca": (busca or "").strip() or None, "busca_raiz": raiz_da_busca(busca),
+         "incluir_atraso": incluir_atraso}
     total = db.execute(text(SQL_BASE + SQL_LISTA + "SELECT count(*) FROM lista"), p).scalar_one()
     # `direcao` entra no ORDER BY, que não aceita bind param: só ASC ou DESC chegam ao SQL.
     d = "DESC" if str(direcao).lower() == "desc" else "ASC"
@@ -485,8 +499,9 @@ def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status:
     itens = [
         EmpresaDaLista(
             empresa=l["empresa"], nome=l["nome"] or "",
-            documento=documento_exibido(l["empresa"], l["filiais"], l["cnpj_unico"]),
-            filiais=l["filiais"], titulos=l["titulos"], valor_devido=float(l["valor_vencido"]),
+            documento=documento_exibido(l["empresa"]),
+            grupo=l["grupo"], cnpjs_no_grupo=l["cnpjs_no_grupo"],
+            titulos=l["titulos"], valor_devido=float(l["valor_vencido"]),
             valor_inadimplente=float(l["valor_inadimplente"]), maior_atraso=l["maior_atraso"],
             valor_possivel_pagamento=float(l["valor_possivel"]),
             status=l["status"], proxima_data=l["proxima_data"], ultimo_contato=l["ultimo_contato"],
@@ -629,7 +644,7 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
     for e in eventos:
         e.anexos = anexos.get(e.id, [])
 
-    v = valores or {"nome": "", "filiais": 0, "cnpj_unico": None, "valor_vencido": 0,
+    v = valores or {"nome": "", "valor_vencido": 0,
                     "valor_inadimplente": 0, "maior_atraso": 0}
     if not v["nome"]:
         v["nome"] = db.execute(text(SQL_BASE + """
@@ -638,7 +653,7 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
     aberto = next((c for c in ciclos if c.encerrado_em is None), None)
     return DetalheDaEmpresa(
         empresa=empresa, nome=v["nome"],
-        documento=documento_exibido(empresa, v["filiais"], v["cnpj_unico"]),
+        documento=documento_exibido(empresa),
         valor_devido=float(v["valor_vencido"]), valor_inadimplente=float(v["valor_inadimplente"]),
         maior_atraso=v["maior_atraso"],
         telefone=contato.get("cliente_fone"), email=contato.get("cliente_email"),
@@ -945,6 +960,8 @@ class ItemDaFila(BaseModel):
     empresa: str
     nome: str
     documento: Optional[str]
+    grupo: Optional[str]
+    cnpjs_no_grupo: int
     motivo: str
     explicacao: str
     valor_vencido: float
@@ -1043,7 +1060,8 @@ def fila_do_dia(db: Session, hoje: date) -> FilaDoDia:
     for l in linhas:
         itens.append(ItemDaFila(
             empresa=l["empresa"], nome=l["nome"] or "",
-            documento=documento_exibido(l["empresa"], l["filiais"], l["cnpj_unico"]),
+            documento=documento_exibido(l["empresa"]),
+            grupo=l["grupo"], cnpjs_no_grupo=l["cnpjs_no_grupo"],
             motivo=l["motivo"], explicacao=_explicacao(l),
             valor_vencido=float(l["valor_vencido"]), valor_inadimplente=float(l["valor_inadimplente"]),
             titulos=l["titulos"], maior_atraso=l["maior_atraso"], status=l["status"],

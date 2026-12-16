@@ -78,15 +78,15 @@ def test_virou_inadimplente_desde_o_ultimo_dia_util(db, contas):
     contas(nome="Ja era", doc="22.222.222/0001-22", venceu_ha=45, valor=900, hoje=QUARTA)
     contas(nome="Ainda atraso", doc="33.333.333/0001-33", venceu_ha=30, valor=700, hoje=QUARTA)
     m = _motivos(_fila(db))
-    assert m["11111111"] == "virou_inadimplente"
-    assert m["22222222"] == "sem_contato"
-    assert "33333333" not in m
+    assert m["11111111000111"] == "virou_inadimplente"
+    assert m["22222222000122"] == "sem_contato"
+    assert "33333333000133" not in m
 
 
 def test_na_segunda_pega_o_fim_de_semana(db, contas):
     # sexta tinha 30 dias; segunda tem 33: virou desde o último dia útil
     contas(nome="Fds", doc="11.111.111/0001-11", venceu_ha=33, valor=500, hoje=SEGUNDA)
-    assert _motivos(_fila(db, SEGUNDA))["11111111"] == "virou_inadimplente"
+    assert _motivos(_fila(db, SEGUNDA))["11111111000111"] == "virou_inadimplente"
 
 
 def test_promessa_vem_antes_e_quebrada_velha_nao(db, contas, engine):
@@ -94,34 +94,34 @@ def test_promessa_vem_antes_e_quebrada_velha_nao(db, contas, engine):
     contas(nome="Promete", doc="22.222.222/0001-22", venceu_ha=60, valor=100, hoje=QUARTA)
     contas(nome="Quebrou", doc="33.333.333/0001-33", venceu_ha=60, valor=200, hoje=QUARTA)
     contas(nome="Quebrou faz tempo", doc="44.444.444/0001-44", venceu_ha=60, valor=300, hoje=QUARTA)
-    ciclo(engine, "22222222", "promessa", promessa=QUARTA, contato_ha=3)
-    ciclo(engine, "33333333", "quebrada", promessa=QUARTA - timedelta(days=2), contato_ha=5)
-    ciclo(engine, "44444444", "quebrada", promessa=QUARTA - timedelta(days=20), contato_ha=25)
+    ciclo(engine, "22222222000122", "promessa", promessa=QUARTA, contato_ha=3)
+    ciclo(engine, "33333333000133", "quebrada", promessa=QUARTA - timedelta(days=2), contato_ha=5)
+    ciclo(engine, "44444444000144", "quebrada", promessa=QUARTA - timedelta(days=20), contato_ha=25)
     f = _fila(db)
-    assert [i.empresa for i in f.itens][:2] == ["22222222", "33333333"]
+    assert [i.empresa for i in f.itens][:2] == ["22222222000122", "33333333000133"]
     m = _motivos(f)
-    assert m["22222222"] == "promessa_hoje"
-    assert m["33333333"] == "promessa_quebrada"
-    assert m["44444444"] == "sem_contato"
-    assert m["11111111"] == "sem_contato"
+    assert m["22222222000122"] == "promessa_hoje"
+    assert m["33333333000133"] == "promessa_quebrada"
+    assert m["44444444000144"] == "sem_contato"
+    assert m["11111111000111"] == "sem_contato"
 
 
 def test_status_que_tiram_da_fila(db, contas, engine):
     for d, status in [("1", "juridico"), ("2", "negociacao"), ("3", "promessa"), ("4", "perda")]:
         contas(nome=status, doc=f"{d * 2}.{d * 3}.{d * 3}/0001-{d * 2}", venceu_ha=60, valor=100, hoje=QUARTA)
-        ciclo(engine, d * 8, status,
+        ciclo(engine, d * 8 + "0001" + d * 2, status,
               promessa=QUARTA + timedelta(days=5) if status == "promessa" else None, contato_ha=20)
     contas(nome="Virou no juridico", doc="55.555.555/0001-55", venceu_ha=31, valor=100, hoje=QUARTA)
-    ciclo(engine, "55555555", "juridico", contato_ha=40)
+    ciclo(engine, "55555555000155", "juridico", contato_ha=40)
     assert _fila(db).itens == []
 
 
 def test_contato_recente_tira_do_sem_contato(db, contas, engine):
     contas(nome="Falei", doc="11.111.111/0001-11", venceu_ha=60, valor=100, hoje=QUARTA)
-    ciclo(engine, "11111111", "em_contato", contato_ha=3)
+    ciclo(engine, "11111111000111", "em_contato", contato_ha=3)
     contas(nome="Faz tempo", doc="22.222.222/0001-22", venceu_ha=60, valor=100, hoje=QUARTA)
-    ciclo(engine, "22222222", "respondeu", contato_ha=10)
-    assert _motivos(_fila(db)) == {"22222222": "sem_contato"}
+    ciclo(engine, "22222222000122", "respondeu", contato_ha=10)
+    assert _motivos(_fila(db)) == {"22222222000122": "sem_contato"}
 
 
 def test_limite_de_15_maiores_e_total(db, contas):
@@ -144,8 +144,8 @@ def test_pago_no_banco_sai_da_fila(db, contas, engine):
 def test_promessa_de_ontem_antes_do_sincronizar_e_quebrada(db, contas, engine):
     # o job que vira `promessa` em `quebrada` ainda não rodou hoje: não pode sumir da fila
     contas(nome="Prometeu ontem", doc="11.111.111/0001-11", venceu_ha=60, valor=100, hoje=QUARTA)
-    ciclo(engine, "11111111", "promessa", promessa=QUARTA - timedelta(days=1), contato_ha=3)
-    assert _motivos(_fila(db)) == {"11111111": "promessa_quebrada"}
+    ciclo(engine, "11111111000111", "promessa", promessa=QUARTA - timedelta(days=1), contato_ha=3)
+    assert _motivos(_fila(db)) == {"11111111000111": "promessa_quebrada"}
 
 
 def test_nome_vem_do_titulo_com_nome(db, engine, contas):
@@ -172,3 +172,16 @@ def test_contato_vem_do_aberto_mais_novo(db, engine, contas):
         conn.execute(text("UPDATE tiny.contas_receber SET cliente_fone = NULL WHERE id = :i"), {"i": novo})
     i = _fila(db).itens[0]
     assert i.fone is None and i.email == "novo@exemplo.com"
+
+
+def test_fila_do_dia_traz_grupo(db, contas):
+    contas(nome="Alfa - A", doc="11.222.333/0001-81", venceu_ha=60, valor=500, hoje=QUARTA)
+    contas(nome="Alfa - B", doc="11.222.333/0002-62", venceu_ha=60, valor=400, hoje=QUARTA)
+    contas(nome="Pessoa", doc="000.000.001-91", venceu_ha=60, valor=300, hoje=QUARTA)
+    itens = {i.empresa: i for i in _fila(db).itens}
+    assert set(itens) == {"11222333000181", "11222333000262", "00000000191"}
+    assert itens["11222333000181"].grupo == "11222333"
+    assert itens["11222333000181"].cnpjs_no_grupo == 2
+    assert itens["11222333000181"].documento == "11.222.333/0001-81"
+    assert itens["11222333000262"].documento == "11.222.333/0002-62"
+    assert itens["00000000191"].grupo is None and itens["00000000191"].cnpjs_no_grupo == 1

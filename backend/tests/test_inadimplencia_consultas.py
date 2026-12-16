@@ -43,31 +43,65 @@ def _pagina(db, **kw):
     return pagina_de_empresas(db, HOJE, **padrao)
 
 
-def test_filiais_e_grafias_do_mesmo_cnpj_viram_uma_empresa(db, contas):
-    contas(nome="Alfa Ltda - Cidade A", doc="11.111.111/0001-11", venceu_ha=40, valor=100)
-    contas(nome="ALFA LTDA", doc="11111111000111", venceu_ha=50, valor=200)
-    contas(nome="Alfa Ltda - Cidade B", doc="11.111.111/0002-02", venceu_ha=60, valor=300)
+def test_filiais_viram_empresas_separadas(db, contas):
+    contas(nome="Alfa Ltda - Cidade A", doc="11222333000181", venceu_ha=40, valor=100)
+    contas(nome="Alfa Ltda - Cidade B", doc="11.222.333/0002-62", venceu_ha=60, valor=300)
+    p = _pagina(db)
+    assert p.total == 2
+    por_chave = {e.empresa: e for e in p.itens}
+    assert set(por_chave) == {"11222333000181", "11222333000262"}
+    for e in p.itens:
+        assert e.grupo == "11222333"
+        assert e.cnpjs_no_grupo == 2
+    assert por_chave["11222333000181"].documento == "11.222.333/0001-81"
+    assert por_chave["11222333000262"].documento == "11.222.333/0002-62"
+    assert por_chave["11222333000262"].valor_devido == 300
+
+
+def test_mesmo_cnpj_com_e_sem_pontuacao_e_uma_empresa(db, contas):
+    contas(nome="Alfa Ltda", doc="11.222.333/0001-81", venceu_ha=40, valor=100)
+    contas(nome="ALFA LTDA", doc="11222333000181", venceu_ha=50, valor=200)
     p = _pagina(db)
     assert p.total == 1
     e = p.itens[0]
-    assert e.empresa == "11111111"
-    assert e.filiais == 2
-    assert e.titulos == 3
-    assert e.valor_devido == 600
-    assert e.maior_atraso == 60
-    assert e.documento == "11.111.111 · 2 filiais"
+    assert e.empresa == "11222333000181"
+    assert e.titulos == 2
+    assert e.valor_devido == 300
+    assert e.maior_atraso == 50
+    assert e.grupo == "11222333"
+    assert e.cnpjs_no_grupo == 1
+    assert e.documento == "11.222.333/0001-81"
 
 
-def test_uma_filial_so_mostra_o_cnpj_completo(db, contas):
-    contas(doc="11111111000111", venceu_ha=40)
-    assert _pagina(db).itens[0].documento == "11.111.111/0001-11"
+def test_grupo_conta_so_cnpj_devendo(db, contas):
+    contas(doc="11222333000181", venceu_ha=40)
+    contas(doc="11222333000262", venceu_ha=-10)  # a vencer: não está devendo
+    e = _pagina(db).itens[0]
+    assert e.empresa == "11222333000181" and e.cnpjs_no_grupo == 1
 
 
-def test_cpf_e_documento_vazio(db, contas):
-    contas(nome="Pessoa Física", doc="00000000191", venceu_ha=40)
+def test_cpf_e_sem_documento_iguais(db, contas):
+    contas(nome="Pessoa Física", doc="000.000.001-91", venceu_ha=40)
     contas(nome=" Sem Documento ", doc="", venceu_ha=40)
-    chaves = {e.empresa for e in _pagina(db).itens}
-    assert chaves == {"00000000191", "nome:" + hashlib.md5(b"sem documento").hexdigest()}
+    # CPF com os 8 primeiros dígitos iguais à raiz de um CNPJ não entra no grupo dele
+    contas(nome="Gama", doc="00000000191000", venceu_ha=40)
+    itens = {e.empresa: e for e in _pagina(db).itens}
+    sem_doc = "nome:" + hashlib.md5(b"sem documento").hexdigest()
+    assert set(itens) == {"00000000191", sem_doc, "00000000191000"}
+    assert itens["00000000191"].documento == "000.000.001-91"
+    assert itens[sem_doc].documento is None
+    for chave in ("00000000191", sem_doc):
+        assert itens[chave].grupo is None and itens[chave].cnpjs_no_grupo == 1
+    assert itens["00000000191000"].grupo == "00000000"
+    assert itens["00000000191000"].cnpjs_no_grupo == 1
+
+
+def test_documento_exibido():
+    from app.core.inadimplencia import documento_exibido
+
+    assert documento_exibido("11222333000181") == "11.222.333/0001-81"
+    assert documento_exibido("00000000191") == "000.000.001-91"
+    assert documento_exibido("nome:abc") is None
 
 
 def test_cancelada_excluida_e_quitada_nao_entram(db, contas):
@@ -97,8 +131,8 @@ def test_carencia_de_30_dias_e_inclusiva_no_atraso(db, contas):
 def test_faixa_filtra_por_titulo_na_faixa(db, contas):
     contas(doc="11111111000111", venceu_ha=40)
     contas(doc="22222222000122", venceu_ha=100)
-    assert {e.empresa for e in _pagina(db, faixa="31_60").itens} == {"11111111"}
-    assert {e.empresa for e in _pagina(db, faixa="90_mais").itens} == {"22222222"}
+    assert {e.empresa for e in _pagina(db, faixa="31_60").itens} == {"11111111000111"}
+    assert {e.empresa for e in _pagina(db, faixa="90_mais").itens} == {"22222222000122"}
 
 
 def test_busca_por_nome_e_por_cnpj_com_e_sem_pontuacao(db, contas):
@@ -107,6 +141,18 @@ def test_busca_por_nome_e_por_cnpj_com_e_sem_pontuacao(db, contas):
     assert [e.nome for e in _pagina(db, busca="beta").itens] == ["Beta SA"]
     assert [e.nome for e in _pagina(db, busca="22.222.222").itens] == ["Beta SA"]
     assert [e.nome for e in _pagina(db, busca="22222222").itens] == ["Beta SA"]
+
+
+def test_busca_8_digitos_e_prefixo(db, contas):
+    contas(nome="Alfa - A", doc="11222333000181", venceu_ha=40)
+    contas(nome="Alfa - B", doc="11.222.333/0002-62", venceu_ha=40)
+    # contém 11222333 no meio, não no começo
+    contas(nome="Delta", doc="99.112.223/3300-01", venceu_ha=40)
+    assert {e.empresa for e in _pagina(db, busca="11222333").itens} == {"11222333000181", "11222333000262"}
+    assert {e.empresa for e in _pagina(db, busca="11.222.333").itens} == {"11222333000181", "11222333000262"}
+    # outro tamanho segue procurando dentro do documento
+    assert {e.empresa for e in _pagina(db, busca="122233").itens} == {
+        "11222333000181", "11222333000262", "99112223330001"}
 
 
 def test_busca_acha_pela_grafia_antiga_do_nome(db, contas):
@@ -226,9 +272,10 @@ def test_titulos_da_empresa_traz_vencidos_e_a_vencer_no_formato_da_tela(db, cont
     from app.core.inadimplencia import titulos_da_empresa
 
     contas(doc="11111111000111", venceu_ha=40)
-    contas(doc="11111111000222", venceu_ha=-10)
+    contas(doc="11.111.111/0001-11", venceu_ha=-10)
+    contas(doc="11111111000222", venceu_ha=40)  # outra filial: outra empresa
     contas(doc="22222222000122", venceu_ha=40)
-    t = titulos_da_empresa(db, HOJE, "11111111")
+    t = titulos_da_empresa(db, HOJE, "11111111000111")
     assert len(t) == 2
     assert {c.vencida for c in t} == {True, False}
 
@@ -237,10 +284,12 @@ def test_detalhe(db, contas):
     from app.core.inadimplencia import detalhe_da_empresa
 
     contas(nome="Alfa - A", doc="11111111000111", venceu_ha=40, valor=100)
-    contas(nome="Alfa - B", doc="11111111000222", venceu_ha=50, valor=200)
-    d = detalhe_da_empresa(db, HOJE, "11111111")
+    contas(nome="Alfa - A", doc="11.111.111/0001-11", venceu_ha=50, valor=200)
+    contas(nome="Alfa - B", doc="11111111000222", venceu_ha=50, valor=400)  # outra empresa
+    d = detalhe_da_empresa(db, HOJE, "11111111000111")
     assert d.valor_devido == 300
-    assert [f.cnpj for f in d.filiais] == ["11111111000222", "11111111000111"]
+    assert d.documento == "11.111.111/0001-11"
+    assert [f.cnpj for f in d.filiais] == ["11111111000111"]
     assert d.telefone == "(11) 0000-0000"
     assert d.ciclo is None and d.eventos == []
     assert detalhe_da_empresa(db, HOJE, "99999999") is None
@@ -249,12 +298,12 @@ def test_detalhe(db, contas):
 def test_detalhe_com_filial_sem_nome_nao_quebra(db, engine, contas):
     from app.core.inadimplencia import detalhe_da_empresa
 
-    contas(nome="Alfa - A", doc="11111111000111", venceu_ha=40, valor=100)
     sem_nome = contas(nome="x", doc="11111111000222", venceu_ha=50, valor=200)
     with engine.begin() as conn:
         conn.execute(text("UPDATE tiny.contas_receber SET cliente_nome = '' WHERE id = :i"), {"i": sem_nome})
-    d = detalhe_da_empresa(db, HOJE, "11111111")
-    assert {f.cnpj: f.nome for f in d.filiais} == {"11111111000111": "Alfa - A", "11111111000222": ""}
+    d = detalhe_da_empresa(db, HOJE, "11111111000222")
+    assert {f.cnpj: f.nome for f in d.filiais} == {"11111111000222": ""}
+    assert d.nome == "11111111000222"
 
 
 # ─────────────────────────────────────────────────────── dados de cobrança
@@ -291,12 +340,12 @@ def test_detalhe_mapeia_ciclo_anteriores_e_eventos(limpa_cobranca, db, contas, e
     from app.core.inadimplencia import detalhe_da_empresa
 
     contas(doc="11111111000111", venceu_ha=40)
-    antigo = _ciclo(engine, "11111111", "pago", encerrado=True)
-    atual = _ciclo(engine, "11111111", "promessa", promessa_data=HOJE + timedelta(days=3))
+    antigo = _ciclo(engine, "11111111000111", "pago", encerrado=True)
+    atual = _ciclo(engine, "11111111000111", "promessa", promessa_data=HOJE + timedelta(days=3))
     _evento(engine, antigo, datetime(2026, 1, 1, 10), "nota", "primeiro")
     _evento(engine, atual, datetime(2026, 5, 1, 10), "nota", "segundo")
     _evento(engine, atual, datetime(2026, 6, 1, 10), "nota", "terceiro")
-    d = detalhe_da_empresa(db, HOJE, "11111111")
+    d = detalhe_da_empresa(db, HOJE, "11111111000111")
     assert d.ciclo.id == atual and d.ciclo.status == "promessa"
     assert [c.id for c in d.ciclos_anteriores] == [antigo]
     assert [e.anotacao for e in d.eventos] == ["terceiro", "segundo", "primeiro"]
@@ -307,17 +356,17 @@ def test_resumo_conta_a_cobranca(limpa_cobranca, db, contas, engine):
 
     for doc in ("11111111000111", "22222222000122", "33333333000133", "44444444000144", "55555555000155"):
         contas(nome="E" + doc[:2], doc=doc, venceu_ha=40)
-    _ciclo(engine, "22222222", "em_contato")
-    _ciclo(engine, "33333333", "promessa", promessa_data=HOJE + timedelta(days=7))
-    _ciclo(engine, "44444444", "promessa", promessa_data=HOJE + timedelta(days=8))
-    _ciclo(engine, "55555555", "quebrada")
+    _ciclo(engine, "22222222000122", "em_contato")
+    _ciclo(engine, "33333333000133", "promessa", promessa_data=HOJE + timedelta(days=7))
+    _ciclo(engine, "44444444000144", "promessa", promessa_data=HOJE + timedelta(days=8))
+    _ciclo(engine, "55555555000155", "quebrada")
     # 1111...: sem ciclo -> sem_contato; em_contato não conta
     r = resumo(db, HOJE)
     assert r.sem_contato == 1
     assert r.promessas_7_dias == 1
     assert r.promessas_quebradas == 1
     assert r.em_negociacao == 0
-    _ciclo(engine, "11111111", "negociacao")
+    _ciclo(engine, "11111111000111", "negociacao")
     r = resumo(db, HOJE)
     assert r.em_negociacao == 1 and r.sem_contato == 0
 
@@ -327,15 +376,15 @@ def test_pagina_traz_o_ciclo_aberto_e_filtra_por_status(limpa_cobranca, db, cont
     contas(nome="Beta", doc="22222222000122", venceu_ha=40, valor=100)
     promessa = HOJE + timedelta(days=2)
     contato = datetime(2026, 9, 1, 12)
-    _ciclo(engine, "11111111", "promessa", promessa_data=promessa, ultimo_contato=contato)
-    _ciclo(engine, "11111111", "pago", encerrado=True)
+    _ciclo(engine, "11111111000111", "promessa", promessa_data=promessa, ultimo_contato=contato)
+    _ciclo(engine, "11111111000111", "pago", encerrado=True)
     p = _pagina(db)
-    alfa = next(e for e in p.itens if e.empresa == "11111111")
+    alfa = next(e for e in p.itens if e.empresa == "11111111000111")
     assert alfa.status == "promessa"
     assert alfa.proxima_data == promessa
     assert alfa.ultimo_contato.replace(tzinfo=None) == contato
-    assert [e.empresa for e in _pagina(db, status=["promessa"]).itens] == ["11111111"]
-    assert [e.empresa for e in _pagina(db, status=["sem_contato"]).itens] == ["22222222"]
+    assert [e.empresa for e in _pagina(db, status=["promessa"]).itens] == ["11111111000111"]
+    assert [e.empresa for e in _pagina(db, status=["sem_contato"]).itens] == ["22222222000122"]
 
 
 # ─────────────────────────────────────────────────────── filtros de data e de contato
@@ -388,10 +437,10 @@ def test_filtro_de_promessa_recorta_empresas_sem_mudar_valores(limpa_cobranca, d
     contas(nome="Alfa", doc="11111111000111", venceu_ha=40, valor=100)
     contas(nome="Alfa", doc="11111111000111", venceu_ha=100, valor=50)
     contas(nome="Beta", doc="22222222000122", venceu_ha=40, valor=700)
-    _ciclo(engine, "11111111", "promessa", promessa_data=HOJE + timedelta(days=3))
-    _ciclo(engine, "22222222", "promessa", promessa_data=HOJE + timedelta(days=20))
+    _ciclo(engine, "11111111000111", "promessa", promessa_data=HOJE + timedelta(days=3))
+    _ciclo(engine, "22222222000122", "promessa", promessa_data=HOJE + timedelta(days=20))
     p = _pagina(db, data_tipo="promessa", data_inicio=HOJE, data_fim=HOJE + timedelta(days=7))
-    assert [e.empresa for e in p.itens] == ["11111111"]
+    assert [e.empresa for e in p.itens] == ["11111111000111"]
     assert p.itens[0].valor_devido == 150  # a dívida inteira
     r = _resumo(db, data_tipo="promessa", data_inicio=HOJE, data_fim=HOJE + timedelta(days=7))
     assert r.total_vencido == 150 and r.promessas_7_dias == 1 and r.sem_contato == 0
@@ -401,12 +450,12 @@ def test_filtro_de_contato_usa_o_dia_no_fuso_da_empresa(limpa_cobranca, db, cont
     contas(nome="Alfa", doc="11111111000111", venceu_ha=40, valor=100)
     contas(nome="Beta", doc="22222222000122", venceu_ha=40, valor=700)
     # 01h UTC de HOJE ainda e a noite de ontem em Sao Paulo
-    _ciclo(engine, "11111111", "em_contato",
+    _ciclo(engine, "11111111000111", "em_contato",
            ultimo_contato=datetime(HOJE.year, HOJE.month, HOJE.day, 1, tzinfo=timezone.utc))
-    _ciclo(engine, "22222222", "em_contato", ultimo_contato=datetime.now(timezone.utc) - timedelta(days=30))
+    _ciclo(engine, "22222222000122", "em_contato", ultimo_contato=datetime.now(timezone.utc) - timedelta(days=30))
     ontem = HOJE - timedelta(days=1)
     p = _pagina(db, data_tipo="contato", data_inicio=ontem, data_fim=ontem)
-    assert [e.empresa for e in p.itens] == ["11111111"]
+    assert [e.empresa for e in p.itens] == ["11111111000111"]
     assert p.itens[0].valor_devido == 100
 
 
@@ -414,16 +463,16 @@ def test_sem_contato_ha_mais_de_n_dias_inclui_quem_nunca_foi_contatado(limpa_cob
     agora = datetime.now(timezone.utc)
     for doc in ("11111111000111", "22222222000122", "33333333000133", "44444444000144"):
         contas(nome="E" + doc[:2], doc=doc, venceu_ha=40)
-    _ciclo(engine, "11111111", "em_contato", ultimo_contato=agora - timedelta(days=3))    # recente
-    _ciclo(engine, "22222222", "em_contato", ultimo_contato=agora - timedelta(days=20))   # 20 dias
-    _ciclo(engine, "33333333", "em_contato")                                              # ciclo sem contato
+    _ciclo(engine, "11111111000111", "em_contato", ultimo_contato=agora - timedelta(days=3))    # recente
+    _ciclo(engine, "22222222000122", "em_contato", ultimo_contato=agora - timedelta(days=20))   # 20 dias
+    _ciclo(engine, "33333333000133", "em_contato")                                              # ciclo sem contato
     # 4444...: sem ciclo
     def quem(v):
         return {e.empresa for e in _pagina(db, sem_contato=v).itens}
-    assert quem("7") == {"22222222", "33333333", "44444444"}
-    assert quem("15") == {"22222222", "33333333", "44444444"}
-    assert quem("30") == {"33333333", "44444444"}
-    assert quem("nunca") == {"33333333", "44444444"}
+    assert quem("7") == {"22222222000122", "33333333000133", "44444444000144"}
+    assert quem("15") == {"22222222000122", "33333333000133", "44444444000144"}
+    assert quem("30") == {"33333333000133", "44444444000144"}
+    assert quem("nunca") == {"33333333000133", "44444444000144"}
     assert _resumo(db, sem_contato="nunca").empresas_inadimplentes == 2
 
 

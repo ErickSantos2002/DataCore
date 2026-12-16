@@ -120,6 +120,9 @@ def sincronizar(db: Session, hoje: date) -> dict:
                           AND t.vencimento < CAST(:hoje AS date)) AS pelo_banco
         FROM tiny.cobranca_ciclos c
         WHERE c.encerrado_em IS NULL
+          -- ciclo pela raiz do CNPJ (8 dígitos, chave antiga) não fecha como pago: a
+          -- migração 025 é quem o encerra como `migrado`, em qualquer ordem com o deploy
+          AND length(c.empresa) <> 8
           AND NOT EXISTS (SELECT 1 FROM empresas e WHERE e.empresa = c.empresa)
     """), p).mappings().all()
     for c in quitados:

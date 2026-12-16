@@ -34,7 +34,7 @@ def financeiro(criar_usuario, login):
 
 
 ROTAS_GET = ["/inadimplencia/resumo", "/inadimplencia/empresas", "/inadimplencia/indicadores",
-             "/inadimplencia/empresas/11111111", "/inadimplencia/empresas/11111111/titulos",
+             "/inadimplencia/empresas/11111111000111", "/inadimplencia/empresas/11111111000111/titulos",
              "/inadimplencia/pagos-no-banco", "/inadimplencia/fila-do-dia"]
 
 
@@ -82,9 +82,9 @@ def _contato(**extra):
 
 def test_comum_nao_escreve(client, comum, contas):
     contas(venceu_ha=40)
-    assert client.post("/inadimplencia/empresas/11111111/eventos", json=_contato(),
+    assert client.post("/inadimplencia/empresas/11111111000111/eventos", json=_contato(),
                        headers=comum.headers).status_code == 403
-    assert client.put("/inadimplencia/empresas/11111111/observacao", json={"texto": "x"},
+    assert client.put("/inadimplencia/empresas/11111111000111/observacao", json={"texto": "x"},
                       headers=comum.headers).status_code == 403
 
 
@@ -92,7 +92,7 @@ def test_registra_contato_com_promessa_e_grava_quem(client, financeiro, contas, 
     from datetime import date, timedelta
 
     contas(venceu_ha=40)
-    r = client.post("/inadimplencia/empresas/11111111/eventos", headers=financeiro.headers, json=_contato(
+    r = client.post("/inadimplencia/empresas/11111111000111/eventos", headers=financeiro.headers, json=_contato(
         status_novo="promessa", anotacao="Paga na sexta",
         promessa={"data": (date.today() + timedelta(days=3)).isoformat(), "valor": 500}))
     assert r.status_code == 200, r.text
@@ -104,7 +104,7 @@ def test_registra_contato_com_promessa_e_grava_quem(client, financeiro, contas, 
 
 def test_erro_de_regra_vira_422_com_mensagem(client, financeiro, contas):
     contas(venceu_ha=40)
-    r = client.post("/inadimplencia/empresas/11111111/eventos", headers=financeiro.headers,
+    r = client.post("/inadimplencia/empresas/11111111000111/eventos", headers=financeiro.headers,
                     json=_contato(status_novo="pago"))
     assert r.status_code == 422
     assert "sistema" in r.json()["detail"]
@@ -112,7 +112,7 @@ def test_erro_de_regra_vira_422_com_mensagem(client, financeiro, contas):
 
 def test_observacao(client, financeiro, contas):
     contas(venceu_ha=40)
-    r = client.put("/inadimplencia/empresas/11111111/observacao", json={"texto": "Só boleto"},
+    r = client.put("/inadimplencia/empresas/11111111000111/observacao", json={"texto": "Só boleto"},
                    headers=financeiro.headers)
     assert r.status_code == 200
     assert r.json()["observacao"] == "Só boleto"
@@ -128,7 +128,7 @@ def test_chave_sem_documento_com_barra_e_alcancavel(client, financeiro, contas):
 
 def test_anotacao_longa_vira_422_em_portugues(client, financeiro, contas):
     contas(venceu_ha=40)
-    r = client.post("/inadimplencia/empresas/11111111/eventos", headers=financeiro.headers,
+    r = client.post("/inadimplencia/empresas/11111111000111/eventos", headers=financeiro.headers,
                     json=_contato(anotacao="x" * 4001))
     assert r.status_code == 422
     assert isinstance(r.json()["detail"], str) and "4.000" in r.json()["detail"]
@@ -136,7 +136,7 @@ def test_anotacao_longa_vira_422_em_portugues(client, financeiro, contas):
 
 def test_observacao_longa_vira_422_em_portugues(client, financeiro, contas):
     contas(venceu_ha=40)
-    r = client.put("/inadimplencia/empresas/11111111/observacao", json={"texto": "x" * 4001},
+    r = client.put("/inadimplencia/empresas/11111111000111/observacao", json={"texto": "x" * 4001},
                    headers=financeiro.headers)
     assert r.status_code == 422
     assert isinstance(r.json()["detail"], str) and "4.000" in r.json()["detail"]
