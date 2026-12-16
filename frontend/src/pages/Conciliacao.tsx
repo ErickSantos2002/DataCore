@@ -1,7 +1,7 @@
 import { podeAcessar } from "../auth/permissoes";
 import { useAuth } from "../hooks/useAuth";
 import { CabecalhoContas } from "./contas/CabecalhoContas";
-import AbaConciliacao from "./financeiro/AbaConciliacao";
+import AbaConciliacao from "./conciliacao/AbaConciliacao";
 
 /**
  * Conciliação — página própria desde 2026-12-15.

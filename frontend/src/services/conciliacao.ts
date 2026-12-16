@@ -48,6 +48,8 @@ export type TipoDaDiretoria = "entrada_sem_titulo" | "saida_sem_titulo";
  * `iniciada_em`, e `pendencias` sem os tipos da diretoria. Daí os opcionais.
  */
 export interface ResumoConciliacao {
+  /** Bancos com movimento, em ordem alfabética: alimenta o filtro de banco. */
+  bancos: string[];
   rodada: {
     iniciada_em: string;
     janela_inicio?: string | null;

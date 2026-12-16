@@ -6,7 +6,7 @@ import Conciliacao from "./Conciliacao";
 /**
  * A página só decide quem é diretoria (a mesma regra de `/financeiro` na
  * matriz) e entrega isso à aba. O que cada visão mostra é testado em
- * `financeiro/AbaConciliacao.test.tsx`.
+ * `conciliacao/AbaConciliacao.test.tsx`.
  */
 const usuario = vi.hoisted(() => ({
   atual: null as { id: number; username: string; role: string } | null,
@@ -16,7 +16,7 @@ vi.mock("../hooks/useAuth", () => ({
 }));
 
 const recebido = vi.hoisted(() => vi.fn());
-vi.mock("./financeiro/AbaConciliacao", () => ({
+vi.mock("./conciliacao/AbaConciliacao", () => ({
   default: (props: { diretoria: boolean }) => {
     recebido(props);
     return `aba:${props.diretoria ? "diretoria" : "operacional"}`;

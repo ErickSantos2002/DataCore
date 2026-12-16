@@ -41,7 +41,6 @@ import {
 } from "../../services/conciliacao";
 
 const COLUNAS_DA_TABELA = 4;
-const BANCOS = ["Santander", "Itaú", "Bradesco"];
 
 const ROTULO_DO_TIPO: Record<TipoPendencia, string> = {
   recebido_aberto: "Recebido, aberto no Tiny",
@@ -481,7 +480,10 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
               placeholder="Todos os bancos"
               disabled={!temMovimento}
               onChange={(e) => filtrar(() => setBanco(e.target.value))}
-              options={BANCOS.map((b) => ({ value: b, label: b }))}
+              options={(resumo?.bancos ?? []).map((b) => ({
+                value: b,
+                label: b,
+              }))}
             />
           </span>
           <Input

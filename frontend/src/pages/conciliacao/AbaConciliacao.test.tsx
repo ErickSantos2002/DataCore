@@ -36,6 +36,7 @@ vi.mock("../../services/conciliacao", () => ({
 const par = (quantidade: number, valor: number) => ({ quantidade, valor });
 
 const RESUMO = {
+  bancos: ["Banco A", "Banco B"],
   rodada: {
     iniciada_em: "2026-12-07T16:15:00Z",
     janela_inicio: "2026-12-01",
@@ -152,8 +153,22 @@ describe("AbaConciliacao — diretoria", () => {
     ).toBeInTheDocument();
   });
 
+  it("o filtro de banco lista os bancos do resumo", async () => {
+    render(<AbaConciliacao diretoria />);
+    const select = await screen.findByLabelText("Banco");
+    await waitFor(() =>
+      expect(
+        within(select)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["Todos os bancos", "Banco A", "Banco B"]),
+    );
+    expect(within(select).queryByText("Santander")).not.toBeInTheDocument();
+  });
+
   it("sem rodada mostra 'Ainda não conciliado.'", async () => {
     fetchResumoConciliacao.mockResolvedValue({
+      bancos: [],
       rodada: null,
       pendencias: Object.fromEntries(
         Object.keys(RESUMO.pendencias).map((k) => [k, par(0, 0)]),
@@ -438,6 +453,7 @@ describe("AbaConciliacao — diretoria", () => {
  * Spec: docs/superpowers/specs/2026-12-15-conciliacao-pagina-propria-design.md
  */
 const RESUMO_CORTADO = {
+  bancos: ["Banco A", "Banco B"],
   rodada: { iniciada_em: "2026-12-07T16:15:00Z" },
   pendencias: {
     recebido_aberto: par(2, 1500),
