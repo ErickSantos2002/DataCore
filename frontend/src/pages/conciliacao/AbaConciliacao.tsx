@@ -33,6 +33,7 @@ import {
   type LadoDaQualidade,
   type QuantidadeEValor,
   type PaginaDePendencias,
+  type Palpite,
   type RecorteDePendencias,
   type ResumoConciliacao,
   type RetiradasDoSocio,
@@ -139,17 +140,27 @@ function CardDePendencia({
   rotulo,
   total,
   note,
+  regua,
 }: {
   rotulo: string;
   total: { quantidade: number; valor: number };
   note?: string;
+  /** Linha extra abaixo do card: a régua usada na contagem. */
+  regua?: string;
 }) {
-  return (
+  const card = (
     <KpiCard
       label={rotulo}
       value={formatarDinheiro(total.valor)}
       note={`${total.quantidade} ${total.quantidade === 1 ? "item" : "itens"}${note ? ` · ${note}` : ""}`}
     />
+  );
+  if (!regua) return card;
+  return (
+    <div className="flex flex-col gap-1">
+      {card}
+      <p className="text-xs text-conteudo-muted">{regua}</p>
+    </div>
   );
 }
 
@@ -196,6 +207,27 @@ function TabelaDeQualidade({
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+function LinhaDoPalpite({ palpite }: { palpite: Palpite }) {
+  const categoria = palpite.categoria_sugerida
+    ? palpite.categoria_sugerida_peso !== null
+      ? `${palpite.categoria_sugerida} (${Math.round(palpite.categoria_sugerida_peso)}%)`
+      : palpite.categoria_sugerida
+    : null;
+  return (
+    <span className="flex flex-wrap items-center gap-1 text-xs text-conteudo-muted">
+      <span>
+        {[palpite.natureza, categoria, `prioridade ${palpite.prioridade}`]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+      {palpite.recorrente && <Badge variant="muted">recorrente</Badge>}
+      {palpite.na_lista_do_financeiro && (
+        <Badge variant="warning">na lista do Financeiro</Badge>
+      )}
+    </span>
   );
 }
 
@@ -251,6 +283,7 @@ function LinhaDaPendencia({
                 .filter(Boolean)
                 .join(" · ")}
             </span>
+            {item.palpite && <LinhaDoPalpite palpite={item.palpite} />}
           </div>
         ) : (
           "—"
@@ -377,6 +410,9 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
   const socioFalhou = !carregandoSocio && socio?.dados === null;
 
   const rodada = resumo?.rodada ?? null;
+  const naListaDoFinanceiro = diretoria
+    ? resumo?.pendencias.saida_sem_titulo_na_lista_do_financeiro
+    : undefined;
   const qualidade = diretoria ? (rodada?.qualidade ?? null) : null;
 
   return (
@@ -441,6 +477,7 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
                 rotulo="Movimento sem título"
                 total={soma(resumo, ["entrada_sem_titulo", "saida_sem_titulo"])}
                 note="entradas e saídas do banco"
+                regua={`Sem conta firme no Tiny, últimos 180 dias${resumo.gold_em ? ` · dado do dbt de ${quando(resumo.gold_em)}` : ""}`}
               />
             )}
           </div>
@@ -519,6 +556,13 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
             />
           </form>
         </div>
+
+        {tipo === "saida_sem_titulo" && naListaDoFinanceiro ? (
+          <p className="text-sm text-conteudo-muted">
+            {naListaDoFinanceiro.quantidade} delas estão na lista Lançar no Tiny
+            do Financeiro
+          </p>
+        ) : null}
 
         {listaFalhou && (
           <Alert variant="danger" title="As pendências não carregaram">

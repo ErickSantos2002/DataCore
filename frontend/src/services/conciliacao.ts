@@ -48,6 +48,8 @@ export type TipoDaDiretoria = "entrada_sem_titulo" | "saida_sem_titulo";
  * `iniciada_em`, e `pendencias` sem os tipos da diretoria. Daí os opcionais.
  */
 export interface ResumoConciliacao {
+  /** Último build do dbt (gold); só a diretoria recebe. */
+  gold_em?: string | null;
   /** Bancos com movimento, em ordem alfabética: alimenta o filtro de banco. */
   bancos: string[];
   rodada: {
@@ -60,6 +62,8 @@ export interface ResumoConciliacao {
     QuantidadeEValor
   > &
     Partial<Record<TipoDaDiretoria, QuantidadeEValor>> & {
+      /** Das saídas sem título, as que já estão na lista "Lançar no Tiny". */
+      saida_sem_titulo_na_lista_do_financeiro?: QuantidadeEValor;
       faturado_nao_recebido_vencido: QuantidadeEValor;
       /** Informativo: NFS-e sem nº do RPS, fora da lista de nota sem título. */
       nfse_sem_rps: QuantidadeEValor;
@@ -88,12 +92,24 @@ export interface MovimentoDaPendencia {
   valor: number;
 }
 
+/** Palpite do gold (`banco_sem_tiny`) para entrada/saída sem título. */
+export interface Palpite {
+  natureza: string;
+  categoria_sugerida: string | null;
+  /** Percentual de 0 a 100. */
+  categoria_sugerida_peso: number | null;
+  prioridade: "alta" | "media" | "baixa";
+  recorrente: boolean;
+  na_lista_do_financeiro: boolean;
+}
+
 export interface ItemDePendencia {
   titulo: TituloDaPendencia | null;
   movimento: MovimentoDaPendencia | null;
   forca: "forte" | "provavel" | null;
   criterio: string | null;
   vencido: boolean | null;
+  palpite?: Palpite | null;
 }
 
 export interface PaginaDePendencias {

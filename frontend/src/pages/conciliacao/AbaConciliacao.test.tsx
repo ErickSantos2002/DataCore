@@ -134,6 +134,150 @@ beforeEach(() => {
   });
 });
 
+const PALPITE = {
+  natureza: "Fornecedor",
+  categoria_sugerida: "Material de escritório",
+  categoria_sugerida_peso: 80,
+  prioridade: "alta",
+  recorrente: true,
+  na_lista_do_financeiro: true,
+};
+
+function pendenciaSemTitulo(palpite: object, extra: object = {}) {
+  return {
+    itens: [
+      {
+        titulo: null,
+        movimento: {
+          transacao_id: "m1",
+          data: "2026-12-03",
+          banco: "Banco A",
+          descricao: "PIX enviado",
+          contraparte: "Papelaria Gama",
+          valor: -250,
+        },
+        forca: null,
+        criterio: null,
+        vencido: null,
+        palpite,
+        ...extra,
+      },
+    ],
+    total: 1,
+    pagina: 1,
+    tamanho: 50,
+  };
+}
+
+async function abrirSaidaSemTitulo() {
+  render(<AbaConciliacao diretoria />);
+  fireEvent.change(await screen.findByLabelText("Tipo de pendência"), {
+    target: { value: "saida_sem_titulo" },
+  });
+  await waitFor(() =>
+    expect(fetchPendencias).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tipo: "saida_sem_titulo" }),
+    ),
+  );
+}
+
+describe("AbaConciliacao — régua e palpite do sem título", () => {
+  it("o card sem título diz a régua e a hora do dbt", async () => {
+    fetchResumoConciliacao.mockResolvedValue({
+      ...RESUMO,
+      gold_em: "2026-12-16T15:30:00Z",
+    });
+    render(<AbaConciliacao diretoria />);
+    expect(
+      await screen.findByText(/Sem conta firme no Tiny, últimos 180 dias/),
+    ).toHaveTextContent("dado do dbt de 16/12/2026, 12:30");
+  });
+
+  it("sem gold_em omite a parte do dbt", async () => {
+    render(<AbaConciliacao diretoria />);
+    const regua = await screen.findByText(/Sem conta firme no Tiny/);
+    expect(regua).not.toHaveTextContent("dbt");
+  });
+
+  it("a lista de saídas diz quantas estão na lista do Financeiro", async () => {
+    fetchResumoConciliacao.mockResolvedValue({
+      ...RESUMO,
+      pendencias: {
+        ...RESUMO.pendencias,
+        saida_sem_titulo_na_lista_do_financeiro: par(3, 900),
+      },
+    });
+    fetchPendencias.mockResolvedValue(pendenciaSemTitulo(PALPITE));
+    await abrirSaidaSemTitulo();
+    expect(
+      await screen.findByText(
+        "3 delas estão na lista Lançar no Tiny do Financeiro",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("a linha mostra o palpite", async () => {
+    fetchPendencias.mockResolvedValue(pendenciaSemTitulo(PALPITE));
+    await abrirSaidaSemTitulo();
+    expect(await screen.findByText(/Fornecedor/)).toHaveTextContent(
+      "Fornecedor · Material de escritório (80%) · prioridade alta",
+    );
+    expect(screen.getByText("recorrente")).toBeInTheDocument();
+    expect(screen.getByText("na lista do Financeiro")).toBeInTheDocument();
+  });
+
+  it("os selos somem quando o palpite diz false", async () => {
+    fetchPendencias.mockResolvedValue(
+      pendenciaSemTitulo({
+        ...PALPITE,
+        categoria_sugerida: null,
+        categoria_sugerida_peso: null,
+        recorrente: false,
+        na_lista_do_financeiro: false,
+      }),
+    );
+    await abrirSaidaSemTitulo();
+    expect(await screen.findByText(/Fornecedor/)).toHaveTextContent(
+      "Fornecedor · prioridade alta",
+    );
+    expect(screen.queryByText("recorrente")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("na lista do Financeiro"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("a linha provável mostra o título provável", async () => {
+    fetchPendencias.mockResolvedValue(
+      pendenciaSemTitulo(PALPITE, {
+        forca: "provavel",
+        criterio: "P2",
+        titulo: {
+          id: 9,
+          lado: "pagar",
+          nome: "Papelaria Gama Ltda",
+          documento: null,
+          numero: "77",
+          vencimento: "2026-12-03",
+          valor: 250,
+          situacao: "aberto",
+        },
+      }),
+    );
+    await abrirSaidaSemTitulo();
+    expect(await screen.findByText("Papelaria Gama Ltda")).toBeInTheDocument();
+    expect(screen.getByText("conferir")).toBeInTheDocument();
+  });
+
+  it("provável com título nulo ainda mostra o movimento", async () => {
+    fetchPendencias.mockResolvedValue(
+      pendenciaSemTitulo(PALPITE, { forca: "provavel", criterio: "P2" }),
+    );
+    await abrirSaidaSemTitulo();
+    expect(await screen.findByText(/Papelaria Gama/)).toBeInTheDocument();
+    expect(screen.getByText("conferir")).toBeInTheDocument();
+  });
+});
+
 describe("AbaConciliacao — diretoria", () => {
   it("mostra a data e a hora da rodada, os percentuais e os 4 cards", async () => {
     render(<AbaConciliacao diretoria />);
