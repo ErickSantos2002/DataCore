@@ -1,6 +1,6 @@
 import type {
   AnexoDoEvento, DetalheDaEmpresa, FilaDoDia, EmpresaDaLista, FiltrosDeEmpresas, FiltrosDoResumo, FiltrosDeIndicadores, Indicadores, NovoEvento,
-  PagosNoBanco, ResumoDeInadimplencia,
+  PagosNoBanco, ResumoDeInadimplencia, UsoDaCobranca,
 } from "../../services/inadimplencia";
 import type { ContaDaTela } from "../../services/notasapi";
 import type { PedidoDeAtualizacao } from "../../services/operacao";
@@ -15,6 +15,8 @@ export function criarServidorDeInadimplencia() {
     titulos: {} as Record<string, ContaDaTela[]>,
     indicadores: null as Indicadores | null,
     pagosFalham: false,
+    uso: { hoje: { abertas: 0, nunca_contatadas: 0, sem_contato_7_dias: 0 }, semanas: [] } as UsoDaCobranca,
+    usoFalha: false,
     fila: { dia: "2026-12-09", itens: [], total_candidatos: 0 } as FilaDoDia,
     filaFalha: false,
     pedidosFila: 0,
@@ -78,6 +80,7 @@ export function criarServidorDeInadimplencia() {
       estado.pedidosIndicadores.push(f);
       return estado.indicadores!;
     }),
+    fetchUsoDaCobranca: () => estado.usoFalha ? Promise.reject(new Error("500")) : responder(() => estado.uso),
     registrarEvento: (empresa: string, dados: NovoEvento) => {
       if (estado.erroDeGravacao) return recusar();
       estado.eventos.push({ empresa, dados });

@@ -7,6 +7,7 @@ import type { FiltrosDeIndicadores as Filtros, MesDeTaxa } from "../../services/
 import { formatarMoeda } from "../contas/contas";
 import { FiltrosDeIndicadores, type ChaveDoFiltroDeIndicadores } from "./FiltrosDeIndicadores";
 import { formatarPercentual, mesesDoPreset, nomeDoMes, rotuloDoTotal } from "./inadimplencia";
+import { UsoDaCobranca } from "./UsoDaCobranca";
 import { useIndicadores } from "./useInadimplencia";
 
 /** Quanto esperar a pessoa parar de digitar o cliente antes de buscar — sem isso, uma busca por tecla. */
@@ -206,6 +207,8 @@ export function AbaIndicadores({ ativo }: { ativo: boolean }) {
           ) : null}
         </Card>
       </div>
+
+      <UsoDaCobranca ativo={ativo} />
     </div>
   );
 }

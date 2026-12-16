@@ -294,6 +294,15 @@ export const fetchUltimoPuxarBaixas = async () =>
 
 export const fetchIndicadores = async (params: FiltrosDeIndicadores = {}) =>
   (await api.get<Indicadores>("/inadimplencia/indicadores", { params })).data;
+
+/** O uso da fila de cobrança: o retrato de hoje e o ritmo das últimas semanas (não segue os filtros). */
+export interface UsoDaCobranca {
+  hoje: { abertas: number; nunca_contatadas: number; sem_contato_7_dias: number };
+  /** Da mais antiga à atual; só a última é parcial. `semana` é a segunda-feira, `AAAA-MM-DD`. */
+  semanas: { semana: string; parcial: boolean; contatos: number; empresas_contatadas: number; promessas: number }[];
+}
+export const fetchUsoDaCobranca = async (semanas = 12) =>
+  (await api.get<UsoDaCobranca>("/inadimplencia/uso-da-cobranca", { params: { semanas } })).data;
 export const registrarEvento = async (empresa: string, dados: NovoEvento) =>
   (await api.post<DetalheComEventoNovo>(`${url(empresa)}/eventos`, dados)).data;
 export const gravarObservacao = async (empresa: string, texto: string) =>

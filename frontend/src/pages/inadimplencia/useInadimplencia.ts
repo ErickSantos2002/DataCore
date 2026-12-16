@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
-  fetchDetalhe, fetchEmpresas, fetchFilaDoDia, fetchIndicadores, fetchPagosNoBanco, fetchResumo, fetchTitulos,
+  fetchDetalhe, fetchEmpresas, fetchFilaDoDia, fetchIndicadores, fetchPagosNoBanco, fetchResumo, fetchTitulos, fetchUsoDaCobranca,
   type DetalheDaEmpresa, type FilaDoDia, type FiltrosDeEmpresas, type FiltrosDeIndicadores, type FiltrosDoResumo,
-  type Indicadores, type PagosNoBanco, type PaginaDeEmpresas, type ResumoDeInadimplencia, type TituloDaCobranca,
+  type Indicadores, type PagosNoBanco, type PaginaDeEmpresas, type ResumoDeInadimplencia, type TituloDaCobranca, type UsoDaCobranca,
 } from "../../services/inadimplencia";
 
 /**
@@ -85,6 +85,12 @@ export function useIndicadores(ativo: boolean, filtros: FiltrosDeIndicadores = {
   const chave = useMemo(() => JSON.stringify(filtros), [filtros]);
   return useBusca<Indicadores>(ativo ? chave : null, () => fetchIndicadores(JSON.parse(chave)),
     "Não foi possível carregar os indicadores.", true);
+}
+
+/** O uso da fila: não tem filtro, só busca quando a aba está aberta. */
+export function useUsoDaCobranca(ativo: boolean) {
+  return useBusca<UsoDaCobranca>(ativo ? "uso" : null, () => fetchUsoDaCobranca(),
+    "Não foi possível carregar o uso da fila de cobrança.");
 }
 
 /** Todas as empresas do filtro, página a página — só para a planilha. */
