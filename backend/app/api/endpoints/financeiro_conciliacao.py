@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.core import security as acesso
 from app.api.endpoints.operacao import PedidoDeAtualizacao
 from app.core import baixa_tiny
+from app.core.nota_citada import CITADAS_SQL
 from app.core.conciliacao_sql import (
     DE_ONDE_MOVIMENTOS, FILTRO_TITULOS_BASE, MOVIMENTO_EXTERNO, documentos_socios,
 )
@@ -147,12 +148,7 @@ _NFSE_VIVA_NA_JANELA = """NOT COALESCE(
              AND s."data_da_emissão_nfs_e_dsr_e" >= CAST(:inicio AS date)"""
 _NOTA_SEM_TITULO = f"""
         SELECT * FROM (
-          WITH citadas AS (
-            SELECT DISTINCT m[1] AS tipo, ltrim(m[2], '0') AS n
-              FROM tiny.contas_receber r,
-                   regexp_matches(r.historico, '(NF|RPS) nº (\\d+)', 'g') m
-             WHERE r.excluida_na_origem_em IS NULL
-               AND COALESCE(lower(r.situacao), '') <> 'cancelada'),
+          WITH citadas AS ({CITADAS_SQL}),
           nfe AS (
             SELECT f.numero_nota, min(f.data_venda) AS data_emissao,
                    sum(f.valor_nota_rateado) AS valor, min(f.sk_cliente) AS sk_cliente
@@ -253,8 +249,10 @@ def resumo(usuario=Depends(acesso.FINANCEIRO), db: Session = Depends(get_db)):
     tipos = [t for t in TIPOS if diretoria or t not in TIPOS_DA_DIRETORIA]
     rodada = _ultima_rodada(db)
     zero = {"quantidade": 0, "valor": 0.0}
+    bancos = [l[0] for l in db.execute(text(
+        "SELECT DISTINCT banco FROM operacao.itens_escolhidos ORDER BY banco"))]
     if rodada is None:
-        return {"rodada": None,
+        return {"rodada": None, "bancos": bancos,
                 "pendencias": {t: dict(zero) for t in (*tipos, *EXTRAS)}}
     p = _params(rodada)
     pendencias = {t: _contagem(db, CONSULTAS[t], p) for t in tipos}
@@ -264,7 +262,7 @@ def resumo(usuario=Depends(acesso.FINANCEIRO), db: Session = Depends(get_db)):
     # informativo: NFS-e sem RPS, fora da lista de nota sem título
     pendencias["nfse_sem_rps"] = _contagem(db, _NFSE_SEM_RPS, p)
     rodada = dict(rodada) if diretoria else {"iniciada_em": rodada["iniciada_em"]}
-    return {"rodada": rodada, "pendencias": pendencias}
+    return {"rodada": rodada, "bancos": bancos, "pendencias": pendencias}
 
 
 def _item(l) -> dict:

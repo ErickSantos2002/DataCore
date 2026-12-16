@@ -234,6 +234,15 @@ def test_nota_sem_titulo_nfe_e_nfse(client, diretoria, base, titulos, engine):  
     assert resumo(client, diretoria)["pendencias"]["nota_sem_titulo"] == {"quantidade": 2, "valor": 3500}
 
 
+def test_nota_citada_sem_no_nao_vira_sem_titulo(client, diretoria, base, titulos, engine):  # noqa: F811
+    base.lanc(date(2026, 11, 1), 50, doc="99999999000199")
+    t = titulos.receber(100, date(2026, 12, 10))
+    historico(engine, "contas_receber", t, "Referente NF452")
+    venda(engine, "452", date(2026, 11, 20), 1000)
+    rodar()
+    assert pend(client, diretoria, "nota_sem_titulo")["total"] == 0
+
+
 def test_nfse_cancelada_pela_seed_e_sem_rps(client, diretoria, base, titulos, engine):  # noqa: F811
     base.lanc(date(2026, 11, 1), 50, doc="99999999000199")
     nfse(engine, 5001, "100.00", curada=True)                  # cancelada só na seed: fora
@@ -487,3 +496,11 @@ def test_toda_rota_da_conciliacao_exige_financeiro_ou_diretoria():
     for rota in router.routes:
         chamadas = {d.call for d in rota.dependant.dependencies}
         assert chamadas & guardas, f"{rota.path} {rota.methods} sem FINANCEIRO nem DIRETORIA"
+
+
+def test_resumo_traz_bancos(client, diretoria, financeiro, base, titulos, extrato):  # noqa: F811
+    extrato.conta(extrato.item("Itaú"))
+    rodar()
+    esperado = ["Itaú", "Santander"]
+    assert resumo(client, diretoria)["bancos"] == esperado
+    assert resumo(client, financeiro)["bancos"] == esperado
