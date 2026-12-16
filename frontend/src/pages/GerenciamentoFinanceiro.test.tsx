@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import GerenciamentoFinanceiro from "./GerenciamentoFinanceiro";
+import type { RespostaDoBalancete } from "../services/resultado";
 
 /**
  * Teste de caracterização da tela de Gerenciamento Financeiro.
@@ -61,6 +62,11 @@ vi.mock("./financeiro/useFaturamento", async () => {
   };
 });
 
+/**
+ * O Balancete busca o próprio dado (`useBalancete`) e a página não lê mais as
+ * contas a pagar. `estadoPagar` fica só para provar isso: com as contas
+ * "carregando", a aba abre do mesmo jeito.
+ */
 const estadoPagar = vi.hoisted(() => ({
   contas: [] as Record<string, unknown>[],
   carregando: false,
@@ -69,6 +75,34 @@ const estadoPagar = vi.hoisted(() => ({
 vi.mock("../context/ContasPagarContext", () => ({
   useContasPagar: () => estadoPagar,
 }));
+
+/**
+ * O dublê roda a `balanceteDaApi` DE VERDADE sobre a resposta da rota: o que
+ * se afirma é o que a tela desenha a partir do JSON, e não um `Balancete`
+ * escrito à mão. A rota devolve só o ano pedido.
+ */
+const estadoBalancete = vi.hoisted(() => ({
+  respostas: {} as Record<number, RespostaDoBalancete>,
+  carregando: false,
+  erro: null as string | null,
+}));
+vi.mock("./financeiro/useBalancete", async () => {
+  const { balanceteDaApi } = await vi.importActual<
+    typeof import("./financeiro/financeiro")
+  >("./financeiro/financeiro");
+  return {
+    useBalancete: (ano: number) => ({
+      dado:
+        estadoBalancete.carregando || estadoBalancete.erro
+          ? null
+          : balanceteDaApi(
+              estadoBalancete.respostas[ano] ?? respostaDoBalancete(ano),
+            ),
+      carregando: estadoBalancete.carregando,
+      erro: estadoBalancete.erro,
+    }),
+  };
+});
 
 // A tela chama `useContasReceber()` e descarta o retorno — o provider existe
 // só para a busca acontecer. Sem o dublê o hook estoura por falta de provider.
@@ -376,40 +410,55 @@ function baseFechada() {
   ];
 }
 
-/** Contas a pagar de 2026 usadas no balancete. */
-function contasDoBalancete() {
-  estadoPagar.contas = [
-    {
-      id: 1,
-      data_emissao: "2026-01-05",
-      categoria: "1 - CUSTOS E DESPESAS FIXAS - EQUIPE",
-      valor: "1.000,00",
-    },
-    {
-      id: 2,
-      data_emissao: "2026-01-20",
-      categoria: "10 - OUTROS CUSTOS",
-      valor: "2.000,00",
-    },
-    { id: 3, data_emissao: "2026-02-01", categoria: null, valor: "500,00" },
-    {
-      id: 4,
-      data_emissao: "2025-01-01",
-      categoria: "1 - CUSTOS E DESPESAS FIXAS - EQUIPE",
-      valor: "9.999,00",
-    },
-    { id: 5, data_emissao: "", categoria: "1 - EQUIPE", valor: "77,00" },
-    // Março fecha empatado com a entrada de serviço do mês: 20.000 de cada
-    // lado. É o que dá o mês de saldo exatamente zero. E o prefixo "2" é o
-    // que separa ordenação numérica de ordenação alfabética: como texto,
-    // "10" viria antes de "2".
-    {
-      id: 6,
-      data_emissao: "2026-03-15",
-      categoria: "2 - CUSTOS E DESPESAS FIXAS - SEDE",
-      valor: "20.000,00",
-    },
-  ];
+/** Doze meses com os valores nos meses dados (1 = janeiro). */
+function doze(...meses: [number, number][]): number[] {
+  const valores = Array(12).fill(0);
+  for (const [mes, valor] of meses) valores[mes - 1] = valor;
+  return valores;
+}
+
+/** A resposta da rota para um ano sem nada. */
+function respostaDoBalancete(
+  ano: number,
+  campos: Partial<RespostaDoBalancete> = {},
+): RespostaDoBalancete {
+  return {
+    ano,
+    vendas: doze(),
+    servicos: doze(),
+    saidas: [],
+    parcelado_para_depois: 0,
+    ajustes: [],
+    dbt_em: null,
+    ...campos,
+  };
+}
+
+/**
+ * O balancete de 2026 e o de 2025, como a rota os devolve.
+ *
+ * Março fecha empatado com a entrada de serviço do mês: 20.000 de cada lado,
+ * o que dá o mês de saldo exatamente zero. E o grupo "2" é o que separa
+ * ordenação numérica de alfabética: como texto, "10" viria antes de "2". O
+ * grupo `sem` vem por último, como a API o manda.
+ */
+function balanceteDoGold() {
+  estadoBalancete.respostas = {
+    2026: respostaDoBalancete(2026, {
+      vendas: doze([1, 300_000]),
+      servicos: doze([3, 20_000]),
+      saidas: [
+        { grupo: "1", valores: doze([1, 1000]) },
+        { grupo: "2", valores: doze([3, 20_000]) },
+        { grupo: "10", valores: doze([1, 2000]) },
+        { grupo: "sem", valores: doze([2, 500]) },
+      ],
+    }),
+    2025: respostaDoBalancete(2025, {
+      vendas: doze([2, 400_000]),
+      saidas: [{ grupo: "1", valores: doze([1, 9999]) }],
+    }),
+  };
 }
 
 beforeEach(() => {
@@ -425,6 +474,9 @@ beforeEach(() => {
   estadoFaturamento.erro = null;
   estadoPagar.erro = null;
   estadoReceber.erro = null;
+  estadoBalancete.respostas = {};
+  estadoBalancete.carregando = false;
+  estadoBalancete.erro = null;
 });
 
 afterEach(() => {
@@ -440,8 +492,7 @@ describe("Financeiro — carregando, aba por aba", () => {
   it.each([
     ["Visão Geral", "visao-geral", () => (estadoFaturamento.carregando = true)],
     ["Meta", "meta", () => (estadoFaturamento.carregando = true)],
-    ["Balancete", "balancete", () => (estadoFaturamento.carregando = true)],
-    ["Balancete", "balancete", () => (estadoPagar.carregando = true)],
+    ["Balancete", "balancete", () => (estadoBalancete.carregando = true)],
   ])(
     "a aba %s (?aba=%s) mostra o carregamento enquanto o dado dela não chega",
     (_rotulo, slug, ligar) => {
@@ -479,6 +530,20 @@ describe("Financeiro — carregando, aba por aba", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("o Balancete abre mesmo com as contas a pagar e o faturamento carregando", () => {
+    // Ele busca o próprio dado: nem a lista de contas a pagar (que a página
+    // nem lê mais) nem o faturamento seguram a aba.
+    balanceteDoGold();
+    estadoPagar.carregando = true;
+    estadoFaturamento.carregando = true;
+    renderizar("/financeiro?aba=balancete");
+
+    expect(screen.getByText("Balancete — 2026")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Carregando dados financeiros/),
+    ).not.toBeInTheDocument();
+  });
 
   it("a Visão Geral não espera as contas a pagar, que ela não lê", () => {
     baseFechada();
@@ -556,36 +621,17 @@ describe("Financeiro — falha de carga", () => {
     ).toBeInTheDocument();
   });
 
-  it("lista as duas quando tudo cai de uma vez", () => {
-    // Eram três. As contas a RECEBER saíram desta tela em 2026-09-09: ela nunca
-    // leu os dados, e o provider era montado só para propagar a falha de uma
-    // busca de 11,2 MB. Sem busca, não há falha para avisar.
-    estadoFaturamento.erro = "Não foi possível carregar o faturamento.";
-    estadoPagar.erro = "Não foi possível carregar as contas a pagar.";
-    renderizar();
-
-    for (const frase of [
-      "Não foi possível carregar o faturamento.",
-      "Não foi possível carregar as contas a pagar.",
-    ]) {
-      expect(screen.getByText(frase)).toBeInTheDocument();
-    }
-    expect(
-      screen.queryByText("Não foi possível carregar as contas a receber."),
-    ).not.toBeInTheDocument();
-  });
-
   it("o aviso acompanha a pessoa para qualquer aba", () => {
     // O dado que faltou alimenta mais de uma aba; o aviso preso à Visão Geral
     // sumiria justamente para quem foi olhar o Balancete.
     baseFechada();
-    estadoPagar.erro = "Não foi possível carregar as contas a pagar.";
+    estadoFaturamento.erro = "Não foi possível carregar o faturamento.";
     renderizar();
 
     abrirAba("Balancete");
 
     expect(
-      screen.getByText("Não foi possível carregar as contas a pagar."),
+      screen.getByText("Não foi possível carregar o faturamento."),
     ).toBeInTheDocument();
   });
 
@@ -865,7 +911,7 @@ describe("Financeiro — tabela mensal comparativa", () => {
 describe("Financeiro — balancete", () => {
   beforeEach(() => {
     baseFechada();
-    contasDoBalancete();
+    balanceteDoGold();
   });
 
   it("as entradas são as vendas e os serviços do ano escolhido", () => {
@@ -954,11 +1000,12 @@ describe("Financeiro — balancete", () => {
     expect(rotulos[rotulos.length - 1]).toBe("SEM CATEGORIA");
   });
 
-  it("conta de outro ano ou sem data de emissão não entra", () => {
+  it("a tela mostra só o ano que a API devolveu", () => {
+    // Qual conta entra em qual ano é regra do gold. A rota devolve o ano
+    // pedido, e o que é de 2025 (9.999,00) não aparece em 2026.
     renderizar();
     abrirAba("Balancete");
 
-    // A conta de 9.999,00 é de 2025 e a de 77,00 não tem data.
     expect(kpiBalancete("Total Saídas")).toContain("R$ 23.500,00");
   });
 
@@ -1023,51 +1070,14 @@ describe("Financeiro — balancete", () => {
     expect(dados[2]).toBe("mes=Mar Entradas=20000 Saídas=20000");
   });
 
-  // Era o defeito 1 da tela: o `toNum` só tratava o ponto como milhar quando
-  // havia vírgula no texto, então `parseFloat("1.234")` parava no primeiro
-  // ponto e uma conta de mil duzentos e trinta e quatro reais entrava no
-  // balancete como R$ 1,23. Agora a leitura é a do `src/lib/dinheiro.ts`,
-  // que distingue milhar de decimal pelo agrupamento de três dígitos.
-  it("valor sem centavos vale o que está escrito", () => {
-    estadoPagar.contas = [
-      {
-        id: 1,
-        data_emissao: "2026-01-05",
-        categoria: "1 - EQUIPE",
-        valor: "1.234",
-      },
-    ];
-    renderizar();
-    abrirAba("Balancete");
-
-    expect(kpiBalancete("Total Saídas")).toContain("R$ 1.234,00");
-  });
-
-  it.each([
-    ["texto brasileiro com símbolo", "R$ 1.234,56"],
-    ["texto brasileiro sem símbolo", "1.234,56"],
-    ["texto com ponto decimal", "1234.56"],
-    ["número puro", 1234.56],
-  ])("lê o valor da conta em %s", (_rotulo, valor) => {
-    estadoPagar.contas = [
-      { id: 1, data_emissao: "2026-01-05", categoria: "1 - EQUIPE", valor },
-    ];
-    renderizar();
-    abrirAba("Balancete");
-
-    expect(kpiBalancete("Total Saídas")).toContain("R$ 1.234,56");
-  });
-  it("parcelamento entra no mês do vencimento e o que vence depois aparece à parte", () => {
-    // Out/2026: o financeiro lançou de uma vez parcelas do Itaú até 2030. Pela
-    // emissão, o ano fechava com R$ 4 mi a mais de saída em dois meses.
-    estadoPagar.contas = [12, 1, 2].map((mes, i) => ({
-      id: i + 1,
-      data_emissao: "2026-10-14",
-      vencimento: `${mes === 12 ? 2026 : 2027}-${String(mes).padStart(2, "0")}-20`,
-      cliente_nome: "Itaú",
-      categoria: "9.3 - Tarifas Bancárias",
-      valor: "1.000,00",
-    }));
+  it("o que foi lançado para vencer depois aparece à parte, com o valor da API", () => {
+    // Out/2026: o financeiro lançou de uma vez parcelas do Itaú até 2030. Quem
+    // põe cada parcela no mês do vencimento é o gold; a tela só avisa quanto
+    // ficou para os anos seguintes.
+    estadoBalancete.respostas[2026] = respostaDoBalancete(2026, {
+      saidas: [{ grupo: "9", valores: doze([12, 1000]) }],
+      parcelado_para_depois: 2000,
+    });
     renderizar();
     abrirAba("Balancete");
 
@@ -1084,6 +1094,79 @@ describe("Financeiro — balancete", () => {
     expect(
       screen.getByText(/Parcelamentos entram no mês de cada vencimento/),
     ).not.toHaveTextContent("R$");
+  });
+});
+
+describe("Financeiro — balancete, o que o gold ajustou", () => {
+  beforeEach(() => {
+    baseFechada();
+  });
+
+  function comAjustes(ajustes: RespostaDoBalancete["ajustes"]) {
+    estadoBalancete.respostas[2026] = respostaDoBalancete(2026, { ajustes });
+    renderizar();
+    abrirAba("Balancete");
+  }
+
+  it("diz o que o Financeiro mandou desconsiderar", () => {
+    comAjustes([{ tipo: "desconsiderada", contas: 1, valor: 60_000 }]);
+
+    expect(
+      screen.getByText(
+        "R$ 60.000,00 desconsiderados por decisão do Financeiro.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("diz o que foi reclassificado para outro grupo", () => {
+    comAjustes([{ tipo: "outro_grupo", contas: 2, valor: 12_345.6 }]);
+
+    expect(
+      screen.getByText(
+        "R$ 12.345,60 de contas reclassificadas para outro grupo pelo Financeiro.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("diz o que foi contado no mês da apuração", () => {
+    comAjustes([{ tipo: "mes_da_apuracao", contas: 1, valor: 33_400 }]);
+
+    expect(
+      screen.getByText("R$ 33.400,00 de guias contadas no mês da apuração."),
+    ).toBeInTheDocument();
+  });
+
+  it("ajuste zerado não aparece", () => {
+    comAjustes([
+      { tipo: "desconsiderada", contas: 0, valor: 0 },
+      { tipo: "outro_grupo", contas: 0, valor: 0 },
+      { tipo: "mes_da_apuracao", contas: 0, valor: 0 },
+    ]);
+
+    expect(screen.queryByText(/desconsiderados/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/reclassificadas/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/mês da apuração/)).not.toBeInTheDocument();
+  });
+
+  it("mostra quando o dbt atualizou", () => {
+    estadoBalancete.respostas[2026] = respostaDoBalancete(2026, {
+      dbt_em: "2026-12-16T15:30:00Z",
+    });
+    renderizar();
+    abrirAba("Balancete");
+
+    expect(screen.getByText(/Atualizado pelo dbt em/)).toBeInTheDocument();
+  });
+
+  it("a falha da rota vira um aviso vermelho, e não um balancete zerado", () => {
+    estadoBalancete.erro = "Não foi possível carregar o balancete.";
+    renderizar();
+    abrirAba("Balancete");
+
+    expect(
+      screen.getByText("Não foi possível carregar o balancete."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Balancete —/)).not.toBeInTheDocument();
   });
 });
 

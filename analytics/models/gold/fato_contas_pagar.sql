@@ -15,7 +15,7 @@
   | `data_competencia`| a que mês a despesa pertence     | ninguém (não é confiável)      |
   | `data_liquidacao` | quando o dinheiro saiu           | caixa realizado                |
 
-  ⚠️ **O DRE é por emissão, não por competência** (exceto parcelamento, abaixo), porque é a régua do Balancete da tela,
+  ⚠️ **O DRE é por emissão, não por competência** (exceto parcelamento, abaixo), porque é a régua do Balancete (desde 16/12/2026 a tela lê `/financeiro/balancete`, por `mes_dre`/`grupo_dre`; as colunas `balancete_*` e este teste são a régua por emissão do Tiny, âncora do fato),
   que é a autoridade de custo — um DRE por competência ao lado do Balancete por emissão
   seriam dois "custos de outubro". E o financeiro lança conta com emissão retroativa
   (30–60 dias depois), então mês recente cresce depois de fechado: em 2026-11-19, julho
@@ -76,7 +76,7 @@
     emissão. A guia de outubro paga a folha de setembro, e é em setembro que ela é custo.
     Histórico sem o MM/AAAA (a guia do 13º) fica na emissão.
   - **`natureza = desconsiderada`**: a conta sai do DRE e do caixa projetado (conta que o
-    Financeiro mandou esquecer). Fica no fato e no Balancete, que reproduz a tela.
+    Financeiro mandou esquecer). Fica no fato e na régua por emissão do Tiny (`balancete_*`).
   - **`id_tiny`**: a exceção vale só para aquela conta.
 
   ⚠️ Duas exceções casando a mesma conta multiplicariam a linha. Não há desempate aqui de

@@ -10,7 +10,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "../design-system/ui";
-import { useContasPagar } from "../context/ContasPagarContext";
 import AbaCentroCusto from "./financeiro/AbaCentroCusto";
 import AbaBancos, { type FiltroInicialDoExtrato } from "./financeiro/AbaBancos";
 import AbaCaixa from "./financeiro/AbaCaixa";
@@ -24,7 +23,6 @@ import {
   alternarAno,
   combinarPorTipo,
   kpisPorAno,
-  montarBalancete,
   pontosAcumulados,
   pontosComparativos,
   somaDoAno,
@@ -50,11 +48,8 @@ import { useFaturamento } from "./financeiro/useFaturamento";
  */
 const ABAS = [
   { valor: "visao-geral", rotulo: "Visão Geral", usa: ["faturamento"] },
-  {
-    valor: "balancete",
-    rotulo: "Balancete",
-    usa: ["faturamento", "contasPagar"],
-  },
+  // O Balancete lê do gold (`/financeiro/balancete`) e busca o próprio dado.
+  { valor: "balancete", rotulo: "Balancete", usa: [] },
   { valor: "centro-de-custo", rotulo: "Centro de Custo", usa: [] },
   // A Meta recebe daqui o faturamento do ano anterior.
   { valor: "meta", rotulo: "Meta", usa: ["faturamento"] },
@@ -65,7 +60,7 @@ const ABAS = [
 ] as const satisfies readonly {
   valor: string;
   rotulo: string;
-  usa: readonly ("faturamento" | "contasPagar")[];
+  usa: readonly "faturamento"[];
 }[];
 
 type Aba = (typeof ABAS)[number]["valor"];
@@ -112,11 +107,6 @@ const GerenciamentoFinanceiro: React.FC = () => {
     carregando: carregandoFaturamento,
     erro: erroDeFaturamento,
   } = useFaturamento();
-  const {
-    contas: contasPagar,
-    carregando: carregandoPagar,
-    erro: erroDePagar,
-  } = useContasPagar();
   // As contas a RECEBER saíram daqui em 2026-09-09. Esta tela nunca leu os
   // dados: o provider era montado só para propagar a falha da busca, e a
   // justificativa era que outras telas contavam com as contas em memória —
@@ -131,7 +121,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
    * tarjas vermelhas empilhadas empurrariam a tela inteira para baixo dizendo
    * a mesma coisa três vezes.
    */
-  const falhas = [erroDeFaturamento, erroDePagar, erroDeReceber].filter(
+  const falhas = [erroDeFaturamento, erroDeReceber].filter(
     (falha): falha is string => Boolean(falha),
   );
 
@@ -176,10 +166,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
     });
   }
 
-  const carregando = {
-    faturamento: carregandoFaturamento,
-    contasPagar: carregandoPagar,
-  };
+  const carregando = { faturamento: carregandoFaturamento };
   /** Se a aba já pode desenhar, ou ainda espera alguma busca que ela lê. */
   function abaPronta(valor: Aba): boolean {
     const aba = ABAS.find((a) => a.valor === valor);
@@ -204,17 +191,6 @@ const GerenciamentoFinanceiro: React.FC = () => {
     [total, anosAtivos],
   );
   const variacao = useMemo(() => variacaoMensal(total), [total]);
-
-  const balancete = useMemo(
-    () =>
-      montarBalancete(
-        vendasPorAnoMes,
-        servicosPorAnoMes,
-        contasPagar,
-        anoBalancete,
-      ),
-    [vendasPorAnoMes, servicosPorAnoMes, contasPagar, anoBalancete],
-  );
 
   /**
    * O faturamento do ano passado que a aba Meta usa como base de comparação.
@@ -290,15 +266,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
         </TabsContent>
 
         <TabsContent value="balancete">
-          {!abaPronta("balancete") ? (
-            <Carregando />
-          ) : (
-            <AbaBalancete
-              ano={anoBalancete}
-              onAno={setAnoBalancete}
-              balancete={balancete}
-            />
-          )}
+          <AbaBalancete ano={anoBalancete} onAno={setAnoBalancete} />
         </TabsContent>
 
         <TabsContent value="centro-de-custo">
@@ -342,7 +310,7 @@ const GerenciamentoFinanceiro: React.FC = () => {
 };
 
 /**
- * O carregamento de uma aba que espera o faturamento ou as contas a pagar.
+ * O carregamento de uma aba que espera o faturamento.
  *
  * Mora dentro da aba, e não no lugar da página: a barra de abas fica de pé, e
  * quem não quer esperar vai para o Caixa ou o extrato, que não dependem disso.

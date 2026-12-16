@@ -5,7 +5,7 @@
 
   ## Por que emissão
 
-  É a régua de data do Balancete da tela (Gerenciamento Financeiro → Balancete), que é a
+  É a régua de data do Balancete (Gerenciamento Financeiro → Balancete; desde 16/12/2026 a tela lê `/financeiro/balancete`, por `mes_dre`/`grupo_dre`), que é a
   autoridade de custo. Um DRE por competência ao lado de um Balancete por emissão seriam
   dois "custos de outubro" que não batem, e quem lê não tem como saber qual vale. A
   competência está no `fato_contas_pagar` para quando alguém quiser.
@@ -23,7 +23,7 @@
   - A **despesa operacional nunca muda de mês**: a regra não alcança o lançamento
     retroativo (conta lançada já paga com emissão retroativa), que é o motivo de o DRE ser
     por emissão.
-  - As colunas **`balancete_*` continuam por EMISSÃO** — são a tela, e a tela não mudou.
+  - As colunas **`balancete_*` continuam por EMISSÃO** — a régua por emissão do Tiny, âncora do fato (desde 16/12/2026 a tela lê `/financeiro/balancete`).
     Em mês com parcelamento, `balancete_total` e a despesa do DRE deixam de bater, e é para
     ser assim.
   - **Meses futuros existem**: a janela vai até a última parcela agendada (2031). Mês sem
@@ -89,7 +89,7 @@
   ## Conta cancelada
 
   Fica fora do DRE (cancelada não é despesa). As colunas `balancete_*` NÃO tiram: elas
-  reproduzem a tela como ela é, inclusive nesse ponto, porque existem para a conferência.
+  reproduzem a régua por emissão do Tiny como ela é, inclusive nesse ponto, porque existem para a conferência.
   Em 2026-11-19 não havia nenhuma conta cancelada no contas a pagar.
 
   ## Qualidade, não "provisório"
@@ -343,7 +343,7 @@ select
     qtd_parcelas,
     valor_parcelas,
 
-    -- conferência com o Balancete da tela (por EMISSÃO)
+    -- conferência com a régua por emissão do Tiny (por EMISSÃO)
     balancete_total,
     balancete_sem_impostos
 

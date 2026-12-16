@@ -11,9 +11,11 @@ import {
 } from "recharts";
 
 import {
+  Alert,
   Card,
   CardTitle,
   RadioGroup,
+  Spinner,
   Table,
   TableBody,
   TableCell,
@@ -27,7 +29,10 @@ import {
   useTemaDoGrafico,
 } from "../../design-system/chartTheme";
 import { formatarDinheiroAbreviado } from "../../lib/dinheiro";
+import type { AjusteDoBalancete } from "../../services/resultado";
 import { BalancetePeloBanco } from "./BalancetePeloBanco";
+import RodapeDoDbt from "./RodapeDoDbt";
+import { useBalancete } from "./useBalancete";
 import { SeletorDeAno } from "./SeletorDeAno";
 import {
   GRUPOS_DE_CATEGORIA,
@@ -55,7 +60,19 @@ const CELULA = "px-2 py-2 text-right font-mono tabular-nums";
 export interface AbaBalanceteProps {
   ano: number;
   onAno: (ano: Ano) => void;
-  balancete: Balancete;
+}
+
+/** A frase de cada ajuste do gold; o que está zerado não vira frase. */
+function fraseDoAjuste({ tipo, valor }: AjusteDoBalancete): string {
+  const dinheiro = formatarMoeda(valor);
+  switch (tipo) {
+    case "desconsiderada":
+      return `${dinheiro} desconsiderados por decisão do Financeiro.`;
+    case "outro_grupo":
+      return `${dinheiro} de contas reclassificadas para outro grupo pelo Financeiro.`;
+    case "mes_da_apuracao":
+      return `${dinheiro} de guias contadas no mês da apuração.`;
+  }
 }
 
 /** O rótulo de uma linha, venha ela das entradas ou do plano de contas. */
@@ -76,7 +93,7 @@ function rotuloDaLinha(chave: string): string {
  * fim, sob "SEM CATEGORIA" — antes elas somavam no total sem virar linha, e o
  * balancete fechava com um valor que nada explicava.
  */
-export function AbaBalancete({ ano, onAno, balancete }: AbaBalanceteProps) {
+export function AbaBalancete({ ano, onAno }: AbaBalanceteProps) {
   const [visao, setVisao] = useState<"competencia" | "banco">("competencia");
   return (
     <div className="flex flex-col gap-4">
@@ -95,13 +112,39 @@ export function AbaBalancete({ ano, onAno, balancete }: AbaBalanceteProps) {
       {visao === "banco" ? (
         <BalancetePeloBanco ano={ano} onAno={onAno} />
       ) : (
-        <BalanceteDeCompetencia ano={ano} onAno={onAno} balancete={balancete} />
+        <BalanceteDeCompetencia ano={ano} onAno={onAno} />
       )}
     </div>
   );
 }
 
-function BalanceteDeCompetencia({ ano, onAno, balancete }: AbaBalanceteProps) {
+/** O balancete lê do gold (`/financeiro/balancete`) e busca o próprio dado. */
+function BalanceteDeCompetencia({ ano, onAno }: AbaBalanceteProps) {
+  const { dado, carregando, erro } = useBalancete(ano);
+  if (erro)
+    return (
+      <div className="flex flex-col gap-4">
+        <Card>
+          <SeletorDeAno ano={ano} onAno={onAno} />
+        </Card>
+        <Alert variant="danger">{erro}</Alert>
+      </div>
+    );
+  if (carregando || !dado)
+    return (
+      <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-conteudo-muted">
+        <Spinner size="lg" />
+        <p>Carregando dados financeiros...</p>
+      </div>
+    );
+  return <BalanceteDoAno ano={ano} onAno={onAno} balancete={dado} />;
+}
+
+function BalanceteDoAno({
+  ano,
+  onAno,
+  balancete,
+}: AbaBalanceteProps & { balancete: Balancete }) {
   useTemaDoGrafico();
   return (
     <div className="flex flex-col gap-4">
@@ -142,6 +185,13 @@ function BalanceteDeCompetencia({ ano, onAno, balancete }: AbaBalanceteProps) {
           {balancete.parceladoParaDepois > 0 &&
             ` Lançado em ${ano} para vencer nos anos seguintes: ${formatarMoeda(balancete.parceladoParaDepois)}.`}
         </p>
+        {balancete.ajustes
+          .filter((ajuste) => ajuste.valor > 0)
+          .map((ajuste) => (
+            <p key={ajuste.tipo} className="w-full text-xs text-conteudo-muted">
+              {fraseDoAjuste(ajuste)}
+            </p>
+          ))}
       </Card>
 
       <Card>
@@ -287,6 +337,7 @@ function BalanceteDeCompetencia({ ano, onAno, balancete }: AbaBalanceteProps) {
           </TableBody>
         </Table>
       </Card>
+      <RodapeDoDbt dbtEm={balancete.dbtEm} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 {#
-  A âncora do DRE: a despesa de cada mês, POR GRUPO, bate com o Balancete da tela.
+  A âncora do DRE: a despesa de cada mês, POR GRUPO, bate com a régua por emissão do Tiny (desde 16/12/2026 a tela lê `/financeiro/balancete`, por `mes_dre`/`grupo_dre`; as colunas `balancete_*` e este teste são a régua por emissão do Tiny, âncora do fato).
 
   O Balancete (Gerenciamento Financeiro → Balancete, `montarBalancete` no frontend) é a
   autoridade de custo. A régua dele é refeita aqui direto da BRONZE, sem passar pela

@@ -1,4 +1,7 @@
-import { converterParaNumero } from "../../lib/dinheiro";
+import type {
+  AjusteDoBalancete,
+  RespostaDoBalancete,
+} from "../../services/resultado";
 
 /**
  * As contas do Gerenciamento Financeiro, sem React.
@@ -6,7 +9,7 @@ import { converterParaNumero } from "../../lib/dinheiro";
  * A tela agrega dois fluxos que a API entrega separados — notas de venda e
  * notas de serviço — em uma série por ano e mês, e daí tira tudo o que
  * mostra: KPI de ano, comparativo mensal, acumulado, variação ano contra ano
- * e o balancete. Nada disso estava escrito fora da tela, e é o número que a
+ * e o balancete (lido do gold). Nada disso estava escrito fora da tela, e é o número que a
  * diretoria lê. Aqui as contas ficam testáveis por fora e a tela vira
  * composição.
  */
@@ -167,65 +170,6 @@ export interface LinhaDeFaturamento {
   servico: number;
   quantidade_produto: number;
   quantidade_servico: number;
-}
-
-/** Só o que o balancete lê de uma conta a pagar. */
-export interface ContaDoBalancete {
-  data_emissao: string;
-  /** Opcional só para não quebrar quem monta conta sem ele; a API sempre manda. */
-  vencimento?: string | null;
-  cliente_nome?: string | null;
-  categoria: string | null;
-  valor: string | number;
-}
-
-/**
- * Acima disso, entre emissão e vencimento, um lote é parcelamento. Imposto do
- * mês é emitido no mês e vence no seguinte (até ~60 dias); é o mesmo corte do
- * DRE (`analytics/models/gold/fato_contas_pagar.sql`), medido em 19/11/2026.
- */
-const DIAS_PARA_SER_PARCELAMENTO = 60;
-
-/** Dias entre duas datas `YYYY-MM-DD`, contados em UTC para o fuso não somar um. */
-function diasEntre(de: string, ate: string): number {
-  const utc = (data: string) => {
-    const [a, m, d] = data.split("-").map(Number);
-    return Date.UTC(a, m - 1, d);
-  };
-  return Math.round((utc(ate) - utc(de)) / 86_400_000);
-}
-
-function chaveDoLote(conta: ContaDoBalancete): string {
-  return [
-    conta.cliente_nome ?? "",
-    conta.categoria ?? "",
-    conta.data_emissao,
-  ].join("\u0000");
-}
-
-/**
- * Os lotes de parcelamento: mesmo fornecedor, categoria e emissão, com 2
- * contas ou mais e pelo menos uma vencendo depois de 60 dias.
- *
- * Por lote, não por conta: a 1ª parcela vence em 30–45 dias e um corte por
- * conta a deixaria no mês do lançamento. Com 2 ou mais porque conta sozinha
- * com vencimento distante costuma ser emissão digitada errada.
- */
-function lotesDeParcelamento(contas: ContaDoBalancete[]): Set<string> {
-  const tamanho = new Map<string, number>();
-  const longe = new Set<string>();
-  for (const conta of contas) {
-    if (!conta.data_emissao) continue;
-    const chave = chaveDoLote(conta);
-    tamanho.set(chave, (tamanho.get(chave) ?? 0) + 1);
-    if (
-      conta.vencimento &&
-      diasEntre(conta.data_emissao, conta.vencimento) >
-        DIAS_PARA_SER_PARCELAMENTO
-    )
-      longe.add(chave);
-  }
-  return new Set([...longe].filter((chave) => (tamanho.get(chave) ?? 0) >= 2));
 }
 
 /** Doze meses por ano da janela. */
@@ -432,6 +376,10 @@ export interface Balancete {
    * (entram no ano em que vencem), mas a dívida não pode sumir da tela.
    */
   parceladoParaDepois: number;
+  /** Quanto do ano o gold pôs fora do lugar em que o Tiny pôs a conta. */
+  ajustes: AjusteDoBalancete[];
+  /** Quando o dbt atualizou o gold que esta tela lê. */
+  dbtEm: string | null;
   totalEntradasMes: number[];
   totalSaidasMes: number[];
   saldoMes: number[];
@@ -446,57 +394,29 @@ export interface Balancete {
 }
 
 /**
- * O balancete de um ano: entradas de venda e serviço contra as contas a pagar
- * agrupadas pelo plano de contas.
+ * O balancete de um ano, como a rota `/financeiro/balancete` o devolve.
  *
- * Conta cuja categoria não começa por número cai no grupo `outros`, e ele
- * **entra em `linhasDeSaida`**, por último. Antes era filtrado da listagem e
- * continuava somando no total, e o balancete fechava com um valor que nenhuma
- * linha visível explicava. Escondê-lo do total não era alternativa: são saídas
- * de dinheiro de verdade, e tirá-las tornaria o saldo do período errado.
+ * Quem decide o mês e o grupo de cada conta (parcela no vencimento, conta
+ * desconsiderada, guia no mês da apuração) é o gold do dbt, o mesmo papel do
+ * DRE. Aqui só se soma o que a tela mostra de total.
  *
- * Parcela de parcelamento entra no mês do **vencimento**; o resto, no da
- * emissão. Em out–nov/2026 o financeiro lançou de uma vez 181 parcelas do
- * Itaú (até 2030) e os impostos renegociados com a SEFAZ (até 2031), com a
- * emissão do dia do lançamento: somados pela emissão, viravam R$ 4 mi de
- * saída em dois meses e o ano fechava em −R$ 1,26 mi que não existiam.
+ * O grupo `sem` da API, o das contas sem categoria no plano de contas, vira
+ * `outros` e **entra em `linhasDeSaida`**, por último: a API já o manda no fim,
+ * depois dos numerados (2 antes de 10). Escondê-lo deixaria o total com um
+ * valor que nenhuma linha visível explica.
  */
-export function montarBalancete(
-  vendas: SeriePorAnoMes,
-  servicos: SeriePorAnoMes,
-  contas: ContaDoBalancete[],
-  ano: number,
-): Balancete {
+export function balanceteDaApi(r: RespostaDoBalancete): Balancete {
   const entradas: Record<string, number[]> = {
-    vendas: [...(vendas[ano] ?? Array(12).fill(0))],
-    servicos: [...(servicos[ano] ?? Array(12).fill(0))],
+    vendas: [...r.vendas],
+    servicos: [...r.servicos],
   };
 
   const saidas: Record<string, number[]> = {};
-  const parcelados = lotesDeParcelamento(contas);
-  let parceladoParaDepois = 0;
-  for (const conta of contas) {
-    if (!conta.data_emissao) continue;
-    const parcela =
-      Boolean(conta.vencimento) && parcelados.has(chaveDoLote(conta));
-    const data = parcela ? (conta.vencimento as string) : conta.data_emissao;
-    const partes = data.split("-");
-    if (
-      parcela &&
-      Number(partes[0]) > ano &&
-      Number(conta.data_emissao.slice(0, 4)) === ano
-    )
-      parceladoParaDepois += converterParaNumero(conta.valor);
-    if (Number(partes[0]) !== ano) continue;
-    const mes = Number(partes[1]) - 1;
-    const grupo = prefixoDaCategoria(conta.categoria);
-    if (!saidas[grupo]) saidas[grupo] = Array(12).fill(0);
-    // O valor vem do Tiny ora número, ora texto, nos dois formatos. A tela
-    // tinha a própria leitura, que sem vírgula tratava o ponto como decimal:
-    // uma conta de "1.234" entrava no balancete como R$ 1,23. O módulo de
-    // dinheiro distingue milhar de decimal pelo agrupamento de três dígitos,
-    // que é a única pista que existe.
-    saidas[grupo][mes] += converterParaNumero(conta.valor);
+  const linhasDeSaida: string[] = [];
+  for (const { grupo, valores } of r.saidas) {
+    const chave = grupo === "sem" ? GRUPO_SEM_CATEGORIA : grupo;
+    saidas[chave] = [...valores];
+    linhasDeSaida.push(chave);
   }
 
   const porMes = (linhas: Record<string, number[]>) =>
@@ -518,21 +438,14 @@ export function montarBalancete(
   return {
     entradas,
     saidas,
-    parceladoParaDepois,
+    parceladoParaDepois: r.parcelado_para_depois,
+    ajustes: r.ajustes,
+    dbtEm: r.dbt_em,
     totalEntradasMes,
     totalSaidasMes,
     saldoMes,
-    linhasDeEntrada: ["vendas", "servicos"].filter(
-      (chave) => chave in entradas,
-    ),
-    // Ordem numérica, não alfabética: como texto, "10" viria antes de "2". O
-    // grupo sem categoria não tem número e por isso vai depois de todos.
-    linhasDeSaida: [
-      ...Object.keys(saidas)
-        .filter((grupo) => grupo !== GRUPO_SEM_CATEGORIA)
-        .sort((a, b) => Number(a) - Number(b)),
-      ...(GRUPO_SEM_CATEGORIA in saidas ? [GRUPO_SEM_CATEGORIA] : []),
-    ],
+    linhasDeEntrada: ["vendas", "servicos"],
+    linhasDeSaida,
     pontosDoGrafico: MESES.map((mes, indice) => ({
       mes,
       Entradas: totalEntradasMes[indice],

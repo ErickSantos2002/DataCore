@@ -24,7 +24,7 @@ import { AuthContext } from "./context/AuthContext";
  * |----------------|------------------------------------------------------------|
  * | Estoque        | `pages/Estoque`                                            |
  * | Servicos       | `pages/Servicos`                                           |
- * | ContasPagar    | `pages/ContasPagar`, `pages/GerenciamentoFinanceiro`       |
+ * | ContasPagar    | `pages/ContasPagar`                                        |
  * | ContasReceber  | `pages/ContasReceber`, `pages/GerenciamentoFinanceiro`     |
  * | Configuracoes  | `pages/Configuracoes`, `pages/Dashboard`, `components/MetaTab` |
  * | Dashboard      | `pages/Dashboard`, `components/MetaTab`                    |
@@ -147,8 +147,9 @@ const ESPERADO: ReadonlyArray<readonly [string, readonly string[]]> = [
   // tela — deixou de existir.
   // O `ContasReceber` saiu de `/financeiro` em 2026-09-09: a tela nunca leu os
   // dados, e o provider existia para propagar a falha de uma busca de 11,2 MB.
-  // O `ContasPagar` fica enquanto o balancete somar os custos no navegador.
-  ["/financeiro", ["Configuracoes", "ContasPagar", "Dashboard"]],
+  // O `ContasPagar` saiu em 2026-12-16: o balancete lê do gold, e nenhuma aba
+  // soma contas a pagar no navegador.
+  ["/financeiro", ["Configuracoes", "Dashboard"]],
 ];
 
 describe("providers montados por rota", () => {

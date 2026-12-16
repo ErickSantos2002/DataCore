@@ -6,7 +6,6 @@ import RequirePermissao from "./auth/RequirePermissao";
 import { Spinner } from "./design-system/ui/core/Spinner";
 
 import { ConfiguracoesProvider } from "./context/ConfiguracoesContext";
-import { ContasPagarProvider } from "./context/ContasPagarContext";
 import { DashboardProvider } from "./context/DashboardContext";
 import { EstoqueProvider } from "./context/EstoqueContext";
 
@@ -56,13 +55,11 @@ const OpenFinance = lazy(() => import("./pages/OpenFinance"));
  *
  * O critério, quando um context tem mais de um consumidor: ele sobe até o
  * menor grupo de rotas que **só** contém consumidores dele. Quando dois
- * conjuntos de consumidores se cruzam sem um conter o outro — o caso de
- * `ContasPagar` (`/contas-pagar` e `/financeiro`) e de `ContasReceber`
- * (`/contas-receber` e `/financeiro`) — o
+ * conjuntos de consumidores se cruzam sem um conter o outro, o
  * provider aparece em dois pontos de montagem, em vez de subir até um ancestral
  * que arrastaria junto rotas que não o consomem. O preço é não compartilhar
- * estado entre esses ramos; o preço da alternativa seria voltar a montar dados
- * de contas a pagar para quem abriu serviços.
+ * estado entre esses ramos. Desde 16/12/2026 `/financeiro` não monta provider
+ * de contas: o Balancete lê do gold.
  *
  * `ThemeProvider` e `AuthProvider` ficaram no `main.tsx` porque toda rota,
  * inclusive `/login`, depende das duas.
@@ -323,12 +320,10 @@ const AppRoutes: React.FC = () => (
                     as contas em memória, e desde o item 9.4 nenhuma conta. Um
                     provider que baixa 11,2 MB para talvez mostrar uma tarja
                     não se paga.
-                    O de PAGAR fica: o balancete soma os custos por mês a
-                    partir da lista. É a última agregação de contas que ainda
-                    acontece no navegador. */}
-                <ContasPagarProvider>
-                  <GerenciamentoFinanceiro />
-                </ContasPagarProvider>
+                    O de PAGAR saiu em 2026-12-16: o Balancete lê do gold
+                    (`/financeiro/balancete`) e nenhuma aba desta tela soma
+                    contas no navegador. */}
+                <GerenciamentoFinanceiro />
               </RequirePermissao>
             }
           />

@@ -25,10 +25,30 @@ vi.mock("recharts", () => {
 });
 
 import { AbaBalancete } from "./AbaBalancete";
-import { formatarMoeda, montarBalancete } from "./financeiro";
+import { formatarMoeda } from "./financeiro";
 
 const fetchRealizado = vi.hoisted(() => vi.fn());
 vi.mock("../../services/caixa", () => ({ fetchRealizado }));
+
+// A visão de competência busca o próprio dado; aqui ela só precisa existir.
+const fetchBalancete = vi.hoisted(() => vi.fn());
+vi.mock("../../services/resultado", () => ({ fetchBalancete }));
+
+const respostaZerada = (ano: number) => ({
+  ano,
+  vendas: Array(12).fill(0),
+  servicos: Array(12).fill(0),
+  saidas: [],
+  parcelado_para_depois: 0,
+  ajustes: [],
+  dbt_em: null,
+});
+
+beforeEach(() => {
+  fetchBalancete.mockImplementation((ano: number) =>
+    Promise.resolve(respostaZerada(ano)),
+  );
+});
 
 const linha = (
   mes: string,
@@ -66,10 +86,7 @@ const FIXTURE = {
 };
 
 function montar(onAno = vi.fn()) {
-  const balancete = montarBalancete({}, {}, [], 2026);
-  return render(
-    <AbaBalancete ano={2026} onAno={onAno} balancete={balancete} />,
-  );
+  return render(<AbaBalancete ano={2026} onAno={onAno} />);
 }
 
 describe("Balancete pelo banco", () => {
@@ -77,10 +94,10 @@ describe("Balancete pelo banco", () => {
     fetchRealizado.mockReset();
   });
 
-  it("começa em Competência e não busca nada", () => {
+  it("começa em Competência e não busca nada no banco", async () => {
     montar();
     expect(screen.getByLabelText("Competência")).toBeChecked();
-    expect(screen.getByText("Balancete — 2026")).toBeInTheDocument();
+    expect(await screen.findByText("Balancete — 2026")).toBeInTheDocument();
     expect(fetchRealizado).not.toHaveBeenCalled();
   });
 
@@ -189,14 +206,11 @@ describe("Balancete pelo banco", () => {
             dbt_em: null,
           }),
     );
-    const balancete = montarBalancete({}, {}, [], 2026);
-    const { rerender } = render(
-      <AbaBalancete ano={2026} onAno={vi.fn()} balancete={balancete} />,
-    );
+    const { rerender } = render(<AbaBalancete ano={2026} onAno={vi.fn()} />);
     fireEvent.click(screen.getByLabelText("Pelo banco"));
     expect(fetchRealizado).toHaveBeenCalledWith(2026);
 
-    rerender(<AbaBalancete ano={2025} onAno={vi.fn()} balancete={balancete} />);
+    rerender(<AbaBalancete ano={2025} onAno={vi.fn()} />);
     expect(await screen.findByText("Cartão")).toBeInTheDocument();
     expect(fetchRealizado).toHaveBeenCalledWith(2025);
 
