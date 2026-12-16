@@ -1,5 +1,6 @@
 import React from "react";
 
+import { RecebidoSemConta } from "./contas/RecebidoSemConta";
 import { TelaDeContas, type ConfiguracaoDeContas } from "./contas/TelaDeContas";
 import type { DialetoDeContas } from "./contas/contas";
 
@@ -41,6 +42,7 @@ const CONFIGURACAO: ConfiguracaoDeContas = {
   legendaAberto: "A Receber",
   tomDoAberto: "acao",
   dialeto: DIALETO,
+  topo: <RecebidoSemConta />,
   planilha: {
     aba: "Contas a Receber",
     prefixoDoArquivo: "contas_a_receber",

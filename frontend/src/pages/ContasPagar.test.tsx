@@ -107,6 +107,15 @@ vi.mock("../services/lancarNoTiny", () => {
   };
 });
 
+/** Só a Contas a Receber tem o bloco "Recebido sem conta": aqui ele não pode nem buscar. */
+const recebido = vi.hoisted(() => ({ chamadas: 0 }));
+vi.mock("../services/recebidoSemConta", () => ({
+  fetchRecebidoSemConta: () => {
+    recebido.chamadas += 1;
+    return new Promise(() => {});
+  },
+}));
+
 // --- Dublê do xlsx ----------------------------------------------------------
 
 /** O que a exportação de fato mandou para o `xlsx`, sem tocar em disco. */
@@ -791,6 +800,16 @@ describe("Contas a Pagar — Lançar no Tiny", () => {
     ).toBeInTheDocument();
     expect(await screen.findByText("Nada para lançar.")).toBeInTheDocument();
     expect(lancar.chamadas).toBe(1);
+  });
+
+  it("a página não mostra o Recebido sem conta, que é da Contas a Receber", async () => {
+    recebido.chamadas = 0;
+    await montar();
+
+    expect(
+      screen.queryByRole("region", { name: "Recebido sem conta no Tiny" }),
+    ).not.toBeInTheDocument();
+    expect(recebido.chamadas).toBe(0);
   });
 });
 

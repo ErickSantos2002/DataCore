@@ -1,4 +1,5 @@
 import type { ItemParaLancar, Prioridade } from "../../services/lancarNoTiny";
+import type { ItemRecebido } from "../../services/recebidoSemConta";
 
 /**
  * A conta pura do bloco "Lançar no Tiny": semanas do seletor e os textos das células.
@@ -56,6 +57,7 @@ const NATUREZAS: Record<string, string> = {
   cartao: "Cartão",
   importacao: "Importação",
   outros: "Outros",
+  cliente: "Cliente",
 };
 
 /**
@@ -63,7 +65,7 @@ const NATUREZAS: Record<string, string> = {
  * O código da categoria vem como "3.7 - Prestador PJ" do plano de contas; na célula o
  * traço só ocupa espaço.
  */
-export function sugestaoOuNatureza(item: ItemParaLancar): string {
+export function sugestaoOuNatureza(item: ItemParaLancar | ItemRecebido): string {
   if (item.categoria_sugerida) {
     const categoria = item.categoria_sugerida.replace(" - ", " ");
     const peso = item.categoria_sugerida_peso;

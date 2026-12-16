@@ -45,7 +45,7 @@ const CONFIGURACAO: ConfiguracaoDeContas = {
     // numa das duas fica só nela.
     colunasProprias: (conta) => ({ Ocorrência: conta.ocorrencia }),
   },
-  // As saídas do banco sem conta no Tiny: o lado receber não tem o equivalente.
+  // As saídas do banco sem conta no Tiny (o lado receber tem o `RecebidoSemConta`).
   topo: <LancarNoTiny />,
 };
 

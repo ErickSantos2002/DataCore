@@ -83,6 +83,24 @@ vi.mock("../services/lancarNoTiny", () => {
   };
 });
 
+/** O bloco do topo tem teste próprio; aqui só existe sem rede, com lista vazia. */
+const recebido = vi.hoisted(() => ({ chamadas: 0 }));
+vi.mock("../services/recebidoSemConta", () => ({
+  fetchRecebidoSemConta: () => {
+    recebido.chamadas += 1;
+    return Promise.resolve({
+      receber: [],
+      talvez_lancadas: [],
+      totais: [
+        { prioridade: "alta", quantidade: 0, valor: 0 },
+        { prioridade: "media", quantidade: 0, valor: 0 },
+      ],
+      conciliacao_rodada_em: null,
+      bancos_parados: [],
+    });
+  },
+}));
+
 /** O que a exportação de fato mandou para o `xlsx`, sem tocar em disco. */
 const planilha = vi.hoisted(() => ({
   linhas: [] as Record<string, unknown>[],
@@ -716,6 +734,21 @@ describe("Contas a Receber — sem Lançar no Tiny", () => {
       screen.queryByRole("region", { name: "Lançar no Tiny" }),
     ).not.toBeInTheDocument();
     expect(lancar.chamadas).toBe(0);
+  });
+});
+
+describe("Contas a Receber — Recebido sem conta no Tiny", () => {
+  it("a página mostra o bloco no topo", async () => {
+    recebido.chamadas = 0;
+    await montar();
+
+    expect(
+      await screen.findByRole("region", { name: "Recebido sem conta no Tiny" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Nenhuma entrada de cliente sem conta no Tiny."),
+    ).toBeInTheDocument();
+    expect(recebido.chamadas).toBe(1);
   });
 });
 
