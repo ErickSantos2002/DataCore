@@ -1,4 +1,4 @@
-import type { Ano } from "./financeiro";
+import { PRIMEIRO_ANO, type Ano } from "./financeiro";
 
 /**
  * A cor de um ano — a mesma no pill que o liga, no cartão de KPI e na barra
@@ -21,13 +21,18 @@ import type { Ano } from "./financeiro";
  * Antes eram cinco hexadecimais soltos no topo da tela (`#a16207`, `#7c3aed`,
  * …), escolhidos à mão e sem relação nenhuma com a paleta do sistema.
  */
-const TOKEN_DO_ANO: Record<Ano, { nome: string; reserva: string }> = {
-  2022: { nome: "--color-slate-500", reserva: "#64748b" },
-  2023: { nome: "--color-warning-500", reserva: "#f59e0b" },
-  2024: { nome: "--color-danger-500", reserva: "#ef4444" },
-  2025: { nome: "--color-primary-500", reserva: "#1f89ca" },
-  2026: { nome: "--color-success-500", reserva: "#10b981" },
-};
+const TOKEN_DO_ANO: { nome: string; reserva: string }[] = [
+  { nome: "--color-slate-500", reserva: "#64748b" },
+  { nome: "--color-warning-500", reserva: "#f59e0b" },
+  { nome: "--color-danger-500", reserva: "#ef4444" },
+  { nome: "--color-primary-500", reserva: "#1f89ca" },
+  { nome: "--color-success-500", reserva: "#10b981" },
+  // Anos além de 2026: cores extras para a janela crescer sem repetir.
+  { nome: "--color-violet-500", reserva: "#8b5cf6" },
+  { nome: "--color-teal-500", reserva: "#14b8a6" },
+  { nome: "--color-pink-500", reserva: "#ec4899" },
+  { nome: "--color-orange-500", reserva: "#f97316" },
+];
 
 /**
  * A leitura é em tempo de execução, como no `chartTheme`: o recharts recebe
@@ -35,7 +40,8 @@ const TOKEN_DO_ANO: Record<Ano, { nome: string; reserva: string }> = {
  * em jsdom o CSS dos tokens não carrega e a propriedade volta vazia.
  */
 export function corDoAno(ano: Ano): string {
-  const { nome, reserva } = TOKEN_DO_ANO[ano];
+  const indice = Math.max(0, ano - PRIMEIRO_ANO) % TOKEN_DO_ANO.length;
+  const { nome, reserva } = TOKEN_DO_ANO[indice];
   if (typeof document === "undefined") return reserva;
   const valor = getComputedStyle(document.documentElement)
     .getPropertyValue(nome)

@@ -14,20 +14,34 @@ import type {
  * composição.
  */
 
+/** O primeiro ano com dado: a base do Tiny começa em 2022. */
+export const PRIMEIRO_ANO = 2022;
+
+/** O ano de hoje no fuso de São Paulo, que é o da empresa. */
+export function anoCorrente(agora: Date = new Date()): number {
+  return Number(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+    }).format(agora),
+  );
+}
+
+/** A janela de anos: de 2022 até o ano corrente (nunca menos que 2026). */
+export function anosAte(corrente: number): number[] {
+  const ultimo = Math.max(corrente, 2026);
+  return Array.from({ length: ultimo - PRIMEIRO_ANO + 1 }, (_, i) => PRIMEIRO_ANO + i);
+}
+
 /**
- * A janela de anos da tela. É lista fechada, e não `ano atual − 4`, porque a
- * base do Tiny começa em 2022 — antes disso não há nota para comparar.
+ * A janela de anos da tela. Não é `ano atual − 4` porque a base do Tiny
+ * começa em 2022 — antes disso não há nota para comparar.
  */
-export const ANOS = [2022, 2023, 2024, 2025, 2026] as const;
-export type Ano = (typeof ANOS)[number];
+export const ANOS: readonly number[] = anosAte(anoCorrente());
+export type Ano = number;
 
 /** Os pares que a tela compara: cada ano contra o anterior. */
-export const PARES_YOY: [Ano, Ano][] = [
-  [2022, 2023],
-  [2023, 2024],
-  [2024, 2025],
-  [2025, 2026],
-];
+export const PARES_YOY: [Ano, Ano][] = ANOS.slice(1).map((ano, i) => [ANOS[i], ano]);
 
 export const MESES = [
   "Jan",
@@ -142,15 +156,6 @@ export function chaveDaVariacao(base: Ano, comp: Ano): string {
  * rótulo da linha.
  */
 export const GRUPO_SEM_CATEGORIA = "outros";
-
-/** O número que abre a categoria, ou `outros` quando não há número. */
-export function prefixoDaCategoria(
-  categoria: string | null | undefined,
-): string {
-  if (!categoria) return GRUPO_SEM_CATEGORIA;
-  const achado = categoria.match(/^(\d+)/);
-  return achado ? achado[1] : GRUPO_SEM_CATEGORIA;
-}
 
 /**
  * Uma linha de `GET /faturamento/mensal` — um mês de um ano, já somado pelo

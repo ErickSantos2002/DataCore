@@ -113,6 +113,24 @@ describe("Recebido sem conta no Tiny", () => {
     expect(servico.chamadas).toEqual([{ prioridade: ["alta", "media"] }]);
   });
 
+  it("mostra há quantos dias está parado e a descrição do extrato", async () => {
+    await montar();
+
+    const bloco = screen.getByRole("region", {
+      name: "Recebido sem conta no Tiny",
+    });
+    const [tabela] = within(bloco).getAllByRole("table");
+    expect(
+      within(tabela).getByRole("columnheader", { name: "Parado" }),
+    ).toBeInTheDocument();
+    expect(
+      within(tabela).getByRole("columnheader", { name: "Descrição" }),
+    ).toBeInTheDocument();
+    const [primeira] = linhas(tabela);
+    expect(primeira).toContain("29d");
+    expect(primeira).toContain("PIX RECEBIDO");
+  });
+
   it("mostra a sugestão, ou a natureza Cliente sem ela", async () => {
     await montar();
 

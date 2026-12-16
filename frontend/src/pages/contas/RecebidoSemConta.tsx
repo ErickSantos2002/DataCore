@@ -224,7 +224,15 @@ function TabelaDeRecebido({ itens }: { itens: ItemRecebido[] }) {
     <Table>
       <TableHead>
         <TableRow>
-          {["Data", "Valor", "Cliente", "Documento", "Natureza"].map((c) => (
+          {[
+            "Data",
+            "Parado",
+            "Valor",
+            "Cliente",
+            "Descrição",
+            "Documento",
+            "Natureza",
+          ].map((c) => (
             <TableHeaderCell key={c}>{c}</TableHeaderCell>
           ))}
         </TableRow>
@@ -235,10 +243,18 @@ function TabelaDeRecebido({ itens }: { itens: ItemRecebido[] }) {
             <TableCell muted className="whitespace-nowrap font-mono text-xs">
               {diaEMes(item.data)}
             </TableCell>
+            <TableCell muted className="whitespace-nowrap font-mono text-xs">
+              {item.dias_parado}d
+            </TableCell>
             <TableCell className="whitespace-nowrap font-mono font-semibold text-action">
               {formatarMoeda(item.valor)}
             </TableCell>
             <Cliente item={item} />
+            <TableCell muted className="max-w-[280px] text-xs">
+              <p className="line-clamp-2" title={item.descricao ?? undefined}>
+                {item.descricao ?? "—"}
+              </p>
+            </TableCell>
             <TableCell muted className="whitespace-nowrap font-mono text-xs">
               {item.documento ?? "—"}
             </TableCell>

@@ -1150,7 +1150,7 @@ describe("Financeiro — balancete, o que o gold ajustou", () => {
 
     expect(
       screen.getByText(
-        "R$ 12.345,60 de contas reclassificadas para outro grupo pelo Financeiro.",
+        "R$ 12.345,60 de contas reclassificadas para outro grupo pelo Financeiro (as guias da folha, também no mês da apuração).",
       ),
     ).toBeInTheDocument();
   });

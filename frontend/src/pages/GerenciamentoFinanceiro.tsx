@@ -21,6 +21,7 @@ import AbaResultado from "./financeiro/AbaResultado";
 import { AbaVisaoGeral } from "./financeiro/AbaVisaoGeral";
 import {
   ANOS,
+  anoCorrente,
   alternarAno,
   combinarPorTipo,
   kpisPorAno,
@@ -138,8 +139,8 @@ const GerenciamentoFinanceiro: React.FC = () => {
 
   const [anosAtivos, setAnosAtivos] = useState<Set<Ano>>(new Set(ANOS));
   const [tipo, setTipo] = useState<TipoDeReceita>("combinado");
-  const [anoBalancete, setAnoBalancete] = useState<number>(2026);
-  const [anoResultado, setAnoResultado] = useState<number>(2026);
+  const [anoBalancete, setAnoBalancete] = useState<number>(anoCorrente());
+  const [anoResultado, setAnoResultado] = useState<number>(anoCorrente());
   const [anoCentro, setAnoCentro] = useState(2025);
 
   /**

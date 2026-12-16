@@ -69,7 +69,7 @@ function fraseDoAjuste({ tipo, valor }: AjusteDoBalancete): string {
     case "desconsiderada":
       return `${dinheiro} desconsiderados por decisão do Financeiro.`;
     case "outro_grupo":
-      return `${dinheiro} de contas reclassificadas para outro grupo pelo Financeiro.`;
+      return `${dinheiro} de contas reclassificadas para outro grupo pelo Financeiro (as guias da folha, também no mês da apuração).`;
     case "mes_da_apuracao":
       return `${dinheiro} de guias contadas no mês da apuração.`;
   }
