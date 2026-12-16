@@ -66,3 +66,34 @@ frontend/src/pages/financeiro/AbaConciliacao.test.tsx|        documento: "
 
 # Entrega 5 (dez/2026): CNPJ fictício de zeros em fixture de teste unitário do dbt.
 analytics/models/gold/saidas_fora_do_padrao_unit.yml|select 'pagar'::text as lado, '000
+
+# CNPJ/CPF fictícios de fixture e doc (raiz de teste, CPFs de teste, zeros): nenhum é de pessoa real.
+backend/tests/test_cobranca_sincronizar.py|11.222.333
+backend/tests/test_cobranca_sincronizar.py|11222333
+backend/tests/test_inadimplencia_api.py|11.222.333
+backend/tests/test_inadimplencia_api.py|11222333
+backend/tests/test_inadimplencia_consultas.py|000.000.001-91
+backend/tests/test_inadimplencia_consultas.py|00000000191000
+backend/tests/test_inadimplencia_consultas.py|11.222.333
+backend/tests/test_inadimplencia_consultas.py|11222333
+backend/tests/test_inadimplencia_fila.py|000.000.001-91
+backend/tests/test_inadimplencia_fila.py|11.222.333
+backend/tests/test_inadimplencia_fila.py|11222333
+backend/tests/test_inadimplencia_migracao_025.py|11222333
+docs/para-o-hsos/2026-12-16-inadimplencia-por-cnpj.md|11.222.333
+docs/superpowers/plans/2026-12-16-inadimplencia-por-cnpj.md|00.000.000/0000-00
+docs/superpowers/plans/2026-12-16-inadimplencia-por-cnpj.md|000.000.000-00
+docs/superpowers/plans/2026-12-16-inadimplencia-por-cnpj.md|11222333
+frontend/src/pages/conciliacao/AbaConciliacao.test.tsx|11222333
+docs/superpowers/specs/2026-12-16-inadimplencia-por-cnpj-design.md|00.000.000/0000-00
+# O próprio arquivo cita os fictícios acima.
+scripts/varrer-excecoes.txt||11.222.333
+scripts/varrer-excecoes.txt||11222333
+scripts/varrer-excecoes.txt||112.223.330-01
+scripts/varrer-excecoes.txt||000.000.001-91
+scripts/varrer-excecoes.txt||00000000191000
+scripts/varrer-excecoes.txt||00.000.000/0000-00
+scripts/varrer-excecoes.txt||000.000.000-00
+backend/tests/test_inadimplencia_api.py|112.223.330-01
+backend/tests/test_inadimplencia_consultas.py|112.223.330-01
+docs/para-o-hsos/2026-12-16-inadimplencia-por-cnpj.md|00.000.000/0000-00
