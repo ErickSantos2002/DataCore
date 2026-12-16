@@ -429,13 +429,17 @@ class PaginaDeEmpresas(BaseModel):
     total: int
     limite: int
     offset: int
+    # Empresas da lista filtrada (todas as páginas) já no fim por cobertura total; alimenta o
+    # aviso do topo da Cobrança (spec 2026-12-16-quatro-entregas).
+    possivel_no_fim: int = 0
 
 
 # Ordenação por lista fechada: o ORDER BY não aceita bind param. A empresa com todo o
 # vencido coberto por possível pagamento vai para o fim em qualquer ordem (pedido do
 # Nicholson, spec 2026-12-10-possivel-pagamento-em-cor-design.md); no valor, vale o que
 # sobra a cobrar.
-COBERTA_NO_FIM = "(valor_possivel >= valor_vencido), "
+COBERTA = "valor_possivel >= valor_vencido"
+COBERTA_NO_FIM = f"({COBERTA}), "
 ORDENACOES_DE_EMPRESAS = {k: COBERTA_NO_FIM + v for k, v in {
     "valor": "valor_vencido - valor_possivel {d}, empresa",
     "maior_atraso": "maior_atraso {d}, valor_vencido DESC",
@@ -488,7 +492,10 @@ def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status:
                              data_inicio=data_inicio, data_fim=data_fim, sem_contato=sem_contato),
          "busca": (busca or "").strip() or None, "busca_raiz": raiz_da_busca(busca),
          "incluir_atraso": incluir_atraso}
-    total = db.execute(text(SQL_BASE + SQL_LISTA + "SELECT count(*) FROM lista"), p).scalar_one()
+    contagem = db.execute(text(
+        SQL_BASE + SQL_LISTA
+        + f"SELECT count(*) AS total, count(*) FILTER (WHERE {COBERTA}) AS possivel_no_fim FROM lista"),
+        p).mappings().one()
     # `direcao` entra no ORDER BY, que não aceita bind param: só ASC ou DESC chegam ao SQL.
     d = "DESC" if str(direcao).lower() == "desc" else "ASC"
     ordem = ORDENACOES_DE_EMPRESAS[ordenar_por].format(d=d)
@@ -508,7 +515,8 @@ def pagina_de_empresas(db: Session, hoje: date, *, busca: Optional[str], status:
         )
         for l in linhas
     ]
-    return PaginaDeEmpresas(itens=itens, total=total, limite=limite, offset=offset)
+    return PaginaDeEmpresas(itens=itens, total=contagem["total"], limite=limite, offset=offset,
+                           possivel_no_fim=contagem["possivel_no_fim"])
 
 
 # ─────────────────────────────────────────────────────────────── detalhe

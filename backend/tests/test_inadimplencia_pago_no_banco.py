@@ -453,6 +453,39 @@ def test_ordem_por_valor_usa_o_que_sobra_a_cobrar(db, contas, engine):
     assert [e.nome for e in _ordenada(db, "valor", "asc").itens] == ["Parcial", "Cheia"]
 
 
+def _tres_empresas(contas, engine):
+    a = contas(nome="Aaa Coberta", doc="33.333.333/0001-33", venceu_ha=90, valor=900)
+    b = contas(nome="Bbb Coberta", doc="44.444.444/0001-44", venceu_ha=60, valor=700)
+    contas(nome="Zzz Devendo", doc=DOC, venceu_ha=40, valor=100)
+    for t in (a, b):
+        pagar_no_banco(engine, t, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
+
+
+def _na_pagina(db, **kw):
+    from app.core.inadimplencia import pagina_de_empresas
+
+    base = dict(busca=None, status=None, faixa=None, incluir_atraso=False,
+                ordenar_por="valor", direcao="desc", limite=15, offset=0)
+    return pagina_de_empresas(db, HOJE, **{**base, **kw})
+
+
+def test_possivel_no_fim_conta_todas_as_paginas(db, contas, engine):
+    _tres_empresas(contas, engine)
+    p = _na_pagina(db, limite=1)
+    assert (p.total, p.possivel_no_fim, len(p.itens)) == (3, 2, 1)
+
+
+def test_possivel_no_fim_ignora_cobertura_parcial(db, contas, engine):
+    a = contas(nome="Parcial", doc="33.333.333/0001-33", venceu_ha=40, valor=450)
+    contas(nome="Parcial", doc="33.333.333/0001-33", venceu_ha=40, valor=50)
+    pagar_no_banco(engine, a, HOJE - timedelta(days=3), forca="provavel", criterio="R3")
+    assert _na_pagina(db).possivel_no_fim == 0
+
+
+def test_possivel_no_fim_segue_a_busca(db, contas, engine):
+    _tres_empresas(contas, engine)
+    assert _na_pagina(db, busca="Aaa").possivel_no_fim == 1
+
 # ─────────────────────────────── por que não foi baixado sozinho (entrega 6, 15/12/2026)
 
 def _chave_da_conta(engine, transacao):

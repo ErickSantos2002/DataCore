@@ -62,6 +62,7 @@ def test_lista_filtra_e_ordena(client, financeiro, contas):
     r = client.get("/inadimplencia/empresas", params={"ordenar_por": "maior_atraso", "direcao": "desc"},
                    headers=financeiro.headers).json()
     assert [e["nome"] for e in r["itens"]] == ["Beta", "Alfa"]
+    assert "possivel_no_fim" in r
     r = client.get("/inadimplencia/empresas", params={"faixa": "31_60"}, headers=financeiro.headers).json()
     assert [e["nome"] for e in r["itens"]] == ["Alfa"]
 
