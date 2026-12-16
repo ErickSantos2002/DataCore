@@ -21,7 +21,7 @@ export const STATUS: Record<CodigoDeStatus, { rotulo: string; variante: NonNulla
   migrado: { rotulo: "Migrado para CNPJ", variante: "muted" },
 };
 
-/** Os que o financeiro escolhe — os outros três só o sistema põe. */
+/** Os que o financeiro escolhe — os outros quatro só o sistema põe. */
 export const STATUS_MANUAIS: CodigoDeStatus[] = [
   "em_contato", "respondeu", "promessa", "negociacao", "contestado", "juridico", "perda",
 ];

@@ -654,8 +654,9 @@ def detalhe_da_empresa(db: Session, hoje: date, empresa: str) -> Optional[Detalh
         cnpjs_no_grupo = valores["cnpjs_no_grupo"]
     elif grupo is not None:
         # sem vencido (só o ciclo aberto): conta os outros CNPJs da raiz que estão devendo
-        cnpjs_no_grupo = db.execute(text(SQL_BASE + "SELECT count(*) FROM empresas WHERE grupo = :grupo"),
-                                    p).scalar_one()
+        # ele mesmo conta: o campo é sempre >= 1, como na lista
+        cnpjs_no_grupo = max(1, db.execute(
+            text(SQL_BASE + "SELECT count(*) FROM empresas WHERE grupo = :grupo"), p).scalar_one())
     else:
         cnpjs_no_grupo = 1
     return DetalheDaEmpresa(

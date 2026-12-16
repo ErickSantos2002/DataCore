@@ -9,9 +9,11 @@
 -- Criada em 16/12/2026.
 --
 -- QUANDO
--- Roda DEPOIS do deploy da API nova. O código novo não fecha nem quebra ciclo de raiz
--- (`length(empresa) = 8`), então a ordem não estraga nada, mas só depois do deploy a
--- sincronização abre os ciclos por CNPJ.
+-- Roda DEPOIS do deploy da API nova E do datacore-sistema novo. O front antigo não
+-- conhece o status `migrado` e quebra ao abrir a cobrança; o novo funciona com a API
+-- antiga. Ordem: datacore-sistema, datacore-api, esta migration (antes do próximo timer
+-- de extrair_contas/conciliar_bancos). O código novo não fecha nem quebra ciclo de raiz
+-- (`length(empresa) = 8`), e só depois do deploy a sincronização abre os ciclos por CNPJ.
 --
 -- Uso (Konsole, superusuário): bash backend/scripts/migrar_tiny.sh 025_cobranca_por_cnpj.sql
 -- Spec: docs/superpowers/specs/2026-12-16-inadimplencia-por-cnpj-design.md

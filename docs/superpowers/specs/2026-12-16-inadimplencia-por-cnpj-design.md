@@ -2,7 +2,7 @@
 
 ## Por quê
 
-A Inadimplência agrupa os devedores pela raiz do CNPJ (8 dígitos). Uma linha "CSN · 8
+A Inadimplência agrupa os devedores pela raiz do CNPJ (8 dígitos). Uma linha "Alfa · 8
 filiais" junta 8 cobranças que, na prática, são separadas: uma filial nem sempre paga pela
 outra, e cada uma tem o seu contato. O Erick quer controlar quem está cobrando quem, por
 CNPJ (16/12).
@@ -94,8 +94,11 @@ filiais; a linha do tempo com a marca do grupo; o formulário sem o select.
 
 ## Entrega
 
-Merge na main, varredura, push. Deploy da `datacore-api`, depois a migration 025 aplicada
-pelo Claude (scp + docker cp + psql, autorizado), depois o deploy do `datacore-sistema`.
+Merge na main, varredura, push. Deploy do `datacore-sistema` primeiro (o front novo
+funciona com a API antiga; o antigo quebra com a API nova e com o status `migrado`),
+depois a `datacore-api`, depois a migration 025 aplicada pelo Claude (scp + docker cp +
+psql, autorizado), antes do próximo timer de `extrair_contas`/`conciliar_bancos`. Pedir ao
+Financeiro para recarregar a página.
 Conferir em produção: zero ciclos abertos por raiz e ciclos novos por CNPJ (depois da
 próxima sincronização ou disparo manual, se houver rota). Recado HS.OS
 `docs/para-o-hsos/2026-12-16-inadimplencia-por-cnpj.md`, sem enviar.
