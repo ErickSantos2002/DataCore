@@ -368,3 +368,10 @@ dia.
   confirmou em 19/11. A tela explica pelos ajustes.
 - **Mês em curso no Resultado:** sem a folha lançada, o mês anterior aparece como
   provisório, igual ao Midas.
+
+## Risco conhecido
+
+As entradas do Balancete vêm do `dre_mensal` e as saídas, do `fato_contas_pagar`. Se um
+build do dbt falhar no meio, o fato fica mais novo que o `dre_mensal`, e o rodapé `dbt_em`
+mostra só o último sucesso, sem avisar da diferença. Seguimento: um teste singular do dbt
+com a identidade "saídas por `mes_dre` = soma das naturezas do `dre_mensal`".
