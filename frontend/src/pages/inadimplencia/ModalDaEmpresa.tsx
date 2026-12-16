@@ -5,7 +5,7 @@ import { gravarObservacao, type DetalheDaEmpresa } from "../../services/inadimpl
 import { formatarMoeda } from "../contas/contas";
 import { FormularioDeContato } from "./FormularioDeContato";
 import { LinhaDoTempo } from "./LinhaDoTempo";
-import { STATUS, mensagemDeErro } from "./inadimplencia";
+import { STATUS, mensagemDeErro, rotuloDoGrupo } from "./inadimplencia";
 import { TitulosDaEmpresa } from "./TitulosDaEmpresa";
 import { useDetalhe, useTitulos } from "./useInadimplencia";
 
@@ -35,6 +35,7 @@ function CorpoDoModal({ empresa, onFechar, onGravou }: Props) {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               {d.documento ? <p className="font-mono text-xs text-conteudo-muted">{d.documento}</p> : null}
+              {rotuloDoGrupo(d.cnpjs_no_grupo) ? <p className="text-xs text-conteudo-muted">{rotuloDoGrupo(d.cnpjs_no_grupo)}</p> : null}
               <p className="mt-1 text-sm">
                 Devendo <b className="font-mono">{formatarMoeda(d.valor_devido)}</b> · maior atraso <b>{d.maior_atraso} dias</b>
               </p>
@@ -111,7 +112,12 @@ function Observacao({ detalhe, onGravou, onErro }: {
   }
   return (
     <div className="flex items-start justify-between gap-4 rounded-lg border border-borda bg-surface-elevated p-3">
-      <p className="whitespace-pre-wrap text-sm">{detalhe.observacao || <span className="text-conteudo-muted">Sem observação.</span>}</p>
+      <div>
+        {detalhe.observacao && detalhe.observacao_do_grupo ? (
+          <p className="text-xs text-conteudo-muted">Observação do grupo, de antes da mudança para CNPJ</p>
+        ) : null}
+        <p className="whitespace-pre-wrap text-sm">{detalhe.observacao || <span className="text-conteudo-muted">Sem observação.</span>}</p>
+      </div>
       <Button variant="ghost" size="sm" onClick={() => setEditando(true)} aria-label="Editar observação">Editar</Button>
     </div>
   );

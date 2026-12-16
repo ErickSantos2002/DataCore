@@ -12,7 +12,7 @@ const titulo = (id: number, valor: number, extra: Partial<TituloDaCobranca> = {}
   }) as unknown as TituloDaCobranca;
 
 describe("TitulosDaEmpresa — possível pagamento", () => {
-  it("o título com possível pagamento vai para o fim da filial, pintado", () => {
+  it("o título com possível pagamento vai para o fim da lista, pintado", () => {
     render(
       <TitulosDaEmpresa
         hoje={new Date(2026, 11, 10)}
@@ -23,5 +23,17 @@ describe("TitulosDaEmpresa — possível pagamento", () => {
     expect(linhas.map((l) => within(l).getAllByRole("cell")[0].textContent)).toEqual(["T2", "T3", "T1"]);
     expect(linhas[2]).toHaveClass("bg-tint-success");
     expect(linhas[0]).not.toHaveClass("bg-tint-success");
+  });
+
+  it("títulos de CNPJs diferentes ficam na mesma tabela, sem título por filial", () => {
+    render(
+      <TitulosDaEmpresa
+        hoje={new Date(2026, 11, 10)}
+        titulos={[titulo(1, 100), titulo(2, 200, { cliente_cpf_cnpj: "11.111.111/0002-22", cliente_nome: "Alfa Filial" })]}
+      />,
+    );
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Em atraso"]);
+    expect(screen.getByText("Alfa Filial")).toBeInTheDocument();
   });
 });

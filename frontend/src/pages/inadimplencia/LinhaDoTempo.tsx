@@ -23,6 +23,7 @@ function ItemDaLinha({ e, acoes }: { e: Evento; acoes: AcoesDoAnexo }) {
         {dataLocal(e.ocorrido_em)} {hora(e.ocorrido_em)} · <b>{quem}</b>
         {e.canal ? ` · ${CANAL[e.canal] ?? e.canal}` : ""}
         {e.filial_cnpj ? ` · filial ${e.filial_cnpj}` : ""}
+        {e.do_grupo ? " · do grupo, antes da mudança para CNPJ" : ""}
       </p>
       {e.status_novo ? (
         <p className="mt-1 flex flex-wrap items-center gap-1 text-sm">
@@ -67,7 +68,9 @@ export function LinhaDoTempo({ empresa, eventos, ciclo, anteriores, onMudou, onE
       {anteriores.map((c) => (
         <details key={c.id} className="rounded-lg border border-borda p-3">
           <summary className="cursor-pointer text-sm font-semibold">
-            Cobrança de {dataLocal(c.aberto_em)} a {c.encerrado_em ? dataLocal(c.encerrado_em) : "—"} · {STATUS[c.status].rotulo}
+            Cobrança {c.do_grupo ? "do grupo " : ""}de {dataLocal(c.aberto_em)}
+            {c.encerrado_em ? ` a ${dataLocal(c.encerrado_em)}` : c.do_grupo ? "" : " a —"} · {STATUS[c.status].rotulo}
+            {c.do_grupo ? " · antes da mudança para CNPJ" : ""}
           </summary>
           <ul className="mt-3 flex flex-col gap-4">
             {eventos.filter((e) => e.ciclo_id === c.id).map((e) => <ItemDaLinha key={e.id} e={e} acoes={acoes} />)}

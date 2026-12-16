@@ -11,8 +11,8 @@ const DIALETO = { chaveQuitado: "recebido" };
 const CABECALHO = ["ID Tiny", "Vencimento", "Emissão", "Cliente", "Categoria", "Valor", "Saldo", "Situação", "Atraso"];
 
 /**
- * Os títulos em aberto da empresa, agrupados por filial, com as colunas da tabela
- * de Contas a Receber e mais o Atraso. Os a vencer vão juntos no fim, à parte, e os
+ * Os títulos em aberto do CNPJ numa lista só (sem separar por filial), com as colunas da
+ * tabela de Contas a Receber e mais o Atraso. Os a vencer vão juntos no fim, à parte, e os
  * pagos no banco sem baixa no Tiny por último, riscados e fora dos subtotais.
  */
 export function TitulosDaEmpresa({ titulos, hoje }: { titulos: TituloDaCobranca[]; hoje: Date }) {
@@ -20,26 +20,13 @@ export function TitulosDaEmpresa({ titulos, hoje }: { titulos: TituloDaCobranca[
   const abertos = titulos.filter((t) => !t.pago_no_banco_em);
   const vencidos = abertos.filter((t) => diasDeAtraso(t.vencimento, hoje) > 0);
   const aVencer = abertos.filter((t) => diasDeAtraso(t.vencimento, hoje) === 0);
-  const porFilial = new Map<string, TituloDaCobranca[]>();
-  for (const t of vencidos) {
-    // a mesma filial pode vir com o CNPJ pontuado e sem pontuação: agrupa pelos dígitos
-    const chave = (t.cliente_cpf_cnpj ?? "").replace(/\D/g, "") || (t.cliente_nome ?? "");
-    porFilial.set(chave, [...(porFilial.get(chave) ?? []), t]);
-  }
-  // dentro da filial, o possível pagamento (bateu, falta conferir) vai para o fim; o sort é estável
-  for (const [chave, g] of porFilial) {
-    porFilial.set(chave, [...g].sort((a, b) => Number(!!a.possivel_pagamento_em) - Number(!!b.possivel_pagamento_em)));
-  }
-  const grupos = [...porFilial.entries()].sort(
-    (a, b) => b[1].reduce((s, t) => s + t.saldo, 0) - a[1].reduce((s, t) => s + t.saldo, 0),
-  );
+  // o possível pagamento (bateu, falta conferir) vai para o fim; o sort é estável
+  const emAtraso = [...vencidos].sort((a, b) => Number(!!a.possivel_pagamento_em) - Number(!!b.possivel_pagamento_em));
 
   if (titulos.length === 0) return <p className="py-8 text-center text-conteudo-muted">Nenhum título em aberto.</p>;
   return (
     <div className="flex flex-col gap-6">
-      {grupos.map(([chave, g]) => (
-        <Grupo key={chave} titulo={`${g[0].cliente_nome} · ${g[0].cliente_cpf_cnpj ?? ""}`} titulos={g} hoje={hoje} />
-      ))}
+      {emAtraso.length ? <Grupo titulo="Em atraso" titulos={emAtraso} hoje={hoje} /> : null}
       {aVencer.length ? <Grupo titulo="A vencer" titulos={aVencer} hoje={hoje} /> : null}
       {pagos.length ? <Grupo titulo={ROTULO_PAGOS_NO_BANCO} titulos={pagos} hoje={hoje} pagos /> : null}
     </div>

@@ -8,6 +8,7 @@ import { ToastProvider } from "../components/ToastProvider";
 import { AuthContext } from "../context/AuthContext";
 import { diaLocal } from "../lib/datas";
 import type { DetalheDaEmpresa, EmpresaDaLista, FilaDoDia, Indicadores, ItemDaFila, PagosNoBanco, ResumoDeInadimplencia, TituloPagoNoBanco } from "../services/inadimplencia";
+import { STATUS } from "./inadimplencia/inadimplencia";
 import type { ContaDaTela } from "../services/notasapi";
 
 const falso = vi.hoisted(() => ({ atual: null as null | ReturnType<typeof import("./inadimplencia/servidorFalso").criarServidorDeInadimplencia> }));
@@ -458,25 +459,22 @@ describe("Inadimplência — filtros da aba Cobrança", () => {
 });
 
 const DETALHE: DetalheDaEmpresa = {
-  empresa: "11111111", nome: "Alfa Ltda", documento: "11.111.111 · 2 filiais", valor_devido: 2000,
+  empresa: "11111111", nome: "Alfa Ltda", documento: "11.111.111/0001-11",
+  grupo: "11111111", cnpjs_no_grupo: 2, observacao_do_grupo: false, valor_devido: 2000,
   valor_inadimplente: 1500, maior_atraso: 95, telefone: "(11) 0000-0000", email: "fin@alfa.exemplo",
   observacao: "Só boleto por e-mail", observacao_por: "ana", observacao_em: "2026-10-01T10:00:00Z",
-  filiais: [
-    { cnpj: "11111111000111", nome: "Alfa Ltda - A", titulos: 1, valor_vencido: 1500 },
-    { cnpj: "11111111000222", nome: "Alfa Ltda - B", titulos: 1, valor_vencido: 500 },
-  ],
   ciclo: { id: 1, status: "promessa", promessa_data: "2026-10-15", promessa_valor: 1000,
            promessa_condicoes: "Metade agora", aberto_em: "2026-09-01T00:00:00Z", aberto_por: "sistema",
-           encerrado_em: null, ultimo_contato_em: "2026-10-01T10:00:00Z" },
+           encerrado_em: null, ultimo_contato_em: "2026-10-01T10:00:00Z", do_grupo: false },
   ciclos_anteriores: [],
   eventos: [
     { id: 2, ciclo_id: 1, ocorrido_em: "2026-10-01T10:00:00Z", registrado_em: "2026-10-01T10:05:00Z",
-      registrado_por: "ana", tipo: "contato", canal: "telefone", filial_cnpj: "11111111000111",
+      registrado_por: "ana", tipo: "contato", canal: "telefone", filial_cnpj: "11111111000111", do_grupo: false,
       status_anterior: "sem_contato", status_novo: "promessa", promessa_data: "2026-10-15",
       promessa_valor: 1000, promessa_condicoes: "Metade agora", anotacao: "Falei com a Joana",
       valor_inadimplente: 1500, anexos: [] },
     { id: 1, ciclo_id: 1, ocorrido_em: "2026-09-01T00:00:00Z", registrado_em: "2026-09-01T00:00:00Z",
-      registrado_por: "sistema", tipo: "sistema", canal: null, filial_cnpj: null, status_anterior: null,
+      registrado_por: "sistema", tipo: "sistema", canal: null, filial_cnpj: null, do_grupo: false, status_anterior: null,
       status_novo: "sem_contato", promessa_data: null, promessa_valor: null, promessa_condicoes: null,
       anotacao: "Cobrança aberta: título com 31 dias de atraso.", valor_inadimplente: 1500,
       anexos: [] },
@@ -510,7 +508,7 @@ describe("Inadimplência — modal da empresa", () => {
 
   it("abre com cabeçalho, contato do Tiny e observação", async () => {
     const modal = await abrir();
-    expect(within(modal).getByText("11.111.111 · 2 filiais")).toBeInTheDocument();
+    expect(within(modal).getAllByText("11.111.111/0001-11").length).toBeGreaterThan(0);
     expect(within(modal).getByText("(11) 0000-0000")).toBeInTheDocument();
     expect(within(modal).getByText("Só boleto por e-mail")).toBeInTheDocument();
   });
@@ -520,12 +518,65 @@ describe("Inadimplência — modal da empresa", () => {
     expect(modal.className).toContain("max-w-7xl");
   });
 
-  it("aba Títulos agrupa por filial com subtotal e põe os a vencer por último", async () => {
+  it("títulos numa lista só, sem grupo por filial", async () => {
     const modal = await abrir();
     const grupos = within(modal).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(grupos[0]).toMatch(/Alfa Ltda - A/);
+    expect(grupos[0]).toMatch(/^Em atraso/);
     expect(grupos[grupos.length - 1]).toMatch(/A vencer/);
+    expect(grupos.some((g) => /Alfa Ltda - [AB]/.test(g ?? ""))).toBe(false);
+    expect(within(modal).getAllByRole("table")).toHaveLength(2);
     expect(within(modal).getAllByText(/Vencida/).length).toBeGreaterThan(0);
+  });
+
+  it("cabeçalho do modal mostra o grupo", async () => {
+    const modal = await abrir();
+    expect(within(modal).getByText("grupo: 2 CNPJs devendo")).toBeInTheDocument();
+  });
+
+  it("evento do grupo marcado", async () => {
+    falso.atual!.estado.detalhes = { "11111111": { ...DETALHE,
+      eventos: [{ ...DETALHE.eventos[0], id: 9, anotacao: "Cobrança antiga", do_grupo: true }, ...DETALHE.eventos] } };
+    const modal = await abrir();
+    fireEvent.click(within(modal).getByRole("tab", { name: "Cobrança" }));
+    const antigo = within(modal).getByText("Cobrança antiga").closest("li")!;
+    expect(antigo).toHaveTextContent("do grupo, antes da mudança para CNPJ");
+    expect(antigo).toHaveTextContent("filial 11111111000111");
+    const atual = within(modal).getByText("Falei com a Joana").closest("li")!;
+    expect(atual).not.toHaveTextContent("do grupo");
+  });
+
+  it("ciclo antigo da raiz, ainda sem encerrar, sai como do grupo e nunca como o atual", async () => {
+    falso.atual!.estado.detalhes = { "11111111": { ...DETALHE,
+      ciclos_anteriores: [{ ...DETALHE.ciclo!, id: 7, status: "migrado", encerrado_em: null, do_grupo: true }],
+      eventos: [{ ...DETALHE.eventos[0], id: 9, ciclo_id: 7, anotacao: "Do ciclo da raiz", do_grupo: true }, ...DETALHE.eventos] } };
+    const modal = await abrir();
+    fireEvent.click(within(modal).getByRole("tab", { name: "Cobrança" }));
+    const resumo = within(modal).getByText(/Migrado para CNPJ/, { selector: "summary" });
+    expect(resumo).toHaveTextContent("do grupo");
+    expect(resumo).not.toHaveTextContent("—");
+    expect(within(modal).getByText("Falei com a Joana")).toBeInTheDocument();
+  });
+
+  it("status migrado tem rótulo", () => {
+    expect(STATUS.migrado.rotulo).toBe("Migrado para CNPJ");
+  });
+
+  it("observação do grupo marcada", async () => {
+    falso.atual!.estado.detalhes = { "11111111": { ...DETALHE, observacao_do_grupo: true } };
+    const modal = await abrir();
+    expect(within(modal).getByText(/observação do grupo/i)).toBeInTheDocument();
+    expect(within(modal).getByText("Só boleto por e-mail")).toBeInTheDocument();
+  });
+
+  it("formulário de contato sem o campo Filial", async () => {
+    const modal = await abrir();
+    fireEvent.click(within(modal).getByRole("button", { name: "Registrar contato" }));
+    expect(within(modal).queryByLabelText("Filial")).toBeNull();
+    fireEvent.change(within(modal).getByLabelText("Canal"), { target: { value: "telefone" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Gravar" }));
+    await assentar();
+    const [{ dados }] = falso.atual!.estado.eventos;
+    expect(dados).not.toHaveProperty("filial_cnpj");
   });
 
   it("título pago no banco sai do subtotal e vai riscado para o grupo próprio", async () => {
@@ -535,7 +586,7 @@ describe("Inadimplência — modal da empresa", () => {
     ] };
     const modal = await abrir();
     const grupos = within(modal).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(grupos).toEqual(["Alfa Ltda - A · 11.111.111/0001-11", "Pago no banco, falta baixar no Tiny"]);
+    expect(grupos).toEqual(["Em atraso", "Pago no banco, falta baixar no Tiny"]);
     expect(within(modal).getAllByText("R$ 1.500,00").length).toBeGreaterThan(0);
     const linha = within(modal).getByText("pago no banco em 30/11").closest("tr")!;
     expect(linha.className).toContain("line-through");
@@ -546,7 +597,7 @@ describe("Inadimplência — modal da empresa", () => {
     const modal = await abrir();
     expect(within(modal).getByText("possível pagamento (banco) em 02/12")).toBeInTheDocument();
     const grupos = within(modal).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(grupos).toEqual(["Alfa Ltda - A · 11.111.111/0001-11"]);
+    expect(grupos).toEqual(["Em atraso"]);
   });
 
   it("aba Cobrança mostra a linha do tempo, do mais novo ao mais velho", async () => {
@@ -575,15 +626,6 @@ describe("Inadimplência — modal da empresa", () => {
     fireEvent.click(within(modal).getByRole("tab", { name: "Títulos" }));
     fireEvent.click(within(modal).getByRole("tab", { name: "Cobrança" }));
     expect(within(modal).getByLabelText("Anotação")).toHaveValue("Ligar amanhã");
-  });
-
-  it("a mesma filial com CNPJ pontuado e sem pontuação vira um grupo só", async () => {
-    falso.atual!.estado.titulos = { "11111111": [
-      titulo({ id: 1 }),
-      titulo({ id: 2, cliente_cpf_cnpj: "11111111000111" }),
-    ] };
-    const modal = await abrir();
-    expect(within(modal).getAllByRole("heading", { level: 3 })).toHaveLength(1);
   });
 
   it("o campo Condições limita a 1000 caracteres", async () => {

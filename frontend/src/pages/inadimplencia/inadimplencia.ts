@@ -18,6 +18,7 @@ export const STATUS: Record<CodigoDeStatus, { rotulo: string; variante: NonNulla
   juridico: { rotulo: "Jurídico / Protesto", variante: "danger" },
   perda: { rotulo: "Perda", variante: "secondary" },
   pago: { rotulo: "Pago", variante: "success" },
+  migrado: { rotulo: "Migrado para CNPJ", variante: "muted" },
 };
 
 /** Os que o financeiro escolhe — os outros três só o sistema põe. */

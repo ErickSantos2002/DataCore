@@ -37,7 +37,6 @@ export function FormularioDeContato({ detalhe, onGravou, onErro, onCancelar }: {
 }) {
   const [quando, setQuando] = useState(agoraLocal);
   const [canal, setCanal] = useState("");
-  const [filial, setFilial] = useState("");
   const [status, setStatus] = useState<CodigoDeStatus | "">("");
   const [data, setData] = useState("");
   const [valor, setValor] = useState("");
@@ -62,7 +61,6 @@ export function FormularioDeContato({ detalhe, onGravou, onErro, onCancelar }: {
         novo = await registrarEvento(detalhe.empresa, {
           ocorrido_em: comFusoLocal(instante),
           canal: canal || null,
-          filial_cnpj: filial || null,
           status_novo: status || null,
           promessa: status === "promessa"
             ? { data, valor: valor.trim() ? numero : null, condicoes: condicoes.trim() || null }
@@ -98,8 +96,6 @@ export function FormularioDeContato({ detalhe, onGravou, onErro, onCancelar }: {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Input label="Quando" type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} />
         <Select label="Canal" placeholder="—" value={canal} onChange={(e) => setCanal(e.target.value)} options={CANAIS} />
-        <Select label="Filial" placeholder="Empresa toda" value={filial} onChange={(e) => setFilial(e.target.value)}
-          options={detalhe.filiais.map((f) => ({ value: f.cnpj, label: `${f.nome} · ${f.cnpj}` }))} />
         <Select label="Novo status" placeholder="Manter o atual" value={status}
           onChange={(e) => setStatus(e.target.value as CodigoDeStatus | "")}
           options={STATUS_MANUAIS.map((s) => ({ value: s, label: STATUS[s].rotulo }))} />

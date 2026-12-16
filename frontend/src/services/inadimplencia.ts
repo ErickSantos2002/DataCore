@@ -12,7 +12,9 @@ const api = criarHttp(baseURL);
 
 export type CodigoDeStatus =
   | "sem_contato" | "em_contato" | "respondeu" | "promessa" | "quebrada"
-  | "negociacao" | "contestado" | "juridico" | "perda" | "pago";
+  | "negociacao" | "contestado" | "juridico" | "perda" | "pago"
+  /** Só em ciclo antigo: a cobrança da raiz que passou a ser por CNPJ. */
+  | "migrado";
 
 export type ChaveDeFaixa = "atraso" | "31_60" | "61_90" | "90_mais";
 
@@ -80,8 +82,6 @@ export interface FiltrosDeEmpresas extends FiltrosDoResumo {
   offset?: number;
 }
 
-export interface Filial { cnpj: string; nome: string; titulos: number; valor_vencido: number }
-
 export interface Ciclo {
   id: number;
   status: CodigoDeStatus;
@@ -92,6 +92,8 @@ export interface Ciclo {
   aberto_por: string;
   encerrado_em: string | null;
   ultimo_contato_em: string | null;
+  /** Ciclo da raiz do CNPJ, de antes da mudança para cobrança por CNPJ. */
+  do_grupo: boolean;
 }
 
 /** Anexo de um evento da cobrança (imagem ou PDF). O arquivo só sai por `baixarAnexo`, com o token. */
@@ -121,12 +123,18 @@ export interface Evento {
   anotacao: string | null;
   valor_inadimplente: number | null;
   anexos: AnexoDoEvento[];
+  /** Evento da raiz do CNPJ, de antes da mudança para cobrança por CNPJ. */
+  do_grupo: boolean;
 }
 
 export interface DetalheDaEmpresa {
   empresa: string;
   nome: string;
   documento: string | null;
+  /** Raiz de 8 dígitos; nulo para CPF e empresa sem documento. */
+  grupo: string | null;
+  /** Quantos CNPJs do mesmo grupo devem (>= 1). */
+  cnpjs_no_grupo: number;
   valor_devido: number;
   valor_inadimplente: number;
   maior_atraso: number;
@@ -135,7 +143,8 @@ export interface DetalheDaEmpresa {
   observacao: string | null;
   observacao_por: string | null;
   observacao_em: string | null;
-  filiais: Filial[];
+  /** A observação é a da raiz do grupo, herdada de antes da mudança para CNPJ. */
+  observacao_do_grupo: boolean;
   ciclo: Ciclo | null;
   ciclos_anteriores: Ciclo[];
   eventos: Evento[];
@@ -256,7 +265,6 @@ export interface FilaDoDia {
 export interface NovoEvento {
   ocorrido_em: string;
   canal?: string | null;
-  filial_cnpj?: string | null;
   status_novo?: CodigoDeStatus | null;
   promessa?: { data: string; valor?: number | null; condicoes?: string | null } | null;
   anotacao?: string | null;
