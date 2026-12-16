@@ -162,6 +162,66 @@ leitura). Não usa `bancos.consultar`, porque pandas não está na venv. Imprime
 grava nada. O resultado vai para esta spec, numa seção "Medição de <data>". O script sai do
 repositório junto com o `montarBalancete`, porque o porte é uma terceira cópia da regra velha.
 
+### 2.5 Medição de 16/12/2026
+
+O script `backend/scripts/comparar_balancete.py` rodou contra produção em modo leitura. Os valores estão em R$.
+
+**2026, saídas por mês:**
+
+| Mês | Tela (montarBalancete) | Rota (gold) | Diferença |
+|---|---:|---:|---:|
+| 01 | 1.215.482,44 | 1.205.951,48 | −9.530,96 |
+| 02 | 496.152,35 | 493.740,95 | −2.411,40 |
+| 03 | 692.601,34 | 696.509,99 | 3.908,65 |
+| 04 | 602.004,34 | 617.800,97 | 15.796,63 |
+| 05 | 536.596,93 | 524.846,09 | −11.750,84 |
+| 06 | 2.069.543,70 | 2.065.323,90 | −4.219,80 |
+| 07 | 622.873,33 | 640.284,86 | 17.411,53 |
+| 08 | 639.780,95 | 639.538,72 | −242,23 |
+| 09 | 639.673,80 | 631.059,11 | −8.614,69 |
+| 10 | 410.438,36 | 317.169,47 | −93.268,89 |
+| 11 | 229.552,66 | 229.552,66 | 0,00 |
+| 12 | 78.140,88 | 77.689,54 | −451,34 |
+| **Ano** | **8.232.841,08** | **8.139.467,74** | **−93.373,34** |
+
+**2026, causas.** Contas que mudam de lugar e tocam o ano:
+
+| Causa | Contas | Valor das contas | Efeito no ano |
+|---|---:|---:|---:|
+| exceção: desconsiderada | 1 | 60.000,00 | −60.000,00 (out) |
+| exceção: grupo/mês do seed (guia da folha: grupo 8 → 1, mês da apuração) | 10 | 304.565,82 | −33.373,34 |
+| regra: lote fora de dívida/imposto (grupo 6) | 4 | 7.659,62 | 0,00 (só muda o mês: jul +7.659,62, ago −2.030,47, set −5.177,81, dez −451,34) |
+| cancelada | 0 | 0,00 | 0,00 |
+| regra: chave do lote normalizada | 0 | 0,00 | 0,00 |
+| **SEM EXPLICAÇÃO** | **0** | 0,00 | 0,00 |
+
+A soma das causas reproduz a diferença em todo mês e em todo grupo × mês, com tolerância de
+1 centavo. Em grupo × mês, o grupo 1 sobe e o grupo 8 cai pela guia da folha, um mês depois
+(a de jan/2026 vai para dez/2025). O grupo `outros` cai R$ 60 mil em outubro, e o grupo 6 só
+troca de mês.
+
+**2026, conferências:**
+- (a) Rota × `dre_mensal` (soma das naturezas de saída): diferença zero nos 12 meses.
+- (b) Entradas × `/faturamento/mensal`: zero de jan a nov. **Dez/2026 difere**: R$ 22.180,00
+  em vendas (`dre_mensal` 270.868,07 contra 293.048,07) e R$ 595,00 em serviços (229.800,32
+  contra 230.395,32). A diferença em vendas é exatamente a soma das vendas de 15/12. A causa
+  é o build do dbt, que falha desde 15/12 20:15 UTC no teste `produto_vendido_sem_linha`. O
+  `fato_vendas` e o `fato_servicos` são reconstruídos, mas o `dre_mensal` fica parado no
+  último sucesso (15/12 17:46 UTC). É defasagem, não regra. O seed foi corrigido na main
+  (bea014e). **O script precisa rodar de novo depois do próximo build com sucesso e antes do
+  deploy do front, e tem de sair com código 0.**
+- (c) "Vencer depois": tela 3.378.120,06 e rota 3.378.120,06, diferença zero.
+
+**2025 e 2024**, só para informação. Nos dois anos as três conferências fecham, nenhuma conta
+fica sem explicação, e o script sai com 0:
+- 2025: tela 8.724.954,24, rota 8.738.156,16, diferença +13.201,92. São 9 contas da exceção
+  do seed (+19.959,12) e 8 do lote operacional (−6.757,20). O "vencer depois" é 0 nos dois
+  lados.
+- 2024: tela 5.919.893,31, rota 5.937.692,48, diferença +17.799,17. São 11 contas da exceção
+  do seed (+13.414,22) e 12 do lote operacional (+4.384,95). No "vencer depois", a tela tem
+  6.757,20 e a rota 0,00. A diferença vem do lote operacional, que a rota não trata como
+  parcelamento, e está explicada.
+
 ## 3. Lista "Recebido sem conta no Tiny"
 
 **Por quê.** `gold.banco_sem_tiny` já calcula, do lado receber, a entrada de cliente sem
