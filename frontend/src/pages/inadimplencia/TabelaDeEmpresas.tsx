@@ -8,7 +8,7 @@ import { ariaSort } from "../../lib/ariaSort";
 import { dataDeCalendario } from "../../lib/datas";
 import type { EmpresaDaLista } from "../../services/inadimplencia";
 import { ITENS_POR_PAGINA, formatarMoeda, type Ordenacao } from "../contas/contas";
-import { STATUS, haQuantosDias } from "./inadimplencia";
+import { STATUS, haQuantosDias, rotuloDoGrupo } from "./inadimplencia";
 
 const COLUNAS = [
   { campo: "nome", rotulo: "Empresa" },
@@ -134,6 +134,18 @@ export function TabelaDeEmpresas(props: TabelaDeEmpresasProps) {
                   </button>
                   {e.documento ? (
                     <p className="font-mono text-xs text-conteudo-muted">{e.documento}</p>
+                  ) : null}
+                  {e.grupo && rotuloDoGrupo(e.cnpjs_no_grupo) ? (
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onPesquisar(e.grupo!);
+                      }}
+                      className="block text-left text-xs text-action hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                      {rotuloDoGrupo(e.cnpjs_no_grupo)}
+                    </button>
                   ) : null}
                 </TableCell>
                 <TableCell className="font-mono">{e.titulos}</TableCell>

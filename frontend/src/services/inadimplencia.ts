@@ -39,7 +39,10 @@ export interface EmpresaDaLista {
   empresa: string;
   nome: string;
   documento: string | null;
-  filiais: number;
+  /** Raiz de 8 dígitos do CNPJ; nulo para CPF e para empresa sem documento. */
+  grupo: string | null;
+  /** Quantos CNPJs do mesmo grupo devem (>= 1). */
+  cnpjs_no_grupo: number;
   titulos: number;
   valor_devido: number;
   valor_inadimplente: number;
@@ -227,6 +230,8 @@ export interface ItemDaFila {
   empresa: string;
   nome: string;
   documento: string | null;
+  grupo: string | null;
+  cnpjs_no_grupo: number;
   motivo: MotivoDaFila;
   /** Frase pronta da API. */
   explicacao: string;

@@ -1,6 +1,7 @@
 import { Alert, Badge, Card } from "../../design-system/ui";
 import type { BadgeProps } from "../../design-system/ui/core/Badge";
 import type { FilaDoDia as Dados, MotivoDaFila } from "../../services/inadimplencia";
+import { rotuloDoGrupo } from "./inadimplencia";
 
 /*
  * Fila de cobrança do dia: quem cobrar hoje e por quê, no topo da aba Cobrança. Não segue
@@ -54,6 +55,7 @@ export function FilaDeCobranca({ dados, erro, onRegistrar }: {
                     <Badge variant={MOTIVOS[i.motivo].variante}>{MOTIVOS[i.motivo].rotulo}</Badge>
                     <span className="font-semibold text-conteudo-heading">{i.nome}</span>
                     {i.documento ? <span className="text-xs text-conteudo-muted">{i.documento}</span> : null}
+                    {rotuloDoGrupo(i.cnpjs_no_grupo) ? <span className="text-xs text-conteudo-muted">{rotuloDoGrupo(i.cnpjs_no_grupo)}</span> : null}
                   </span>
                   <span className="text-sm">{i.explicacao}</span>
                   <span className="flex flex-wrap gap-3 text-xs">

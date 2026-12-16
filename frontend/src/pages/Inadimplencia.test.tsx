@@ -64,14 +64,14 @@ const RESUMO: ResumoDeInadimplencia = {
 };
 
 function empresa(campos: Partial<EmpresaDaLista> & { empresa: string; nome: string }): EmpresaDaLista {
-  return { documento: "11.111.111/0001-11", filiais: 1, titulos: 1, valor_devido: 100,
+  return { documento: "11.111.111/0001-11", grupo: "11111111", cnpjs_no_grupo: 1, titulos: 1, valor_devido: 100,
            valor_inadimplente: 100, valor_possivel_pagamento: 0, maior_atraso: 40, status: "sem_contato", proxima_data: null,
            ultimo_contato: null, ...campos };
 }
 
 const EMPRESAS = [
   empresa({ empresa: "11111111", nome: "Alfa Ltda", valor_devido: 2000, maior_atraso: 95, status: "promessa", proxima_data: "2026-10-15", ultimo_contato: "2026-10-01T10:00:00Z" }),
-  empresa({ empresa: "22222222", nome: "Beta SA", documento: "22.222.222 · 3 filiais", filiais: 3, titulos: 5, valor_devido: 1500, maior_atraso: 45 }),
+  empresa({ empresa: "22222222", nome: "Beta SA", documento: "22.222.222/0001-22", grupo: "22222222", cnpjs_no_grupo: 3, titulos: 5, valor_devido: 1500, maior_atraso: 45 }),
 ];
 
 /** O último pedido de lista que o servidor falso recebeu (sem `.at`, a lib do projeto é anterior ao ES2022). */
@@ -108,7 +108,7 @@ function pago(c: Partial<TituloPagoNoBanco> & { id: number }): TituloPagoNoBanco
 const FILA_VAZIA: FilaDoDia = { dia: "2026-12-09", itens: [], total_candidatos: 0 };
 
 function naFila(c: Partial<ItemDaFila> & { empresa: string; nome: string }): ItemDaFila {
-  return { documento: "11.111.111/0001-11", motivo: "sem_contato", explicacao: "R$ 8.200 inadimplentes em 2 títulos",
+  return { documento: "11.111.111/0001-11", grupo: "11111111", cnpjs_no_grupo: 1, motivo: "sem_contato", explicacao: "R$ 8.200 inadimplentes em 2 títulos",
            valor_vencido: 8200, valor_inadimplente: 8200, titulos: 2, maior_atraso: 60, status: "sem_contato",
            promessa_data: null, ultimo_contato: null, fone: "(11) 0000-0000", email: "financeiro@exemplo.com", ...c };
 }
@@ -117,7 +117,7 @@ describe("Inadimplência — fila de cobrança do dia", () => {
   const FILA: FilaDoDia = { dia: "2026-12-09", total_candidatos: 148, itens: [
     naFila({ empresa: "11111111", nome: "Alfa Ltda", motivo: "promessa_quebrada",
              explicacao: "promessa para 05/12 venceu sem pagamento; R$ 2.000 vencidos em 1 título" }),
-    naFila({ empresa: "22222222", nome: "Beta SA", documento: "22.222.222 · 3 filiais", fone: null, email: null }),
+    naFila({ empresa: "22222222", nome: "Beta SA", documento: "22.222.222/0001-22", grupo: "22222222", cnpjs_no_grupo: 3, fone: null, email: null }),
   ] };
 
   it("é o primeiro bloco da aba: motivo, frase, contagem e contato clicável", async () => {
@@ -131,7 +131,10 @@ describe("Inadimplência — fila de cobrança do dia", () => {
     expect(within(fila).getByText(/promessa para 05\/12 venceu/)).toBeInTheDocument();
     expect(within(fila).getByRole("link", { name: "(11) 0000-0000" })).toHaveAttribute("href", "tel:1100000000");
     expect(within(fila).getByRole("link", { name: "financeiro@exemplo.com" })).toHaveAttribute("href", "mailto:financeiro@exemplo.com");
-    expect(within(fila).getByText("22.222.222 · 3 filiais")).toBeInTheDocument();
+    expect(within(fila).getByText("22.222.222/0001-22")).toBeInTheDocument();
+    // o grupo aparece como texto, sem link
+    expect(within(fila).getByText("grupo: 3 CNPJs devendo")).toBeInTheDocument();
+    expect(within(fila).queryByRole("button", { name: /grupo/ })).not.toBeInTheDocument();
   });
 
   it("registrar contato abre a empresa; gravar recarrega a fila", async () => {
@@ -240,7 +243,7 @@ describe("Inadimplência — aba Cobrança", () => {
     expect(within(linhas[0]).getByText("11.111.111/0001-11")).toBeInTheDocument();
     expect(within(linhas[0]).getByText("Promessa de pagamento")).toBeInTheDocument();
     expect(within(linhas[0]).getByText("15/10/2026")).toBeInTheDocument();
-    expect(within(linhas[1]).getByText("22.222.222 · 3 filiais")).toBeInTheDocument();
+    expect(within(linhas[1]).getByText("22.222.222/0001-22")).toBeInTheDocument();
     expect(within(linhas[1]).getByText("nunca")).toBeInTheDocument();
   });
 

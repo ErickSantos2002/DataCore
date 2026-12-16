@@ -126,11 +126,17 @@ export function rotuloDoTotal(f: { mes_inicio?: string; mes_fim?: string; outros
   return `Total — desde ${desde?.slice(0, 4) ?? "—"}`;
 }
 
+/** "grupo: 3 CNPJs devendo" — nulo quando o grupo tem um CNPJ só. */
+export function rotuloDoGrupo(cnpjsNoGrupo: number): string | null {
+  return cnpjsNoGrupo > 1 ? `grupo: ${cnpjsNoGrupo} CNPJs devendo` : null;
+}
+
 export function linhasDaPlanilhaDeEmpresas(empresas: EmpresaDaLista[]): Record<string, unknown>[] {
   return empresas.map((e) => ({
     Empresa: e.nome,
     "CNPJ/CPF": e.documento ?? "",
-    Filiais: e.filiais,
+    Grupo: e.grupo ?? "",
+    "CNPJs no grupo": e.cnpjs_no_grupo,
     Títulos: e.titulos,
     "Valor devido": e.valor_devido,
     "Valor inadimplente": e.valor_inadimplente,

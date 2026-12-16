@@ -46,7 +46,7 @@ describe("inadimplência — regra pura", () => {
   it("planilha: último contato pelo dia de quem olha, não pelo UTC", () => {
     const [linha] = linhasDaPlanilhaDeEmpresas([
       {
-        empresa: "11111111", nome: "Alfa", documento: null, filiais: 1, titulos: 1, valor_devido: 1,
+        empresa: "11111111", nome: "Alfa", documento: null, grupo: null, cnpjs_no_grupo: 1, titulos: 1, valor_devido: 1,
         valor_inadimplente: 1, valor_possivel_pagamento: 0, maior_atraso: 31, status: "promessa", proxima_data: null,
         ultimo_contato: "2026-10-02T01:30:00Z",
       },
@@ -59,13 +59,13 @@ describe("inadimplência — regra pura", () => {
   it("planilha: dinheiro como número, status pelo rótulo", () => {
     const [linha] = linhasDaPlanilhaDeEmpresas([
       {
-        empresa: "11111111", nome: "Alfa", documento: "11.111.111/0001-11", filiais: 1,
+        empresa: "11111111", nome: "Alfa", documento: "11.111.111/0001-11", grupo: "11111111", cnpjs_no_grupo: 1,
         titulos: 2, valor_devido: 300, valor_inadimplente: 200, valor_possivel_pagamento: 0, maior_atraso: 45,
         status: "promessa", proxima_data: "2026-10-15", ultimo_contato: null,
       },
     ]);
     expect(linha).toEqual({
-      Empresa: "Alfa", "CNPJ/CPF": "11.111.111/0001-11", Filiais: 1, Títulos: 2,
+      Empresa: "Alfa", "CNPJ/CPF": "11.111.111/0001-11", Grupo: "11111111", "CNPJs no grupo": 1, Títulos: 2,
       "Valor devido": 300, "Valor inadimplente": 200, "Maior atraso (dias)": 45,
       Status: "Promessa de pagamento", "Próxima data": "15/10/2026", "Último contato": "",
     });

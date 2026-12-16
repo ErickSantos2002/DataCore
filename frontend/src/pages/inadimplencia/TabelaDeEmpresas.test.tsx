@@ -5,15 +5,15 @@ import { TabelaDeEmpresas } from "./TabelaDeEmpresas";
 
 describe("TabelaDeEmpresas — abrir pelo teclado", () => {
   const empresa = {
-    empresa: "11111111", nome: "Alfa Ltda", documento: "11.111.111/0001-11", filiais: 1,
+    empresa: "11111111", nome: "Alfa Ltda", documento: "11.111.111/0001-11", grupo: "11111111", cnpjs_no_grupo: 1,
     titulos: 1, valor_devido: 100, valor_inadimplente: 100, maior_atraso: 40,
     status: "sem_contato" as const, proxima_data: null, ultimo_contato: null,
     valor_possivel_pagamento: 0,
   };
-  function montar(onAbrir = vi.fn(), empresas = [empresa]) {
+  function montar(onAbrir = vi.fn(), empresas = [empresa], onPesquisar = vi.fn()) {
     render(
       <TabelaDeEmpresas empresas={empresas} total={1} pagina={1} onPagina={vi.fn()} pesquisa=""
-        onPesquisar={vi.fn()} ordenacao={{ campo: "valor", direcao: "desc" }} onOrdenar={vi.fn()}
+        onPesquisar={onPesquisar} ordenacao={{ campo: "valor", direcao: "desc" }} onOrdenar={vi.fn()}
         onExportar={vi.fn()} onAbrir={onAbrir} hoje={new Date(2026, 9, 9)} />,
     );
     return onAbrir;
@@ -47,5 +47,20 @@ describe("TabelaDeEmpresas — abrir pelo teclado", () => {
   it("sem possível pagamento não mostra nada a mais", () => {
     montar();
     expect(screen.queryByText(/possível pagamento/)).not.toBeInTheDocument();
+  });
+
+  it("linha mostra o CNPJ e o grupo clicável", () => {
+    const onAbrir = vi.fn();
+    const onPesquisar = vi.fn();
+    montar(onAbrir, [{ ...empresa, grupo: "11222333", cnpjs_no_grupo: 3 }], onPesquisar);
+    expect(screen.getByText("11.111.111/0001-11")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "grupo: 3 CNPJs devendo" }));
+    expect(onPesquisar).toHaveBeenCalledWith("11222333");
+    expect(onAbrir).not.toHaveBeenCalled();
+  });
+
+  it("sem grupo quando é o único CNPJ", () => {
+    montar();
+    expect(screen.queryByText(/grupo:/)).not.toBeInTheDocument();
   });
 });
