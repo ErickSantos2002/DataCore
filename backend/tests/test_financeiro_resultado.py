@@ -126,6 +126,25 @@ def test_ajustes_outro_grupo_e_mes_da_apuracao(client, diretoria, gold, engine):
     assert (aj["desconsiderada"]["contas"], aj["desconsiderada"]["valor"]) == (0, 0)
 
 
+def test_ajustes_sao_exclusivos_por_prioridade(client, diretoria, gold, engine):
+    # muda de grupo e de mês: conta só em outro_grupo
+    _conta(engine, date(2026, 4, 15), date(2026, 6, 1), "5", 40, balancete="6")
+    # desconsiderada que também muda de mês (e de grupo): só em desconsiderada
+    _conta(engine, date(2026, 4, 15), date(2026, 6, 1), "5", 25, balancete="6", natureza="desconsiderada")
+    _conta(engine, date(2026, 4, 15), date(2026, 6, 1), "5", 7, natureza="desconsiderada")
+    j = get(client, diretoria)
+    aj = {a["tipo"]: a for a in j["ajustes"]}
+    assert (aj["desconsiderada"]["contas"], aj["desconsiderada"]["valor"]) == (2, 32)
+    assert (aj["outro_grupo"]["contas"], aj["outro_grupo"]["valor"]) == (1, 40)
+    assert (aj["mes_da_apuracao"]["contas"], aj["mes_da_apuracao"]["valor"]) == (0, 0)
+
+
+def test_parcelado_ignora_desconsiderada(client, diretoria, gold, engine):
+    _conta(engine, date(2026, 11, 5), date(2027, 2, 1), "3", 400, parcela=True)
+    _conta(engine, date(2026, 11, 5), date(2027, 2, 1), "3", 90, parcela=True, natureza="desconsiderada")
+    assert get(client, diretoria)["parcelado_para_depois"] == 400
+
+
 def test_ano_sem_nada_devolve_zerado(client, diretoria, gold):
     j = get(client, diretoria, ano=2022)
     assert j["vendas"] == [0] * 12 and j["saidas"] == []
@@ -190,7 +209,7 @@ def _folha(engine, emissao, excluida=False):
 
 
 def _dias_uteis(engine):
-    """Dez/2026: dia 25 (feriado) e fim de semana não valem; o 1º dia útil a partir do 24 é o 24."""
+    """Dez/2026: dia 25 (feriado) e fim de semana não valem; o dia de fechamento do fixture é 28/12."""
     with engine.begin() as c:
         c.execute(text("INSERT INTO gold.dim_tempo VALUES ('2026-12-24', false), ('2026-12-25', false),"
                        " ('2026-12-28', true), ('2026-12-29', true)"))
@@ -315,6 +334,10 @@ def test_margem_por_linha_soma_o_ano_e_servico_sem_margem(client, diretoria, gol
     _linha(engine, "2026-02-01", "produto", "aparelho", 400, cmv=100, com_custo=400, qtd=1, notas=1)
     _linha(engine, "2026-01-01", "produto", "consumivel", 200, cmv=50, com_custo=100, qtd=10, notas=2)
     _linha(engine, "2026-02-01", "servico", "calibracao", 800, qtd=5, notas=4)
+    _mes(engine, 2026, 1)
+    _mes(engine, 2026, 2)
+    _mes(engine, 2026, 3, mes_lancado=False)
+    _linha(engine, "2026-03-01", "produto", "aparelho", 77777)  # mês que o DRE não lançou
     _linha(engine, "2027-01-01", "produto", "aparelho", 99999)  # depois de hoje
     _linha(engine, "2025-12-01", "produto", "aparelho", 99999)  # outro ano
     j = get_res(client, diretoria)

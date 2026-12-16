@@ -484,7 +484,7 @@ models:
         description: >
           O mês em que a conta entra no `dre_mensal`: o da EMISSÃO, exceto parcela de
           parcelamento (`parcela_de_parcelamento`), que vai para o do VENCIMENTO. Regra e
-          porquê no cabeçalho do modelo. O Balancete continua por `data_emissao`.
+          porquê no cabeçalho do modelo. O Balancete da tela lê o gold por `mes_dre`/`grupo_dre`; a `data_emissao` fica só como âncora de reconciliação.
         data_tests:
           - not_null
           - relationships:
@@ -542,8 +542,8 @@ models:
 
   - name: dre_mensal
     description: >
-      O resultado do mês, uma linha por mês do DRE: o de EMISSÃO (a régua do Balancete da
-      tela), exceto parcela de parcelamento de dívida e imposto, que entra no mês do
+      O resultado do mês, uma linha por mês do DRE: o de EMISSÃO (a mesma régua do Balancete,
+      que lê o gold por `mes_dre`/`grupo_dre`), exceto parcela de parcelamento de dívida e imposto, que entra no mês do
       VENCIMENTO (`fato_contas_pagar.mes_dre`).
       Receita = `fato_vendas` + `fato_servicos`, as réguas do painel. `balancete_*` existem
       para conferência e reproduzem a tela como ela é. ⚠️ `tem_fatura_cartao = false` =

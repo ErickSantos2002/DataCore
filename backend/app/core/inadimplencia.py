@@ -438,7 +438,7 @@ class PaginaDeEmpresas(BaseModel):
 # vencido coberto por possível pagamento vai para o fim em qualquer ordem (pedido do
 # Nicholson, spec 2026-12-10-possivel-pagamento-em-cor-design.md); no valor, vale o que
 # sobra a cobrar.
-COBERTA = "valor_possivel >= valor_vencido"
+COBERTA = "valor_possivel > 0 AND valor_possivel >= valor_vencido"
 COBERTA_NO_FIM = f"({COBERTA}), "
 ORDENACOES_DE_EMPRESAS = {k: COBERTA_NO_FIM + v for k, v in {
     "valor": "valor_vencido - valor_possivel {d}, empresa",

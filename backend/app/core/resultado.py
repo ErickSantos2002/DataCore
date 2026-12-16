@@ -60,7 +60,7 @@ GROUP BY 1, 2
 
 SQL_PARCELADO = text("""
 SELECT coalesce(sum(valor), 0) FROM gold.fato_contas_pagar
-WHERE parcela_de_parcelamento AND NOT cancelada
+WHERE parcela_de_parcelamento AND NOT cancelada AND natureza <> 'desconsiderada'
   AND extract(year FROM data_emissao) = :ano AND extract(year FROM mes_dre) > :ano
 """)
 
@@ -68,11 +68,15 @@ SQL_AJUSTES = text("""
 SELECT
   count(*) FILTER (WHERE natureza = 'desconsiderada')                         AS d_contas,
   coalesce(sum(valor) FILTER (WHERE natureza = 'desconsiderada'), 0)          AS d_valor,
-  count(*) FILTER (WHERE grupo_dre <> grupo_balancete)                        AS g_contas,
-  coalesce(sum(valor) FILTER (WHERE grupo_dre <> grupo_balancete), 0)         AS g_valor,
-  count(*) FILTER (WHERE NOT parcela_de_parcelamento
+  count(*) FILTER (WHERE natureza <> 'desconsiderada'
+                   AND grupo_dre <> grupo_balancete)                          AS g_contas,
+  coalesce(sum(valor) FILTER (WHERE natureza <> 'desconsiderada'
+                   AND grupo_dre <> grupo_balancete), 0)                      AS g_valor,
+  count(*) FILTER (WHERE natureza <> 'desconsiderada' AND grupo_dre = grupo_balancete
+                   AND NOT parcela_de_parcelamento
                    AND mes_dre <> date_trunc('month', data_emissao))          AS m_contas,
-  coalesce(sum(valor) FILTER (WHERE NOT parcela_de_parcelamento
+  coalesce(sum(valor) FILTER (WHERE natureza <> 'desconsiderada' AND grupo_dre = grupo_balancete
+                   AND NOT parcela_de_parcelamento
                    AND mes_dre <> date_trunc('month', data_emissao)), 0)      AS m_valor
 FROM gold.fato_contas_pagar
 WHERE NOT cancelada AND extract(year FROM mes_dre) = :ano
@@ -208,7 +212,7 @@ class Resultado(BaseModel):
     dbt_em: Optional[datetime] = None
 
 
-SQL_DRE = text("SELECT make_date(ano, mes_numero, 1) AS mes, * FROM gold.dre_mensal WHERE ano = :ano")
+SQL_DRE = text("SELECT * FROM gold.dre_mensal WHERE ano = :ano")
 
 SQL_FECHAMENTO = text("SELECT min(data) FROM gold.dim_tempo WHERE dia_util AND data >= :de")
 
@@ -221,8 +225,10 @@ SELECT EXISTS (SELECT 1 FROM tiny.contas_pagar
 SQL_MARGEM = text("""
 SELECT tipo, linha, sum(receita) AS receita, sum(cmv) AS cmv, sum(receita_com_custo) AS receita_com_custo,
        sum(quantidade) AS quantidade, sum(notas) AS notas
-FROM gold.margem_por_linha_mensal
-WHERE extract(year FROM mes) = :ano AND mes <= :m
+FROM gold.margem_por_linha_mensal g
+WHERE extract(year FROM g.mes) = :ano AND g.mes <= :m
+  AND EXISTS (SELECT 1 FROM gold.dre_mensal d
+              WHERE d.ano = :ano AND d.mes_numero = extract(month FROM g.mes)::int AND d.mes_lancado)
 GROUP BY tipo, linha
 ORDER BY sum(receita) DESC, tipo, linha
 """)

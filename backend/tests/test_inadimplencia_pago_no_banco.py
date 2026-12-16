@@ -482,6 +482,17 @@ def test_possivel_no_fim_ignora_cobertura_parcial(db, contas, engine):
     assert _na_pagina(db).possivel_no_fim == 0
 
 
+def test_coberta_exige_possivel_positivo(db):
+    # A lista nunca traz empresa com vencido 0 (HAVING), mas o predicado não pode contá-la como coberta.
+    from app.core.inadimplencia import COBERTA
+
+    linhas = db.execute(text(
+        f"SELECT valor_vencido, valor_possivel, ({COBERTA}) AS coberta FROM"
+        " (VALUES (0, 0), (100, 0), (100, 60), (100, 100)) AS v(valor_vencido, valor_possivel)"
+        " ORDER BY valor_vencido, valor_possivel")).all()
+    assert [r.coberta for r in linhas] == [False, False, False, True]
+
+
 def test_possivel_no_fim_segue_a_busca(db, contas, engine):
     _tres_empresas(contas, engine)
     assert _na_pagina(db, busca="Aaa").possivel_no_fim == 1

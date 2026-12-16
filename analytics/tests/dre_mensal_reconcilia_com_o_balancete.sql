@@ -1,8 +1,9 @@
 {#
   A âncora do DRE: a despesa de cada mês, POR GRUPO, bate com a régua por emissão do Tiny (desde 16/12/2026 a tela lê `/financeiro/balancete`, por `mes_dre`/`grupo_dre`; as colunas `balancete_*` e este teste são a régua por emissão do Tiny, âncora do fato).
 
-  O Balancete (Gerenciamento Financeiro → Balancete, `montarBalancete` no frontend) é a
-  autoridade de custo. A régua dele é refeita aqui direto da BRONZE, sem passar pela
+  O Balancete (Gerenciamento Financeiro → Balancete) lê o gold por `mes_dre`/`grupo_dre`
+  (`/financeiro/balancete`) e é a autoridade de custo; a régua por emissão do Tiny, que o
+  antecedia, é refeita aqui direto da BRONZE, sem passar pela
   silver: `excluida_na_origem_em IS NULL`, mês pela `data_emissao`, sem filtro de
   situação, grupo = o número que abre a categoria (ou "outros"). Se a silver mudar de
   régua, este teste acusa — conferir o modelo contra ele mesmo não acusaria nada.

@@ -109,7 +109,7 @@ app.include_router(endpoints.financeiro_bancos, dependencies=PROTEGIDO)
 app.include_router(endpoints.financeiro_conciliacao, dependencies=PROTEGIDO)
 app.include_router(endpoints.financeiro_caixa, dependencies=PROTEGIDO)  # caixa projetado e alertas (diretoria)
 app.include_router(endpoints.financeiro_custos, dependencies=PROTEGIDO)  # custos, cartões, dívida e investimentos (diretoria)
-app.include_router(endpoints.financeiro_resultado, dependencies=PROTEGIDO)  # Balancete lido do gold (diretoria)
+app.include_router(endpoints.financeiro_resultado, dependencies=PROTEGIDO)  # Balancete e Resultado (DRE e margem) lidos do gold (diretoria)
 # O que o Guardi alcança com o login da pessoa (tela "Capacidade" do HS.OS).
 app.include_router(endpoints.agente, dependencies=PROTEGIDO)
 # Calculadora de Comissão: as somas do mês que a tela preenche sozinha.
