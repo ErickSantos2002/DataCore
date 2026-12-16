@@ -34,6 +34,8 @@ export interface TabelaDeEmpresasProps {
   hoje: Date;
   /** Há busca em curso: a lista anterior fica na tela e o vazio não aparece. */
   carregando?: boolean;
+  /** Empresas da lista toda (todas as páginas) já no fim por possível pagamento. */
+  possivelNoFim?: number;
 }
 
 /**
@@ -56,7 +58,7 @@ function SeloDeAtraso({ dias }: { dias: number }) {
  * Não guarda estado — a aba é dona do filtro, da ordenação e da página.
  */
 export function TabelaDeEmpresas(props: TabelaDeEmpresasProps) {
-  const { empresas, total, pagina, onPagina, pesquisa, onPesquisar, ordenacao, onOrdenar, onExportar, onAbrir, hoje, carregando = false } = props;
+  const { empresas, total, pagina, onPagina, pesquisa, onPesquisar, ordenacao, onOrdenar, onExportar, onAbrir, hoje, carregando = false, possivelNoFim = 0 } = props;
   const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
   return (
     <Card padding="none">
@@ -81,6 +83,14 @@ export function TabelaDeEmpresas(props: TabelaDeEmpresasProps) {
           </Button>
         </div>
       </div>
+
+      {possivelNoFim > 0 ? (
+        <p role="status" className={`${COR_DO_POSSIVEL_PAGAMENTO} px-4 py-2 text-sm`}>
+          {possivelNoFim === 1
+            ? "1 empresa com possível pagamento no banco, no fim da lista."
+            : `${possivelNoFim} empresas com possível pagamento no banco, no fim da lista.`}
+        </p>
+      ) : null}
 
       <Table>
         <TableHead>

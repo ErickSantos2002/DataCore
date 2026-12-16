@@ -62,7 +62,8 @@ export function criarServidorDeInadimplencia() {
       if (f.status?.length) lista = lista.filter((e) => e.status && f.status!.includes(e.status));
       const offset = f.offset ?? 0;
       return { itens: lista.slice(offset, offset + (f.limite ?? 15)), total: lista.length,
-               limite: f.limite ?? 15, offset };
+               limite: f.limite ?? 15, offset,
+               possivel_no_fim: lista.filter((e) => e.valor_possivel_pagamento >= e.valor_devido).length };
     }),
     fetchDetalhe: (e: string) => responder(() => estado.detalhes[e]),
     fetchTitulos: (e: string) => responder(() => estado.titulos[e] ?? []),

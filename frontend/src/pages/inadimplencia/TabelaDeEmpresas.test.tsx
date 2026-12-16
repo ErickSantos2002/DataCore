@@ -64,3 +64,29 @@ describe("TabelaDeEmpresas — abrir pelo teclado", () => {
     expect(screen.queryByText(/grupo:/)).not.toBeInTheDocument();
   });
 });
+
+describe("TabelaDeEmpresas — aviso do possível pagamento", () => {
+  function montar(possivelNoFim?: number) {
+    render(
+      <TabelaDeEmpresas empresas={[]} total={0} pagina={1} onPagina={vi.fn()} pesquisa=""
+        onPesquisar={vi.fn()} ordenacao={{ campo: "valor", direcao: "desc" }} onOrdenar={vi.fn()}
+        onExportar={vi.fn()} onAbrir={vi.fn()} hoje={new Date(2026, 9, 9)} possivelNoFim={possivelNoFim} />,
+    );
+  }
+
+  it("no plural, com a cor do possível pagamento", () => {
+    montar(5);
+    const aviso = screen.getByText("5 empresas com possível pagamento no banco, no fim da lista.");
+    expect(aviso).toHaveClass("bg-tint-success");
+  });
+
+  it("no singular", () => {
+    montar(1);
+    expect(screen.getByText("1 empresa com possível pagamento no banco, no fim da lista.")).toBeInTheDocument();
+  });
+
+  it.each([undefined, 0])("sem aviso quando vale %s", (n) => {
+    montar(n);
+    expect(screen.queryByText(/no fim da lista/)).toBeNull();
+  });
+});

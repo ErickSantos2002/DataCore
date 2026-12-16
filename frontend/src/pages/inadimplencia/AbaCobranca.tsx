@@ -158,6 +158,7 @@ export function AbaCobranca() {
         onAbrir={setAberta}
         hoje={hoje}
         carregando={lista.carregando}
+        possivelNoFim={lista.dado?.possivel_no_fim ?? 0}
       />
 
       <ModalDaEmpresa empresa={aberta} onFechar={() => setAberta(null)} onGravou={() => { resumo.recarregar(); lista.recarregar(); fila.recarregar(); }} />

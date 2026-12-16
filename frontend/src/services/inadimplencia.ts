@@ -56,7 +56,9 @@ export interface EmpresaDaLista {
   ultimo_contato: string | null;
 }
 
-export interface PaginaDeEmpresas { itens: EmpresaDaLista[]; total: number; limite: number; offset: number }
+export interface PaginaDeEmpresas { itens: EmpresaDaLista[]; total: number; limite: number; offset: number;
+  /** Empresas da lista filtrada com o vencido todo coberto por possível pagamento. */
+  possivel_no_fim?: number }
 
 /** Qual data o período recorta: vencimento e emissão cortam títulos; promessa e contato, empresas. */
 export type TipoDeData = "vencimento" | "emissao" | "promessa" | "contato";
