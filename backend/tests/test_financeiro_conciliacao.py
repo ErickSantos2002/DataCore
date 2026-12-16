@@ -222,6 +222,19 @@ def test_sem_titulo_le_o_gold(client, diretoria, base, titulos, gold):  # noqa: 
     assert r["saida_sem_titulo"] == {"quantidade": 1, "valor": 80}
 
 
+def test_sem_titulo_forte_da_rodada_nao_lista(client, diretoria, base, titulos, gold):  # noqa: F811
+    """Gold atrasado em relação à rodada: movimento já casado forte não é sem título."""
+    casado = base.lanc(date(2026, 12, 1), 1500)
+    titulos.receber(1500, date(2026, 12, 1))
+    solto = base.lanc(date(2026, 12, 3), 250, doc="44444444000144")
+    rodar()
+    gold.sem_tiny(casado)
+    gold.sem_tiny(solto)
+    assert _ids_mov(pend(client, diretoria, "entrada_sem_titulo")) == [solto]
+    r = resumo(client, diretoria)["pendencias"]
+    assert r["entrada_sem_titulo"] == {"quantidade": 1, "valor": 250}
+
+
 def test_sem_titulo_fora_do_universo_some(client, diretoria, base, titulos, gold):  # noqa: F811
     s = base.lanc(date(2026, 12, 4), -80, doc="55555555000155")
     rodar()
@@ -523,11 +536,15 @@ def test_fora_da_diretoria_ve_o_resumo_cortado(client, criar_usuario, login, dir
     assert cortado["pendencias"]["recebido_aberto"]["quantidade"] == 1
 
 
-def test_resumo_cortado_sem_rodada(client, financeiro, migration_019, titulos):  # noqa: F811
+def test_resumo_cortado_sem_rodada(client, financeiro, migration_019, titulos, engine):  # noqa: F811
+    with engine.begin() as c:  # sem extrato de testes anteriores: nenhum banco
+        c.execute(text("TRUNCATE operacao.pluggy_transacoes, operacao.pluggy_contas,"
+                       " operacao.pluggy_itens CASCADE"))
     r = resumo(client, financeiro)
     assert r["rodada"] is None
     assert set(r["pendencias"]) == {*TIPOS_FINANCEIRO, "faturado_nao_recebido_vencido",
                                     "nfse_sem_rps"}
+    assert r["bancos"] == []
 
 
 def test_financeiro_lista_os_tipos_operacionais(client, financeiro, base, titulos):  # noqa: F811

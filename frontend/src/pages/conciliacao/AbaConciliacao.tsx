@@ -557,10 +557,13 @@ const AbaConciliacao: React.FC<{ diretoria: boolean }> = ({ diretoria }) => {
           </form>
         </div>
 
-        {tipo === "saida_sem_titulo" && naListaDoFinanceiro ? (
+        {tipo === "saida_sem_titulo" &&
+        naListaDoFinanceiro &&
+        naListaDoFinanceiro.quantidade > 0 ? (
           <p className="text-sm text-conteudo-muted">
-            {naListaDoFinanceiro.quantidade} delas estão na lista Lançar no Tiny
-            do Financeiro
+            {naListaDoFinanceiro.quantidade === 1
+              ? "Do total, 1 está na lista Lançar no Tiny do Financeiro."
+              : `Do total, ${naListaDoFinanceiro.quantidade} estão na lista Lançar no Tiny do Financeiro.`}
           </p>
         ) : null}
 

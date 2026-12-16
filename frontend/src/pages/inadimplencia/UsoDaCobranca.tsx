@@ -53,7 +53,7 @@ export function UsoDaCobranca({ ativo }: { ativo: boolean }) {
                     <CartesianGrid vertical={false} strokeDasharray="3 3" stroke={chartTheme.grid.stroke} />
                     <XAxis dataKey="rotulo" tick={{ fill: chartTheme.axis.stroke, fontSize: 12 }} axisLine={{ stroke: chartTheme.grid.stroke }} />
                     <YAxis allowDecimals={false} tick={{ fill: chartTheme.axis.stroke, fontSize: 12 }} axisLine={{ stroke: chartTheme.grid.stroke }} />
-                    <Tooltip contentStyle={chartTheme.tooltip} itemStyle={chartTheme.tooltipItem}
+                    <Tooltip separator="" contentStyle={chartTheme.tooltip} itemStyle={chartTheme.tooltipItem}
                       formatter={(_v, _n, p: { payload?: (typeof dados)[number] }) => [
                         p.payload ? `${p.payload.contatos} contatos · ${p.payload.empresas_contatadas} empresas · ${p.payload.promessas} promessas` : "", ""]} />
                     <Bar dataKey="contatos" radius={[3, 3, 0, 0]}>

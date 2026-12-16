@@ -148,7 +148,12 @@ def _sem_titulo_do_gold(lado: str, tabela: str) -> str:
           FROM {GOLD_SEM_TINY} b
           JOIN mov ON mov.transacao_id = b.transacao_id
           LEFT JOIN tiny.{tabela} tp ON tp.id = b.casamento_provavel_titulo_id
-         WHERE b.lado = '{lado}'"""
+         WHERE b.lado = '{lado}'
+           -- O gold é montado depois da rodada: se ela já casou o movimento com força
+           -- 'forte' e o gold ainda não viu, ele não pode aparecer como sem título (a
+           -- própria página se contradiria: casado numa lista, sem título na outra).
+           AND NOT EXISTS (SELECT 1 FROM cas
+                            WHERE cas.transacao_id = b.transacao_id AND cas.forca = 'forte')"""
 
 
 # Gold ausente: o Postgres recusa a consulta que cita tabela inexistente já no parse, então

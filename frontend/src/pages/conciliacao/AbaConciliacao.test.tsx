@@ -199,21 +199,34 @@ describe("AbaConciliacao — régua e palpite do sem título", () => {
     expect(regua).not.toHaveTextContent("dbt");
   });
 
-  it("a lista de saídas diz quantas estão na lista do Financeiro", async () => {
+  it.each([
+    [3, "Do total, 3 estão na lista Lançar no Tiny do Financeiro."],
+    [1, "Do total, 1 está na lista Lançar no Tiny do Financeiro."],
+  ])("a lista de saídas diz quantas estão na lista do Financeiro (%i)", async (n, texto) => {
     fetchResumoConciliacao.mockResolvedValue({
       ...RESUMO,
       pendencias: {
         ...RESUMO.pendencias,
-        saida_sem_titulo_na_lista_do_financeiro: par(3, 900),
+        saida_sem_titulo_na_lista_do_financeiro: par(n, 900),
       },
     });
     fetchPendencias.mockResolvedValue(pendenciaSemTitulo(PALPITE));
     await abrirSaidaSemTitulo();
-    expect(
-      await screen.findByText(
-        "3 delas estão na lista Lançar no Tiny do Financeiro",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(texto)).toBeInTheDocument();
+  });
+
+  it("sem nenhuma na lista do Financeiro, a linha some", async () => {
+    fetchResumoConciliacao.mockResolvedValue({
+      ...RESUMO,
+      pendencias: {
+        ...RESUMO.pendencias,
+        saida_sem_titulo_na_lista_do_financeiro: par(0, 0),
+      },
+    });
+    fetchPendencias.mockResolvedValue(pendenciaSemTitulo(PALPITE));
+    await abrirSaidaSemTitulo();
+    await screen.findByText(/Fornecedor/);
+    expect(screen.queryByText(/Do total/)).not.toBeInTheDocument();
   });
 
   it("a linha mostra o palpite", async () => {
