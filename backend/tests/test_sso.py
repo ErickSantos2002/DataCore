@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 from app.core import microsoft, sso_tickets
 from app.core.config import settings
@@ -172,15 +173,31 @@ def test_email_sem_usuario_loga_como_warning(client, sso, caplog):
     )
 
 
-def test_falha_ao_gravar_o_ticket_volta_ao_login_sem_500(client, sso, criar_usuario, monkeypatch):
+def test_falha_ao_gravar_o_ticket_volta_ao_login_sem_500(
+        client, sso, criar_usuario, monkeypatch, caplog):
     # Ex.: API no ar antes da migration 0002.
     criar_usuario("maria", email="maria@healthsafetytech.com")
 
     def quebrar(db, usuario_id):
         raise OperationalError("INSERT", {}, Exception("relation does not exist"))
 
+    # Sem o rollback a sessão fica em transação abortada e o próximo pedido nela falha.
+    rollbacks = []
+    original = Session.rollback
+
+    def contar(self):
+        rollbacks.append(self)
+        return original(self)
+
     monkeypatch.setattr(sso_tickets, "emitir", quebrar)
-    assert _erro(_callback(client)) == "falha_microsoft"
+    monkeypatch.setattr(Session, "rollback", contar)
+    with caplog.at_level(logging.ERROR):
+        assert _erro(_callback(client)) == "falha_microsoft"
+    assert rollbacks
+    erros = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert any("OperationalError" in r.getMessage() for r in erros)
+    # O log diz o tipo do erro, não a mensagem do banco (que pode trazer SQL e parâmetros).
+    assert not any("relation does not exist" in r.getMessage() for r in erros)
 
 
 def test_callback_com_sso_desligado(client, monkeypatch):
