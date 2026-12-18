@@ -7,9 +7,8 @@ import { textoDoTooltip } from "./inadimplencia/AbaIndicadores";
 import { ToastProvider } from "../components/ToastProvider";
 import { AuthContext } from "../context/AuthContext";
 import { diaLocal } from "../lib/datas";
-import type { DetalheDaEmpresa, EmpresaDaLista, FilaDoDia, Indicadores, ItemDaFila, PagosNoBanco, ResumoDeInadimplencia, TituloPagoNoBanco } from "../services/inadimplencia";
+import type { DetalheDaEmpresa, EmpresaDaLista, FilaDoDia, Indicadores, ItemDaFila, PagosNoBanco, ResumoDeInadimplencia, TituloDaCobranca, TituloPagoNoBanco } from "../services/inadimplencia";
 import { STATUS } from "./inadimplencia/inadimplencia";
-import type { ContaDaTela } from "../services/notasapi";
 
 const falso = vi.hoisted(() => ({ atual: null as null | ReturnType<typeof import("./inadimplencia/servidorFalso").criarServidorDeInadimplencia> }));
 
@@ -417,8 +416,10 @@ describe("Inadimplência — filtros da aba Cobrança", () => {
       empresa({ empresa: String(10000000 + i), nome: `Empresa ${i}` }));
     await montar();
     const controles: [string, string][] = [
-      ["Filtrar data por", "emissao"], ["Período Rápido", "mesAtual"], ["Data Início", "2026-01-01"],
-      ["Data Fim", "2026-12-31"], ["Faixa de atraso", "31_60"], ["Sem contato há mais de", "15"],
+      // Datas que nunca são início nem fim de mês: o "mês atual" escolhido logo antes
+      // não pode coincidir com elas, senão o campo não muda e o teste depende do dia.
+      ["Filtrar data por", "emissao"], ["Período Rápido", "mesAtual"], ["Data Início", "2026-01-02"],
+      ["Data Fim", "2026-06-15"], ["Faixa de atraso", "31_60"], ["Sem contato há mais de", "15"],
     ];
     for (const [rotulo, valor] of controles) {
       fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
@@ -481,7 +482,7 @@ const DETALHE: DetalheDaEmpresa = {
   ],
 };
 
-function titulo(c: Partial<ContaDaTela> & { id: number }): ContaDaTela {
+function titulo(c: Partial<TituloDaCobranca> & { id: number }): TituloDaCobranca {
   return { id_tiny: c.id, emissao: "2026-06-01", vencimento: "2026-07-01", situacao: "aberto",
            categoria: "Serviços", cliente_nome: "Alfa Ltda - A", cliente_cpf_cnpj: "11.111.111/0001-11",
            cliente_cidade: null, cliente_uf: null, nro_documento: null, historico: null, liquidacao: null,

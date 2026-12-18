@@ -51,7 +51,7 @@ describe("Radio — a pintura de marcado", () => {
       />,
     );
     const input = container.querySelector("input")!;
-    const comPeer = [...container.querySelectorAll("[class]")].filter((el) =>
+    const comPeer = Array.from(container.querySelectorAll("[class]")).filter((el) =>
       /(^|\s)peer-[a-z-]+:/.test(el.getAttribute("class") ?? ""),
     );
 

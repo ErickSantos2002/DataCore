@@ -47,9 +47,18 @@ const OpenFinance: React.FC = () => {
     }
   }, []);
 
+  // Primeira leitura com a promessa no próprio efeito: chamar `carregarItens` daqui
+  // é setState síncrono no efeito (react-hooks/set-state-in-effect, render em cascata).
   useEffect(() => {
-    void carregarItens();
-  }, [carregarItens]);
+    let vivo = true;
+    fetchItens().then(
+      (lista) => vivo && setItens(lista),
+      () => vivo && setErroLista("Não deu para ler as conexões gravadas."),
+    );
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   async function carregarContas(itemId: string) {
     setCarregando(true);
