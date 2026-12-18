@@ -287,6 +287,13 @@ describe("Inadimplência — aba Cobrança", () => {
     expect(screen.queryByText("Nenhuma empresa encontrada.")).toBeNull();
   });
 
+  it("card de status clicável mostra o anel de foco do teclado", async () => {
+    await montar();
+    for (const rotulo of ["Sem contato", "Promessas nos próximos 7 dias", "Promessas quebradas", "Em negociação"]) {
+      expect(screen.getByRole("button", { name: `Filtrar: ${rotulo}` }).className).toContain("focus-visible:ring-2");
+    }
+  });
+
   it("card de status liga também as empresas só em atraso", async () => {
     await montar();
     fireEvent.click(screen.getByRole("button", { name: "Filtrar: Sem contato" }));

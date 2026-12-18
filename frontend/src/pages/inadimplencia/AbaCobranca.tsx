@@ -121,7 +121,8 @@ export function AbaCobranca() {
               ["Promessas quebradas", r.promessas_quebradas, "quebrada"],
               ["Em negociação", r.em_negociacao, "negociacao"],
             ] as const).map(([rotulo, n, s]) => (
-              <button key={s} type="button" className="text-left" onClick={() => escolherCard(s)} aria-label={`Filtrar: ${rotulo}`}>
+              // o card clicável é botão (teclado e leitor de tela); sem o anel, o foco não aparecia
+              <button key={s} type="button" className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" onClick={() => escolherCard(s)} aria-label={`Filtrar: ${rotulo}`}>
                 <KpiCard label={rotulo} value={n} tone={s === "quebrada" && n > 0 ? "perigo" : "neutro"} />
               </button>
             ))}
