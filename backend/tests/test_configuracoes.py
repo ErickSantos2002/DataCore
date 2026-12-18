@@ -113,11 +113,26 @@ def test_meta_aceita_os_tres_formatos_e_grava_ponto_decimal(entrada):
     assert normalizar("META", entrada, HOJE) == "12666666.72"
 
 
+def test_meta_aceita_espaco_de_milhar():
+    assert normalizar("META", "R$ 12 666 666,72", HOJE) == "12666666.72"
+
+
+def test_meta_recusa_valor_absurdo_sem_500():
+    # Decimal com mais de 28 dígitos estoura o quantize (InvalidOperation → 500).
+    with pytest.raises(ValorInvalido, match="META"):
+        normalizar("META", "9" * 40, HOJE)
+
+
 def test_meta_inteira_ganha_duas_casas():
     assert normalizar("META", "12000000", HOJE) == "12000000.00"
 
 
-@pytest.mark.parametrize("entrada", ["", "abc", "0", "-5", "0,00"])
+@pytest.mark.parametrize("entrada", [
+    "", "abc", "0", "-5", "0,00",
+    "0,001",          # passava (> 0) e gravava 0.00
+    "1e30", "1E5",    # notação científica: 1e30 dava 500 no quantize
+    "NaN", "Infinity", "12abc", "12.666.666,72,5",
+])
 def test_meta_recusa_vazio_texto_zero_e_negativo(entrada):
     with pytest.raises(ValorInvalido, match="META"):
         normalizar("META", entrada, HOJE)

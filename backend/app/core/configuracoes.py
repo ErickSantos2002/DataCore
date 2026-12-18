@@ -10,11 +10,15 @@ prévia de degraus na página e o valor gravado têm que concordar.
 """
 import re
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 
 class ValorInvalido(ValueError):
     """Valor recusado; a mensagem vai para a tela como veio."""
+
+
+_NUMERO = re.compile(r"^\d{1,15}(\.\d+)?$")
+_MENSAGEM_META = "A META precisa ser um valor em reais maior que zero."
 
 
 def _meta(valor: str, hoje: date) -> str:
@@ -23,13 +27,15 @@ def _meta(valor: str, hoje: date) -> str:
         s = s.replace(".", "").replace(",", ".")
     elif s.count(".") > 1:
         s = s.replace(".", "")
-    try:
-        numero = Decimal(s)
-    except InvalidOperation:
-        numero = Decimal(0)
-    if not numero.is_finite() or numero <= 0:
-        raise ValorInvalido("A META precisa ser um valor em reais maior que zero.")
-    return str(numero.quantize(Decimal("0.01")))
+    # Só algarismos e um ponto decimal. O `Decimal` aceitava "1e30" (o quantize estourava
+    # em 500), "1E5" e "NaN"; até 15 dígitos inteiros, longe do limite de 28 do quantize.
+    if not _NUMERO.match(s):
+        raise ValorInvalido(_MENSAGEM_META)
+    # Arredonda antes de checar: "0,001" passava no "> 0" e gravava 0.00.
+    numero = Decimal(s).quantize(Decimal("0.01"))
+    if numero <= 0:
+        raise ValorInvalido(_MENSAGEM_META)
+    return str(numero)
 
 
 _TRIMESTRE = re.compile(r"^(\d{4})-T([1-4])$", re.IGNORECASE)
