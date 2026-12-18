@@ -231,3 +231,15 @@ def test_rota_prioridade_invalida_422(client, pessoas, mov):
     assert client.get(URL, headers=h, params={"prioridade": "urgente"}).status_code == 422
     r = client.get(URL, headers=h, params={"prioridade": ["baixa"], "semana": "2026-11-26"})
     assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("sql, com_a_lista", [
+    ("b.natureza IN :naturezas_lista", True),
+    ("x::naturezas_lista", False),           # cast, não parâmetro
+    ("x IN :naturezas_lista_x", False),      # outro nome que começa igual
+    ("x = :outra", False),
+])
+def test_texto_com_a_lista_so_declara_o_parametro_quando_ele_esta_no_sql(sql, com_a_lista):
+    from app.core.lancar_no_tiny import texto_com_a_lista
+    declarados = {k: v.expanding for k, v in texto_com_a_lista(sql)._bindparams.items()}
+    assert declarados.get("naturezas_lista", False) is com_a_lista

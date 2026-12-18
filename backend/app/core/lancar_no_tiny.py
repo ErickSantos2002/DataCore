@@ -8,11 +8,12 @@ e a conciliação roda, o movimento ganha casamento forte e sai do gold.
 
 Plano: docs/superpowers/plans/2026-12-09-lancar-no-tiny.md (Task 4).
 """
+import re
 from datetime import date, datetime
 from typing import List, Optional
 
 from pydantic import BaseModel
-from sqlalchemy import bindparam, text
+from sqlalchemy import TextClause, bindparam, text
 from sqlalchemy.orm import Session
 
 # IOF tem natureza `imposto` no seed, mas vem junto do câmbio/empréstimo e não se lança à
@@ -32,6 +33,19 @@ DIAS_BANCO_PARADO = 3
 CONDICAO_DA_LISTA = """b.natureza IN :naturezas_lista
    AND b.natureza_regra IS DISTINCT FROM :regra_iof
    AND b.data >= :inicio_lista"""
+
+
+# O nome do parâmetro como o `text()` o lê: `:nome` inteiro, sem ser o `::` de cast nem
+# prefixo de outro nome (`:naturezas_lista_x`). A busca por substring pegava os dois.
+_PARAMETRO_DA_LISTA = re.compile(r"(?<!:):naturezas_lista\b")
+
+
+def texto_com_a_lista(sql: str) -> TextClause:
+    """`text(sql)`, com `:naturezas_lista` expanding quando a condição da lista está no SQL.
+    Declarar o bindparam sem ele no texto é erro do SQLAlchemy, por isso a checagem."""
+    if _PARAMETRO_DA_LISTA.search(sql):
+        return text(sql).bindparams(bindparam("naturezas_lista", expanding=True))
+    return text(sql)
 
 
 def parametros_da_lista() -> dict:

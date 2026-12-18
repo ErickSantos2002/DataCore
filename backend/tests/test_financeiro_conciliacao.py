@@ -322,10 +322,16 @@ def test_resumo_da_diretoria_tem_gold_em(client, diretoria, base, titulos, engin
         c.execute(text("INSERT INTO operacao.execucoes_job (job, fim, resultado)"
                        " VALUES ('dbt_build', :f, 'sucesso')"),
                   {"f": datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)})
-    rodar()
-    r = resumo(client, diretoria)
-    assert r["gold_em"].startswith("2026-12-07T12:00")
-    assert "saida_sem_titulo_na_lista_do_financeiro" in r["pendencias"]
+    try:
+        rodar()
+        r = resumo(client, diretoria)
+        assert r["gold_em"].startswith("2026-12-07T12:00")
+        assert "saida_sem_titulo_na_lista_do_financeiro" in r["pendencias"]
+    finally:
+        # A linha do dbt fica no banco de teste para o próximo arquivo: um `gold_em` ou
+        # `dbt_em` que aparece sem ninguém pedir. Sai aqui, passe ou falhe.
+        with engine.begin() as c:
+            c.execute(text("DELETE FROM operacao.execucoes_job WHERE job = 'dbt_build'"))
 
 
 def test_resumo_do_financeiro_sem_gold_em_nem_extra_da_lista(client, financeiro, base, titulos):  # noqa: F811

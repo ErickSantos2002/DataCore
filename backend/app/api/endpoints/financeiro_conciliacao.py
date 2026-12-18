@@ -35,13 +35,13 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import bindparam, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core import security as acesso
 from app.api.endpoints.operacao import PedidoDeAtualizacao
 from app.core import baixa_tiny, gold
-from app.core.lancar_no_tiny import CONDICAO_DA_LISTA, parametros_da_lista
+from app.core.lancar_no_tiny import CONDICAO_DA_LISTA, parametros_da_lista, texto_com_a_lista
 from app.core.nota_citada import CITADAS_SQL
 from app.core.conciliacao_sql import (
     DE_ONDE_MOVIMENTOS, FILTRO_TITULOS_BASE, MOVIMENTO_EXTERNO, documentos_socios,
@@ -279,15 +279,8 @@ def _consultas(db) -> dict:
     return {**CONSULTAS, **{t: _SEM_TITULO_VAZIO for t in TIPOS_DA_DIRETORIA}}
 
 
-def _texto(sql: str):
-    # a condição da lista do Financeiro usa `IN :naturezas_lista` (expanding)
-    if ":naturezas_lista" in sql:
-        return text(sql).bindparams(bindparam("naturezas_lista", expanding=True))
-    return text(sql)
-
-
 def _contagem(db, sql: str, p: dict, onde: str = "TRUE") -> dict:
-    l = db.execute(_texto(f"{_BASE} SELECT count(*) AS q, COALESCE(sum(ordem), 0) AS v"
+    l = db.execute(texto_com_a_lista(f"{_BASE} SELECT count(*) AS q, COALESCE(sum(ordem), 0) AS v"
                           f" FROM ({sql}) x WHERE {onde}"), p).mappings().one()
     return {"quantidade": l["q"], "valor": float(l["v"])}
 
@@ -396,7 +389,7 @@ def pendencias(
     onde = " AND ".join(filtros)
     sql = _consultas(db)[tipo]
     total = _contagem(db, sql, p, onde)["quantidade"]
-    linhas = db.execute(_texto(
+    linhas = db.execute(texto_com_a_lista(
         f"{_BASE} SELECT * FROM ({sql}) x WHERE {onde}"
         # o provável (bateu, falta conferir) vai para o fim; cada grupo do maior valor ao menor
         # (spec 2026-12-10-possivel-pagamento-em-cor-design.md). Só os casados têm forca:
