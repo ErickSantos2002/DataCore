@@ -10,12 +10,18 @@ vi.mock("../services/api", () => ({
   default: { get: vi.fn(), post: vi.fn() },
   irParaLoginMicrosoft: vi.fn(),
   ssoAtivo: vi.fn(),
+  consumirNonceSso: vi.fn(),
 }));
-import { irParaLoginMicrosoft, ssoAtivo } from "../services/api";
+import {
+  consumirNonceSso,
+  irParaLoginMicrosoft,
+  ssoAtivo,
+} from "../services/api";
 
 beforeEach(() => {
   vi.mocked(ssoAtivo).mockReset().mockResolvedValue(false);
   vi.mocked(irParaLoginMicrosoft).mockReset();
+  vi.mocked(consumirNonceSso).mockReset();
 });
 
 function renderLogin(
@@ -161,5 +167,17 @@ describe("Entrar com Microsoft", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Usuário ou senha incorretos.",
     );
+  });
+
+  // A volta com erro não passa pelo /auth/callback, que é quem queima o nonce: sem isto
+  // ele ficava no sessionStorage e valia para um ?ticket= que chegasse depois na aba.
+  it("a volta com erro da Microsoft queima o nonce do login", () => {
+    renderLogin({}, "/login?erro_sso=cancelado");
+    expect(consumirNonceSso).toHaveBeenCalled();
+  });
+
+  it("sem erro da Microsoft o nonce fica", () => {
+    renderLogin({}, "/login");
+    expect(consumirNonceSso).not.toHaveBeenCalled();
   });
 });

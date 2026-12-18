@@ -6,7 +6,11 @@ import { useAuth } from "../hooks/useAuth";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import logo from "../assets/logo.png";
 import logoMicrosoft from "../assets/microsoft.svg";
-import { irParaLoginMicrosoft, ssoAtivo } from "../services/api";
+import {
+  consumirNonceSso,
+  irParaLoginMicrosoft,
+  ssoAtivo,
+} from "../services/api";
 import { mensagemDeErroSso } from "../auth/erroSso";
 import { useTheme } from "../context/ThemeContext";
 import { Button } from "../design-system/ui/core/Button";
@@ -35,7 +39,10 @@ const Login: React.FC = () => {
   const [mostrarMicrosoft, setMostrarMicrosoft] = useState(false);
 
   useEffect(() => {
-    if (parametros.has("erro_sso")) setParametros({}, { replace: true });
+    if (!parametros.has("erro_sso")) return;
+    // A volta com erro não passa pelo /auth/callback, que é quem queima o nonce.
+    consumirNonceSso();
+    setParametros({}, { replace: true });
   }, [parametros, setParametros]);
 
   // O botão só aparece com o SSO configurado no backend. Enquanto a resposta
