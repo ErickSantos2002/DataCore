@@ -20,12 +20,16 @@
  */
 export function parseValor(raw?: string): number {
   if (!raw) return 0;
-  let s = raw.trim();
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  // Mesma leitura do `_meta` do backend (app/core/configuracoes.py): sem "R$" nem
+  // espaço, e só algarismos com um ponto decimal no fim. O `parseFloat` lia "12 666"
+  // como 12 e "1e30" como número, e a prévia mostrava outra meta da que ia gravar.
+  let s = raw.replace("R$", "").replace(/\s/g, "");
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(/,/g, ".");
   else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, "");
-  const n = parseFloat(s);
-  return isNaN(n) ? 0 : n;
+  return NUMERO.test(s) ? Number(s) : 0;
 }
+
+const NUMERO = /^\d{1,15}(\.\d+)?$/;
 
 export interface DegrausDaMeta {
   /** A meta do trimestre: a META anual dividida por 4. */

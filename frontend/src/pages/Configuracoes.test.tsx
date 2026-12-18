@@ -85,6 +85,29 @@ describe("Configuracoes", () => {
     );
   });
 
+  it("o interruptor trava enquanto grava: dois cliques não mandam dois PUT", async () => {
+    // O `checked` vem do servidor e só muda quando a gravação volta: o segundo clique
+    // rápido mandava "false" de novo em vez de desfazer, e as duas respostas corriam.
+    let terminar!: () => void;
+    const editarConfiguracao = vi.fn(
+      () => new Promise<void>((resolver) => (terminar = resolver)),
+    );
+    renderConfiguracoes({
+      config: {
+        configuracoes: [{ id: 1, chave: "ANIMACAO_META", valor: "true" }],
+        editarConfiguracao,
+      },
+    });
+    const interruptor = screen.getByRole("switch");
+    fireEvent.click(interruptor);
+    fireEvent.click(interruptor);
+    expect(editarConfiguracao).toHaveBeenCalledTimes(1);
+    expect(interruptor).toBeDisabled();
+
+    terminar();
+    await waitFor(() => expect(interruptor).not.toBeDisabled());
+  });
+
   it("mostra o valor de uma configuracao comum e permite editar e salvar", async () => {
     const { configValue } = renderConfiguracoes({
       config: {

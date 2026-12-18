@@ -3,7 +3,6 @@ import { useAuth } from "../hooks/useAuth";
 import { useDashboard } from "../context/DashboardContext";
 import { useConfiguracoes } from "../context/ConfiguracoesContext";
 import { Spinner } from "../design-system/ui";
-import { Alert } from "../design-system/ui/feedback";
 import { CabecalhoMeta } from "./dashboard/CabecalhoMeta";
 import { FaturamentoPorMes } from "./dashboard/FaturamentoPorMes";
 import { ProjecaoFechamento } from "./dashboard/ProjecaoFechamento";
@@ -13,7 +12,7 @@ import {
   degrausDaMeta,
   projecaoDeFechamento,
 } from "./dashboard/metaTrimestral";
-import { nomeDoTrimestre } from "./dashboard/trimestre";
+import { AvisoDeTrimestreFixado } from "./dashboard/AvisoDeTrimestreFixado";
 import { useComemoracaoMeta } from "./dashboard/useComemoracaoMeta";
 
 /** Percentual de um degrau, travado em 100% — passar da meta não estica o arco. */
@@ -79,11 +78,7 @@ const Dashboard: React.FC = () => {
       <div className="flex flex-col gap-4">
         <CabecalhoMeta usuario={user} />
 
-        {trimestre.fixado && (
-          <Alert variant="warning">
-            {`Trimestre fixado em Configurações: ${nomeDoTrimestre(trimestre)}. O painel não está seguindo o calendário.`}
-          </Alert>
-        )}
+        <AvisoDeTrimestreFixado trimestre={trimestre} />
 
         <ProjecaoFechamento
           realizado={total}

@@ -5,7 +5,7 @@ import type { SecaoProps } from "./SecaoMeta";
 import { useSalvarConfiguracao } from "./useSalvarConfiguracao";
 
 export function SecaoComemoracao({ valor, aoSalvar }: SecaoProps) {
-  const { salvar, erro } = useSalvarConfiguracao("ANIMACAO_META", aoSalvar);
+  const { salvar, salvando, erro } = useSalvarConfiguracao("ANIMACAO_META", aoSalvar);
   const ligada = valor === "true";
 
   return (
@@ -19,6 +19,9 @@ export function SecaoComemoracao({ valor, aoSalvar }: SecaoProps) {
       <div className="mt-4 flex flex-col gap-3">
         <Switch
           checked={ligada}
+          // `ligada` só muda quando a gravação volta: sem a trava, o segundo clique
+          // rápido gravava o mesmo valor de novo em vez de desfazer.
+          disabled={salvando}
           onChange={(marcado) => salvar(marcado ? "true" : "false")}
           label={ligada ? "Ativada" : "Desativada"}
         />

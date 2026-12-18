@@ -6,6 +6,8 @@
  * lugar nenhum além do componente da aba.
  */
 
+import { parseValor } from "../dashboard/metaTrimestral";
+
 /** As dez faixas de bônus, de 5 em 5 pontos. */
 export const FAIXAS = [55, 60, 65, 70, 75, 80, 85, 90, 95, 100] as const;
 
@@ -42,15 +44,9 @@ export { formatarDinheiro } from "../../lib/dinheiro";
  * de `NaN` no dia em que alguém digitar "a definir" na configuração.
  */
 export function lerValorDaMeta(cru: string | undefined): number {
-  if (!cru) return 0;
-  let texto = cru.trim().replace(/\s/g, "").replace(/R\$/gi, "");
-  if (texto.includes(",")) {
-    texto = texto.replace(/\./g, "").replace(",", ".");
-  } else if ((texto.match(/\./g) || []).length > 1) {
-    texto = texto.replace(/\./g, "");
-  }
-  const numero = parseFloat(texto);
-  return isNaN(numero) ? 0 : numero;
+  // Uma leitura só, a do Dashboard e da prévia de Configurações (que é a do backend):
+  // esta cópia ainda aceitava "1e5" e "12abc", e a aba mostrava outra meta.
+  return parseValor(cru);
 }
 
 export interface FaixaDeBonificacao {

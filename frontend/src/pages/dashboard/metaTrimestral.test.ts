@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   degrausDaMeta,
   faixaAlcancada,
+  parseValor,
   projecaoDeFechamento,
 } from "./metaTrimestral";
 
@@ -28,6 +29,28 @@ import {
 /** Junho (30) + julho (31) + agosto (31) — o trimestre em uso hoje. */
 const TRIMESTRE = [6, 7, 8];
 const DIAS_DO_TRIMESTRE = 92;
+
+// A prévia da tela de Configurações lê com o parseValor e o backend grava com o
+// `_meta` de app/core/configuracoes.py: os dois têm de ler igual, senão a prévia
+// mostra uma meta e grava outra.
+describe("parseValor — a mesma leitura do backend", () => {
+  it.each([
+    ["12666666.72", 12666666.72],
+    ["12.666.666,72", 12666666.72],
+    ["12666666,72", 12666666.72],
+    ["R$ 12.666.666,72", 12666666.72],
+    ["R$ 12 666 666,72", 12666666.72], // espaço de milhar: o backend aceitava, a prévia dava 12
+  ])("%s vira %d", (entrada, esperado) => {
+    expect(parseValor(entrada)).toBe(esperado);
+  });
+
+  it.each(["1e30", "1E5", "Infinity", "NaN", "12abc", "abc", ""])(
+    "%s, que o backend recusa, vale zero",
+    (entrada) => {
+      expect(parseValor(entrada)).toBe(0);
+    },
+  );
+});
 
 describe("faixa de PL alcançada", () => {
   const degraus = degrausDaMeta("12000000"); // 2,7 mi / 3,6 mi / 4,2 mi

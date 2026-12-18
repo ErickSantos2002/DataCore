@@ -14,6 +14,7 @@ import {
 import { ListaDeFaixas } from "./ListaDeFaixas";
 import { useAuth } from "../../hooks/useAuth";
 import { ValorEditavel } from "./ValorEditavel";
+import { AvisoDeTrimestreFixado } from "../dashboard/AvisoDeTrimestreFixado";
 
 export interface AbaMetaProps {
   /** Faturamento do ano anterior (vendas + serviços), vindo da Visão Geral. */
@@ -33,7 +34,7 @@ const AbaMeta: React.FC<AbaMetaProps> = ({
   faturamentoAnoAnterior = 0,
   anoAnterior,
 }) => {
-  const { total, totalAno, dados, carregando } = useDashboard();
+  const { total, totalAno, dados, carregando, trimestre } = useDashboard();
   const { configuracoes, editarConfiguracao } = useConfiguracoes();
   const { user } = useAuth();
 
@@ -66,6 +67,7 @@ const AbaMeta: React.FC<AbaMetaProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
+      <AvisoDeTrimestreFixado trimestre={trimestre} />
       <Card padding="lg">
         <div className="flex flex-col gap-6 md:flex-row">
           <ValorEditavel

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useConfiguracoes } from "../../context/ConfiguracoesContext";
 
@@ -21,7 +21,13 @@ export function useSalvarConfiguracao(chave: string, aoSalvar?: () => void) {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  // Trava síncrona: o `salvando` do estado só vale no próximo render, e dois cliques
+  // no mesmo tique mandavam dois PUT que corriam entre si.
+  const emAndamento = useRef(false);
+
   async function salvar(valor: string): Promise<boolean> {
+    if (emAndamento.current) return false;
+    emAndamento.current = true;
     setSalvando(true);
     setErro(null);
     try {
@@ -32,6 +38,7 @@ export function useSalvarConfiguracao(chave: string, aoSalvar?: () => void) {
       setErro(mensagemDeErro(e));
       return false;
     } finally {
+      emAndamento.current = false;
       setSalvando(false);
     }
   }

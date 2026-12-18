@@ -6,6 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrimestreEmApuracao } from "../dashboard/trimestre";
 
 import AbaMeta from "./AbaMeta";
 
@@ -28,12 +29,20 @@ import AbaMeta from "./AbaMeta";
  * `div`, para que a migração troque a marcação sem reescrever o teste.
  */
 
+const TRIMESTRE_DO_CALENDARIO = vi.hoisted(() => ({
+  ano: 2026,
+  trimestre: 4 as const,
+  meses: [10, 11, 12],
+  fixado: false,
+}));
+
 const estadoDashboard = vi.hoisted(() => ({
   atual: {
     total: 0,
     totalAno: 0,
     dados: [] as { mes: string; total: number }[],
     carregando: false,
+    trimestre: TRIMESTRE_DO_CALENDARIO as TrimestreEmApuracao,
   },
 }));
 vi.mock("../../context/DashboardContext", () => ({
@@ -76,6 +85,8 @@ interface Cenario {
   /** Meses que compõem o trimestre. */
   dados?: { mes: string; total: number }[];
   carregando?: boolean;
+  /** Trimestre em apuração; padrão: o do calendário (não fixado). */
+  trimestre?: TrimestreEmApuracao;
   /** Prop vinda da Visão Geral: faturamento do ano anterior. */
   faturamentoAnoAnterior?: number;
   anoAnterior?: number;
@@ -87,6 +98,7 @@ function montar(cenario: Cenario = {}) {
     totalAno: cenario.totalAno ?? 0,
     dados: cenario.dados ?? [],
     carregando: cenario.carregando ?? false,
+    trimestre: cenario.trimestre ?? TRIMESTRE_DO_CALENDARIO,
   };
   estadoConfiguracoes.atual =
     cenario.meta === undefined
@@ -533,4 +545,23 @@ describe("Aba Meta — carregando e composição do trimestre", () => {
 
 afterEach(() => {
   vi.clearAllMocks();
+});
+
+// O Dashboard avisava do trimestre fixado em Configurações e esta aba, que mede o
+// mesmo trimestre, não: o PL aparecia como se fosse o do calendário.
+describe("Aba Meta — trimestre fixado em Configurações", () => {
+  it("avisa quando o trimestre não segue o calendário", () => {
+    montar({
+      meta: META_4M,
+      trimestre: { ano: 2026, trimestre: 3, meses: [7, 8, 9], fixado: true },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Trimestre fixado em Configurações: 3º trimestre de 2026.",
+    );
+  });
+
+  it("não avisa com o trimestre do calendário", () => {
+    montar({ meta: META_4M });
+    expect(screen.queryByText(/Trimestre fixado/)).toBeNull();
+  });
 });
