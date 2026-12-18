@@ -137,6 +137,23 @@ export function formatarMoeda(valor: number): string {
     : valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+/** Moeda, ou "—" quando não há valor. */
+export function moedaOuTraco(v: number | null): string {
+  return v === null ? "—" : formatarMoeda(v);
+}
+
+/** "2026-11-01" -> "Nov/2026", sem passar por Date (sem deslocar de fuso). */
+export function rotuloDoMes(mes: string): string {
+  const [ano, m] = mes.split("-");
+  return `${MESES[Number(m) - 1]}/${ano}`;
+}
+
+/** "2026-11-01" -> "Nov/26", sem passar por Date (sem deslocar de fuso). */
+export function rotuloDoMesCurto(mes: string): string {
+  const [ano, m] = mes.split("-");
+  return `${MESES[Number(m) - 1]}/${ano.slice(2)}`;
+}
+
 /** Percentual na tela: uma casa e sinal explícito quando positivo. */
 export function formatarVariacao(valor: number | null): string {
   if (valor === null) return "—";

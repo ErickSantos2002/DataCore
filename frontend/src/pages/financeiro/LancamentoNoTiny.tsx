@@ -28,7 +28,7 @@ import { dataDeCalendario } from "../../lib/datas";
 import type { LancamentoNoTiny as Dados } from "../../services/caixa";
 import { rotuloDaNatureza } from "../contas/lancarNoTiny";
 import { pontosDoLancamento, type PontoDoLancamento } from "./caixa";
-import { MESES, formatarMoeda } from "./financeiro";
+import { formatarMoeda, rotuloDoMes } from "./financeiro";
 import RodapeDoDbt from "./RodapeDoDbt";
 
 const SERIE = 1;
@@ -42,11 +42,6 @@ const UMA_CASA = new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
 });
-
-function rotuloDoMes(mes: string): string {
-  const [ano, m] = mes.split("-");
-  return `${MESES[Number(m) - 1]}/${ano}`;
-}
 
 function percentual(v: number | null): string {
   return v === null ? "—" : `${UMA_CASA.format(v)}%`;

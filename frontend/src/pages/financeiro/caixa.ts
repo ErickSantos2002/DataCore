@@ -6,7 +6,7 @@ import type {
   ViesDaProjecao,
 } from "../../services/caixa";
 import { diaEMes, diaLocal } from "../../lib/datas";
-import { MESES } from "./financeiro";
+import { rotuloDoMesCurto } from "./financeiro";
 
 /** Frase do aviso da primeira semana abaixo do mínimo; sem semana, sem aviso. */
 export function textoDoMinimo(
@@ -141,12 +141,6 @@ export interface PontoDoMes {
   // em zero, que diria "fechou no zero" quando na verdade falta dado.
   banco: number | null;
   papel: number | null;
-}
-
-/** "2026-11-01" -> "Nov/26", sem passar por Date (sem deslocar de fuso). */
-function rotuloDoMesCurto(mes: string): string {
-  const [ano, m] = mes.split("-");
-  return `${MESES[Number(m) - 1]}/${ano.slice(2)}`;
 }
 
 /** Só meses completos, os últimos 12, do mais antigo ao mais novo. */

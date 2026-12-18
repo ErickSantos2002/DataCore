@@ -38,7 +38,7 @@ import {
   textoDoMinimo,
   textoDoVies,
 } from "./caixa";
-import { formatarMoeda } from "./financeiro";
+import { formatarMoeda, moedaOuTraco } from "./financeiro";
 
 /** Índices da rampa de séries do `chartTheme`: provável em azul, pessimista em vermelho. */
 const SERIE_PROVAVEL = 0;
@@ -49,10 +49,6 @@ function horaDoDbt(iso: string): string {
   // "09/12 11:05" -> "11:05 de 09/12"
   const [dia, hora] = diaEHora(iso).split(" ");
   return `${hora} de ${dia}`;
-}
-
-function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
 }
 
 /** O bloco de cima da aba: vai faltar dinheiro nas próximas semanas? */

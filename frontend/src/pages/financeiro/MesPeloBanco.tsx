@@ -28,7 +28,7 @@ import {
 import { formatarDinheiroAbreviado } from "../../lib/dinheiro";
 import type { MesPeloBanco as Mes } from "../../services/caixa";
 import { percentualInteiro, pontosDoMes } from "./caixa";
-import { MESES, formatarMoeda } from "./financeiro";
+import { moedaOuTraco, rotuloDoMes } from "./financeiro";
 
 /** Índices da rampa de séries do `chartTheme`: banco e Tiny em cores distintas. */
 const SERIE_BANCO = 1;
@@ -37,15 +37,6 @@ const ALTURA_DO_GRAFICO = 260;
 
 const FRASE =
   "O banco mostra o dinheiro que entrou e saiu; o Tiny mostra o que foi vendido e gasto no mês. A diferença costuma estar no que ainda vai ser recebido, na dívida e na importação, e no que ainda não foi lançado no Tiny.";
-
-function rotuloDoMes(mes: string): string {
-  const [ano, m] = mes.split("-");
-  return `${MESES[Number(m) - 1]}/${ano}`;
-}
-
-function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
-}
 
 function qualidade(m: Mes): string {
   return `Saídas: ${percentualInteiro(m.pct_saida_classificada_pelo_tiny)} pelo Tiny · ${percentualInteiro(m.pct_saida_por_palpite)} por palpite · ${percentualInteiro(m.pct_saida_sem_classificacao)} sem classificação`;

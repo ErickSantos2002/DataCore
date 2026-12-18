@@ -5,7 +5,10 @@ import type {
   LinhaBancaria,
   PosicaoInvestimento,
 } from "../../services/custos";
-import { MESES, formatarMoeda } from "./financeiro";
+import { moedaOuTraco, rotuloDoMesCurto } from "./financeiro";
+
+// Moram em financeiro.ts; seguem exportados daqui para quem já importava de custos.
+export { moedaOuTraco, rotuloDoMesCurto };
 
 // A Task 3 (custo bancário e investimentos) consome tudo daqui: tipos, chamadas e rótulos.
 export type {
@@ -26,11 +29,6 @@ export {
   fetchDivida,
   fetchInvestimentos,
 } from "../../services/custos";
-
-/** Moeda, ou "—" quando não há valor. */
-export function moedaOuTraco(v: number | null): string {
-  return v === null ? "—" : formatarMoeda(v);
-}
 
 const ROTULO_DA_ORIGEM: Record<string, string> = {
   pluggy: "Banco (Pluggy)",
@@ -67,12 +65,6 @@ export function rotuloDoTipoDeCusto(tipo: string): string {
 export function taxaLegivel(taxa: number | null, tipo: string | null): string {
   if (taxa === null || !tipo) return "—";
   return `${taxa.toLocaleString("pt-BR")}% ${tipo}`;
-}
-
-/** "2026-11-01" -> "Nov/26", sem passar por Date. */
-export function rotuloDoMesCurto(mes: string): string {
-  const [ano, m] = mes.split("-");
-  return `${MESES[Number(m) - 1]}/${ano.slice(2)}`;
 }
 
 function somaOuNulo(valores: (number | null)[]): number | null {
