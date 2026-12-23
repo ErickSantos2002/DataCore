@@ -37,4 +37,9 @@ jobs:
         with:
           python-version: "3.11" # a mesma do Dockerfile
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -q $(ls tests/test_*.py | split -n l/${{ matrix.parte }}/3)
+      # O `split` por linhas só lê arquivo, não pipe; vazio, o pytest rodaria a suíte inteira.
+      - run: |
+          ls tests/test_*.py > /tmp/todos
+          split -n l/${{ matrix.parte }}/3 /tmp/todos > /tmp/parte
+          test -s /tmp/parte
+          python -m pytest -q $(cat /tmp/parte)
