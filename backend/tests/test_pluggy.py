@@ -167,7 +167,8 @@ def migration_017(engine):
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
         conn.execute(text(
-            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY,"
+            " job text, fim timestamptz, resultado text)"))
         # as views da 020 e da 023 dependem de pluggy_itens/contas: sai antes, volta no fim
         conn.execute(text("DROP VIEW IF EXISTS operacao.contas_bancarias"))
         conn.execute(text("DROP VIEW IF EXISTS operacao.itens_escolhidos"))

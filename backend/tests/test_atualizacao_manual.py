@@ -14,7 +14,8 @@ def schema_operacao(engine):
         conn.execute(text("DROP SCHEMA IF EXISTS operacao CASCADE"))
         conn.execute(text("CREATE SCHEMA operacao"))
         # A 012 copia o dono desta tabela, então ela precisa existir antes.
-        conn.execute(text("CREATE TABLE operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE operacao.execucoes_job (id bigserial PRIMARY KEY,"
+            " job text, fim timestamptz, resultado text)"))
         conn.execute(text(
             "DO $$ BEGIN"
             " IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"

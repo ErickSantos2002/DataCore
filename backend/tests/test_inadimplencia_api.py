@@ -214,7 +214,8 @@ def fila(engine):
     """A fila `operacao.pedidos_atualizacao` com as migrations 012, 022 e 024 de verdade, vazia."""
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
-        conn.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY,"
+            " job text, fim timestamptz, resultado text)"))
         conn.execute(text("DROP TABLE IF EXISTS operacao.pedidos_atualizacao CASCADE"))
         conn.execute(text(
             "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"

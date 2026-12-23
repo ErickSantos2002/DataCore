@@ -32,7 +32,8 @@ def tabelas(engine):
         # Sem derrubar o schema: outros módulos deixam tabelas nele para os seguintes.
         c.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
         c.execute(text("DROP TABLE IF EXISTS operacao.notas_guardi"))
-        c.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY,"
+            " job text, fim timestamptz, resultado text)"))
         c.execute(text("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"
                        " THEN CREATE ROLE dbt; END IF; END $$"))
         # Só o que `montar` lê, numa cópia à parte: outros módulos têm as suas `tiny.*`.

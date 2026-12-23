@@ -155,7 +155,8 @@ def migration_016(engine):
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
         conn.execute(text(
-            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY,"
+            " job text, fim timestamptz, resultado text)"))
         conn.execute(text(
             "DROP TABLE IF EXISTS operacao.regras_comissao, operacao.regras_comissao_historico"))
     sql = (RAIZ / "migrations" / "016_regras_de_comissao.sql").read_text()

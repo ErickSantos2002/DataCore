@@ -26,7 +26,8 @@ def migration_018(engine):
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
         conn.execute(text(
-            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+            "CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY,"
+            " job text, fim timestamptz, resultado text)"))
         conn.execute(text(f"DROP TABLE IF EXISTS operacao.{TODAS} CASCADE"))
     _aplicar(engine, "017_open_finance_pluggy.sql")
     _aplicar(engine, "018_base_bancaria.sql")
