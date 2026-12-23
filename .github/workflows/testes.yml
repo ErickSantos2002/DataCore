@@ -11,6 +11,10 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy: # a suíte inteira, em três partes com um banco cada
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
     defaults:
       run:
         working-directory: backend
@@ -31,4 +35,4 @@ jobs:
         with:
           python-version: "3.11" # a mesma do Dockerfile
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -q
+      - run: python -m pytest -q $(ls tests/test_*.py | split -n r/${{ matrix.parte }}/3)

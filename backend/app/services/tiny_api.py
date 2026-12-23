@@ -244,7 +244,8 @@ class TinyAPI:
                 if r.status_code == 429:
                     logger.warning("%s: 429, aguardando %.0fs (tentativa %d/%d)", caminho,
                                    ESPERA_APOS_BLOQUEIO, tentativa, self.tentativas)
-                    time.sleep(ESPERA_APOS_BLOQUEIO)
+                    if tentativa < self.tentativas:  # na última, dormir só atrasaria o erro
+                        time.sleep(ESPERA_APOS_BLOQUEIO)
                     continue
                 r.raise_for_status()
                 self._ajustar_ritmo(r)
@@ -397,6 +398,10 @@ class TinyAPI:
         """A nota completa: cliente, endereço de entrega, itens, marcadores e forma de envio."""
         retorno = self._get("nota.fiscal.obter.php", {"id": id_tiny})
         return retorno.get("nota_fiscal") or {}
+
+    def link_da_nota(self, id_tiny: str) -> str:
+        """O endereço do DANFE em PDF. Vazio se o Tiny ainda não tiver."""
+        return str(self._get("nota.fiscal.obter.link.php", {"id": id_tiny}).get("link_danfe") or "")
 
 
 def _texto_do_erro(retorno: dict) -> str:

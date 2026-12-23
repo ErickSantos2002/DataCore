@@ -50,6 +50,16 @@ class Settings(BaseSettings):
     # nome da conta de destino no Tiny}. Vazio/inválido = nenhuma conta mapeada.
     TINY_CONTA_DESTINO_POR_CONTA: Optional[str] = None
 
+    # Nota criada pelo Guardi do HS.OS (rotas /notas_guardi). Nasce desligada, e ligada só
+    # atende os e-mails da lista (separados por vírgula). Lista vazia = ninguém.
+    NOTAS_GUARDI_ATIVO: bool = False
+    NOTAS_GUARDI_EMAILS: str = ""
+    # JSON {CFOP: id da natureza no Tiny}. CFOP fora daqui é recusado: natureza que o Tiny
+    # não reconhece ele troca pela padrão, sem avisar.
+    NOTAS_GUARDI_NATUREZAS: Optional[str] = None
+    # Dados bancários que vão na observação da venda. Só aqui: o repositório é público.
+    NOTAS_GUARDI_BANCO: str = ""
+
     @property
     def sso_ativo(self) -> bool:
         return all((

@@ -112,6 +112,8 @@ app.include_router(endpoints.financeiro_custos, dependencies=PROTEGIDO)  # custo
 app.include_router(endpoints.financeiro_resultado, dependencies=PROTEGIDO)  # Balancete e Resultado (DRE e margem) lidos do gold (diretoria)
 # O que o Guardi alcança com o login da pessoa (tela "Capacidade" do HS.OS).
 app.include_router(endpoints.agente, dependencies=PROTEGIDO)
+# Nota criada e emitida no Tiny pelo Guardi, com cartão. Desligada por padrão (NOTAS_GUARDI_*).
+app.include_router(endpoints.nota_guardi, dependencies=PROTEGIDO)
 # Calculadora de Comissão: as somas do mês que a tela preenche sozinha.
 app.include_router(endpoints.comissao, dependencies=PROTEGIDO)
 # Open Finance (Pluggy): teste do fluxo de conexão em sandbox, só admin.

@@ -183,8 +183,23 @@ QUEM_PASSA_NAS_ROTAS_DO_AGENTE = {
     "/financeiro/custos/bancario": DIRETORIA_IDS, "/financeiro/custos/cartoes": DIRETORIA_IDS,
     "/financeiro/custos/divida": DIRETORIA_IDS, "/financeiro/custos/investimentos": DIRETORIA_IDS,
     "/financeiro/balancete": DIRETORIA_IDS, "/financeiro/resultado": DIRETORIA_IDS,
+    "/notas_guardi/{id_nota}": PAPEIS_FINANCEIRO,
 }
 ROTAS_DO_AGENTE = frozenset(QUEM_PASSA_NAS_ROTAS_DO_AGENTE)
+
+# A ÚNICA escrita do agente (23/12/2026): a nota que a pessoa confirma num cartão do HS.OS.
+# Par (método, rota), nome a nome. Além do papel, valem a chave geral e a lista de pessoas
+# de `NOTAS_GUARDI_*` (endpoints/nota_guardi.py).
+ESCRITAS_DO_AGENTE = frozenset({
+    ("POST", "/notas_guardi/previa"), ("POST", "/notas_guardi/"), ("POST", "/notas_guardi/{id_nota}/emitir"),
+})
+
+
+def pode_emitir_nota(usuario: Usuario) -> bool:
+    """Chave geral ligada, papel do Financeiro e e-mail na lista."""
+    lista = {e.strip().lower() for e in settings.NOTAS_GUARDI_EMAILS.split(",") if e.strip()}
+    return (settings.NOTAS_GUARDI_ATIVO and usuario.papel.nome in PAPEIS_FINANCEIRO
+            and (usuario.email or "").strip().lower() in lista)
 
 
 def passa_na_rota_do_agente(usuario: Usuario, rota: str) -> bool:
@@ -202,8 +217,9 @@ def rotas_do_agente_para(usuario: Usuario) -> list[list[str]]:
 
 
 def rota_aceita_agente(request: Request) -> bool:
-    rota = request.scope.get("route")
-    return request.method == "GET" and getattr(rota, "path", None) in ROTAS_DO_AGENTE
+    caminho = getattr(request.scope.get("route"), "path", None)
+    return ((request.method == "GET" and caminho in ROTAS_DO_AGENTE)
+            or (request.method, caminho) in ESCRITAS_DO_AGENTE)
 
 
 def usuario_do_agente(request: Request, token: str) -> Usuario:

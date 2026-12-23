@@ -73,3 +73,9 @@ def test_incluir_ok_sem_id_e_resultado_desconhecido():
 def test_429_repete_porque_nada_foi_feito(sem_espera):  # noqa: F811
     s = Sessao(Resposta(status=429), Resposta(INCLUIDA))
     assert _incluir(s) == "987" and len(s.chamadas) == 2
+
+
+def test_429_com_uma_tentativa_nao_deixa_a_pessoa_esperando(sem_espera):  # noqa: F811
+    with pytest.raises(TinyAPIError, match="429"):
+        TinyAPI("tk", espera=0, tentativas=1, sessao=Sessao(Resposta(status=429))).incluir_nota(NOTA)
+    assert sem_espera == []

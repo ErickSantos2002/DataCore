@@ -22,6 +22,7 @@ from .financeiro_caixa import router as financeiro_caixa
 from .financeiro_custos import router as financeiro_custos
 from .financeiro_resultado import router as financeiro_resultado
 from .agente import router as agente
+from .nota_guardi import router as nota_guardi
 from .comissao import router as comissao
 from .pluggy import router as pluggy
 from .pluggy import webhook_router as pluggy_webhook

@@ -3,6 +3,18 @@
 O que mudou no DataCore, do mais novo para o mais antigo. Deploy é manual pelo
 EasyPanel: a data é a do código em `main`, não a de quando foi ao ar.
 
+## 23/12/2026 — Nota criada e emitida pelo Guardi (desligado)
+
+**API (`datacore-api`)** · migração `026_notas_guardi.sql`, ainda não aplicada
+
+- Rotas novas em `/notas_guardi`: prévia, criar no Tiny, ler e emitir. Papel do Financeiro,
+  chave geral `NOTAS_GUARDI_ATIVO` (desligada) e lista de pessoas em `NOTAS_GUARDI_EMAILS`.
+- São a única escrita aberta ao token de agente, nome a nome (`ESCRITAS_DO_AGENTE`).
+- Nada se repete depois de queda: a linha muda de estado antes da chamada ao Tiny.
+- Para ligar: migração, `NOTAS_GUARDI_NATUREZAS` (CFOP → id da natureza no Tiny) e
+  `NOTAS_GUARDI_BANCO`.
+- `GET /agente/capacidades` passa a dizer `emite_nota`.
+
 ## 13/11/2026 — O que o Guardi alcança aqui (tela "Capacidade" do HS.OS)
 
 **API (`datacore-api`)**

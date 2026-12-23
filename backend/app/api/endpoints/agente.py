@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.agente import eh_token_de_agente
-from app.core.security import bearer, rotas_do_agente_para, usuario_atual
+from app.core.security import bearer, pode_emitir_nota, rotas_do_agente_para, usuario_atual
 from app.models.usuario import Usuario
 
 router = APIRouter(prefix="/agente", tags=["Agente"])
@@ -36,4 +36,5 @@ def so_token_de_agente(
 @router.get("/capacidades", dependencies=[Depends(so_token_de_agente)])
 def capacidades(request: Request, usuario: Usuario = Depends(usuario_atual)):
     nome = usuario.papel.nome
-    return {"papel": ROTULO_DO_PAPEL.get(nome, nome), "rotas": rotas_do_agente_para(usuario)}
+    return {"papel": ROTULO_DO_PAPEL.get(nome, nome), "rotas": rotas_do_agente_para(usuario),
+            "emite_nota": pode_emitir_nota(usuario)}
