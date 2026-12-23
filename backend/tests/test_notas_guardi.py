@@ -4,13 +4,13 @@ O que se tranca: nota emitida não se desfaz, então nada se repete às cegas; o
 SEFAZ é o que o cartão mostrou; e a única escrita aberta ao agente não abre as outras.
 """
 import copy
+import importlib
 import uuid
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
 
-from app.api.endpoints import nota_guardi as rota
 from app.core import nota_guardi as regras
 from app.core.config import settings
 from app.core.security import ESCRITAS_DO_AGENTE
@@ -19,6 +19,8 @@ from app.services.tiny_api import TinyAPIError, TinyConexaoPerdida
 from tests.conftest import RAIZ
 from tests.test_token_agente import _rotas_get, chave_configurada, token  # noqa: F401
 
+# `from app.api.endpoints import nota_guardi` daria o router: o pacote usa o mesmo nome.
+rota = importlib.import_module("app.api.endpoints.nota_guardi")
 EMAIL = "fin@healthsafetytech.com"
 CORPO = "3526121234567800010055001000001234100005678"
 CHAVE = CORPO + regras.digito_da_chave(CORPO)
@@ -27,9 +29,10 @@ CHAVE = CORPO + regras.digito_da_chave(CORPO)
 @pytest.fixture(scope="module", autouse=True)
 def tabelas(engine):
     with engine.begin() as c:
-        c.execute(text("DROP SCHEMA IF EXISTS operacao CASCADE"))
-        c.execute(text("CREATE SCHEMA operacao"))
-        c.execute(text("CREATE TABLE operacao.execucoes_job (id bigserial PRIMARY KEY)"))
+        # Sem derrubar o schema: outros módulos deixam tabelas nele para os seguintes.
+        c.execute(text("CREATE SCHEMA IF NOT EXISTS operacao"))
+        c.execute(text("DROP TABLE IF EXISTS operacao.notas_guardi"))
+        c.execute(text("CREATE TABLE IF NOT EXISTS operacao.execucoes_job (id bigserial PRIMARY KEY)"))
         c.execute(text("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dbt')"
                        " THEN CREATE ROLE dbt; END IF; END $$"))
         # Só o que `montar` lê, numa cópia à parte: outros módulos têm as suas `tiny.*`.
@@ -59,6 +62,7 @@ def tabelas(engine):
         raw.close()
     yield
     with engine.begin() as c:
+        c.execute(text("DROP TABLE operacao.notas_guardi"))
         for t in ("itens_nota", "notas_fiscais", "estoque", "clientes"):
             c.execute(text(f"DROP TABLE IF EXISTS tiny.{t} CASCADE"))
 
@@ -171,10 +175,13 @@ def test_nenhuma_outra_escrita_aceita_o_agente(client, h, tiny):
             assert r.status_code == 403, (m, caminho, r.status_code)
 
 
-def test_capacidades_diz_se_emite(client, h, tiny, monkeypatch):
-    assert client.get("/agente/capacidades", headers=h).json()["emite_nota"] is True
+def test_capacidades_so_lista_a_escrita_para_quem_emite(client, h, tiny, monkeypatch):
+    def posts():
+        rotas = client.get("/agente/capacidades", headers=h).json()["rotas"]
+        return {(m, r) for m, r in rotas if m != "GET"}
+    assert posts() == ESCRITAS_DO_AGENTE
     monkeypatch.setattr(settings, "NOTAS_GUARDI_ATIVO", False)
-    assert client.get("/agente/capacidades", headers=h).json()["emite_nota"] is False
+    assert posts() == set()
 
 
 # --------------------------------------------------------------------------- a prévia

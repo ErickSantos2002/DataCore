@@ -11,7 +11,9 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: # a suíte inteira, em três partes com um banco cada
+    # A suíte inteira, em três partes com um banco cada. Fatias seguidas (`l/`), não
+    # alternadas: há arquivo que usa tabela deixada pelo anterior.
+    strategy:
       fail-fast: false
       matrix:
         parte: [1, 2, 3]
@@ -35,4 +37,4 @@ jobs:
         with:
           python-version: "3.11" # a mesma do Dockerfile
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -q $(ls tests/test_*.py | split -n r/${{ matrix.parte }}/3)
+      - run: python -m pytest -q $(ls tests/test_*.py | split -n l/${{ matrix.parte }}/3)

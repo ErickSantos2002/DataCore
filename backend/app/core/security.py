@@ -212,8 +212,11 @@ def passa_na_rota_do_agente(usuario: Usuario, rota: str) -> bool:
 
 
 def rotas_do_agente_para(usuario: Usuario) -> list[list[str]]:
-    """Os pares (método, template) da lista que este login consegue usar — só GET."""
-    return [["GET", rota] for rota in sorted(ROTAS_DO_AGENTE) if passa_na_rota_do_agente(usuario, rota)]
+    """Os pares (método, template) da lista que este login consegue usar: as leituras e,
+    para quem está liberado a emitir nota, as `ESCRITAS_DO_AGENTE`."""
+    escritas = sorted(ESCRITAS_DO_AGENTE) if pode_emitir_nota(usuario) else []
+    return [["GET", rota] for rota in sorted(ROTAS_DO_AGENTE)
+            if passa_na_rota_do_agente(usuario, rota)] + [list(e) for e in escritas]
 
 
 def rota_aceita_agente(request: Request) -> bool:

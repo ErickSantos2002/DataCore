@@ -13,7 +13,7 @@ EasyPanel: a data é a do código em `main`, não a de quando foi ao ar.
 - Nada se repete depois de queda: a linha muda de estado antes da chamada ao Tiny.
 - Para ligar: migração, `NOTAS_GUARDI_NATUREZAS` (CFOP → id da natureza no Tiny) e
   `NOTAS_GUARDI_BANCO`.
-- `GET /agente/capacidades` passa a dizer `emite_nota`.
+- `GET /agente/capacidades` lista essas escritas só para quem está liberado.
 
 ## 13/11/2026 — O que o Guardi alcança aqui (tela "Capacidade" do HS.OS)
 
