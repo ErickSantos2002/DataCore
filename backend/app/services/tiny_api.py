@@ -37,6 +37,8 @@ logger = logging.getLogger(__name__)
 URL_BASE = "https://api.tiny.com.br/api2"
 ESPERA_PADRAO = 3.0
 TIMEOUT = 30
+# A emissão espera a resposta da SEFAZ antes de devolver.
+TIMEOUT_EMISSAO = 90
 
 # Quanto do teto informado por `x-limit-api` a gente se permite usar. 0.85 = 17 chamadas
 # por minuto num limite de 20, o que deixa espaço para a variação de latência.
@@ -90,9 +92,9 @@ class TinyAPIError(Exception):
 
 
 class TinyConexaoPerdida(TinyAPIError):
-    """Rede, timeout ou resposta ilegível no POST da baixa: **resultado desconhecido**.
+    """Rede, timeout ou resposta ilegível num POST que grava: **resultado desconhecido**.
 
-    A baixa pode ter sido feita. Quem chama não deve repetir às cegas; precisa conferir
+    A baixa, a inclusão ou a emissão pode ter sido feita. Quem chama não deve repetir às cegas; precisa conferir
     no Tiny antes.
     """
 
@@ -226,15 +228,19 @@ class TinyAPI:
         # {"conta": {...}} (como o `incluir` das outras rotas v2) ou sem o embrulho.
         conta = {"id": str(id_tiny), "data": f"{data:%d/%m/%Y}", "valorPago": float(valor),
                  "contaDestino": conta_destino, "historico": historico}
-        corpo = {"token": self.token, "formato": "json",
-                 "conta": json.dumps({"conta": conta}, ensure_ascii=False)}
-        caminho = "conta.receber.baixar.php"
+        resposta = self._post_sem_repetir("conta.receber.baixar.php", {
+            "conta": json.dumps({"conta": conta}, ensure_ascii=False)})
+        _conferir_baixa(resposta)
 
+    def _post_sem_repetir(self, caminho: str, dados: dict[str, str], timeout: float = TIMEOUT) -> Any:
+        """POST que grava no Tiny. Só o 429 repete; sem resposta legível o resultado é
+        desconhecido (`TinyConexaoPerdida`) e quem chama confere antes de tentar outra vez."""
+        corpo = {"token": self.token, "formato": "json", **dados}
         for tentativa in range(1, self.tentativas + 1):
             self._aguardar()
             self._ultima_chamada = time.monotonic()
             try:
-                r = self.sessao.post(f"{URL_BASE}/{caminho}", data=corpo, timeout=TIMEOUT)
+                r = self.sessao.post(f"{URL_BASE}/{caminho}", data=corpo, timeout=timeout)
                 if r.status_code == 429:
                     logger.warning("%s: 429, aguardando %.0fs (tentativa %d/%d)", caminho,
                                    ESPERA_APOS_BLOQUEIO, tentativa, self.tentativas)
@@ -242,13 +248,31 @@ class TinyAPI:
                     continue
                 r.raise_for_status()
                 self._ajustar_ritmo(r)
-                resposta = r.json()
+                return r.json()
             except (requests.RequestException, ValueError) as e:
                 raise TinyConexaoPerdida(
                     f"{caminho}: resultado desconhecido: {sem_token(str(e), self.token)}") from e
-            _conferir_baixa(resposta)
-            return
         raise TinyAPIError(f"{caminho}: bloqueada (429) em {self.tentativas} tentativas")
+
+    def incluir_nota(self, nota: dict) -> str:
+        """Cria a nota no Tiny e devolve o id dela lá. Não emite."""
+        retorno = _retorno_ok(self._post_sem_repetir("nota.fiscal.incluir.php", {
+            "nota": json.dumps({"nota_fiscal": nota}, ensure_ascii=False)}), "incluir nota")
+        registros = [x.get("registro") or {} for x in (retorno.get("registros") or []) if isinstance(x, dict)]
+        for reg in registros:
+            if reg.get("status") not in (None, "OK"):
+                raise TinyAPIError(_texto_do_erro(reg), str(reg.get("codigo_erro") or "") or None)
+        id_tiny = str(registros[0].get("id") or "") if registros else ""
+        if not id_tiny:
+            raise TinyConexaoPerdida("incluir nota: resposta OK sem o id: resultado desconhecido")
+        return id_tiny
+
+    def emitir_nota(self, id_tiny: str) -> dict:
+        """Transmite a nota à SEFAZ. ⚠️ `enviar_email` tem padrão S no Tiny: vai sempre N."""
+        retorno = _retorno_ok(self._post_sem_repetir("nota.fiscal.emitir.php", {
+            "id": str(id_tiny), "enviar_email": "N"}, timeout=TIMEOUT_EMISSAO), "emitir nota")
+        nota = retorno.get("nota_fiscal") if isinstance(retorno.get("nota_fiscal"), dict) else retorno
+        return {k: str(nota.get(k) or "") for k in ("situacao", "chave_acesso")}
 
     # ------------------------------------------------------------------ público
 
@@ -389,6 +413,19 @@ def _sem_acento(texto: str) -> str:
     """Minúsculas e sem acento, para casar mensagens do Tiny que variam na grafia."""
     base = unicodedata.normalize("NFKD", texto)
     return "".join(c for c in base if not unicodedata.combining(c)).lower()
+
+
+def _retorno_ok(resposta: Any, o_que: str) -> dict:
+    """O `retorno` de um POST, ou erro: o Tiny responde HTTP 200 também quando recusa."""
+    retorno = resposta.get("retorno") if isinstance(resposta, dict) else None
+    if not isinstance(retorno, dict):
+        raise TinyConexaoPerdida(f"{o_que}: resposta sem `retorno`: resultado desconhecido")
+    if retorno.get("status") != "OK":
+        # Na inclusão o motivo costuma vir dentro do registro, não no topo.
+        regs = [x.get("registro") or {} for x in (retorno.get("registros") or []) if isinstance(x, dict)]
+        fonte = next((r for r in regs if r.get("erros") or r.get("erro")), retorno)
+        raise TinyAPIError(_texto_do_erro(fonte), str(fonte.get("codigo_erro") or "") or None)
+    return retorno
 
 
 def _conferir_baixa(resposta: Any) -> None:
